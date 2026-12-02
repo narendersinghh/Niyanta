@@ -32,7 +32,7 @@ $showClient = PS::on('crm') || $clients;
   <?php if ($overdueOnly): ?><input type="hidden" name="due" value="overdue"><?php endif ?>
   <label class="search-in"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Search name, code or client" aria-label="Search projects"></label>
   <?php if ($clients): ?><select name="client" data-autosubmit aria-label="Client"><option value="">All clients</option><?php foreach ($clients as $cid => $n): ?><option value="<?= (int) $cid ?>"<?= selected($cid, $f['client']) ?>><?= e($n) ?></option><?php endforeach ?></select><?php endif ?>
-  <?= per_page_select($viewMode === 'table' ? 20 : 12) ?>
+  <?= per_page_select($viewMode === 'table' ? 20 : 12, 'projects') ?>
   <?php if ($overdueOnly): ?><span class="pill pill-peach">Past deadline</span><?php endif ?>
   <?php if (array_filter($f)): ?><a class="clear" href="<?= e($clear) ?>">Clear filters</a><?php endif ?>
   <noscript><button class="btn ghost sm">Apply</button></noscript>
@@ -55,7 +55,7 @@ $showClient = PS::on('crm') || $clients;
       </div>
       <div class="ring pring" style="--v:<?= (int) $pr['progress'] ?>" data-label="<?= (int) $pr['progress'] ?>%" role="img" aria-label="<?= (int) $pr['progress'] ?>% complete"></div>
     </div>
-    <div class="pc-pills"><?= ($inact ? badge('inactive', 'Inactive') : badge($pr['status'], PS::STATUSES[$pr['status']])) ?><?php if (in_array($pr['priority'], ['high', 'urgent'], true)): ?><?= badge($pr['priority'], PS::PRIORITIES[$pr['priority']].' priority') ?><?php endif ?></div>
+    <div class="pc-pills"><?= PS::statusMenu($pr, $manage, $inact && $pr['status'] !== 'inactive') ?><?php if (in_array($pr['priority'], ['high', 'urgent'], true)): ?><?= badge($pr['priority'], PS::PRIORITIES[$pr['priority']].' priority') ?><?php endif ?></div>
     <div class="pc-stats">
       <div class="pc-stat"><span>Tasks done</span><b><?= (int) $c['done'] ?> / <?= (int) $c['total'] ?></b></div>
       <div class="pc-stat"><span><?= $pr['deadline'] ? e(fdate($pr['deadline'], 'd M Y')) : 'Deadline' ?></span><b class="<?= e($tone) ?>"><?= e($cd) ?></b></div>
@@ -94,7 +94,7 @@ $showClient = PS::on('crm') || $clients;
         <td><div class="mini-prog"><div class="progress"><span style="width:<?= (int) $pr['progress'] ?>%"></span></div><b><?= (int) $pr['progress'] ?>%</b></div></td>
         <td class="num-r"><?php if ($bu): ?><?= e(money($bu[1])) ?><div class="xs <?= $bu[2] >= 100 ? 'late-text' : 'muted' ?>"><?= $bu[2] ?>% used</div><?php elseif ((float) $pr['budget'] > 0): ?><?= e(money($pr['budget'])) ?><?php else: ?><span class="muted">-</span><?php endif ?></td>
         <td><?php if ($pr['deadline']): ?><div class="small"><?= e(fdate($pr['deadline'])) ?></div><?php endif ?><span class="pill pill-<?= e($tone) ?>"><?= e($cd) ?></span></td>
-        <td><?= ($inact ? badge('inactive', 'Inactive') : badge($pr['status'], PS::STATUSES[$pr['status']])) ?></td>
+        <td><?= PS::statusMenu($pr, $manage, $inact && $pr['status'] !== 'inactive') ?></td>
       </tr>
     <?php endforeach ?></tbody>
   </table></div>

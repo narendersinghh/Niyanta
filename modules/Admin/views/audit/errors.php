@@ -13,7 +13,7 @@
     <input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Search message, file or page">
     <select name="source" data-autosubmit><option value="">All sources</option><?php foreach ($srcC as $k => $_): ?><option value="<?= $k ?>"<?= selected($k, $f['source']) ?>><?= ucfirst($k) ?></option><?php endforeach ?></select>
     <select name="state" data-autosubmit><option value="open"<?= selected('open', $f['state']) ?>>Open</option><option value="resolved"<?= selected('resolved', $f['state']) ?>>Resolved</option><option value="all"<?= selected('all', $f['state']) ?>>All</option></select>
-    <?= per_page_select(25) ?>
+    <?= per_page_select(25, 'errors') ?>
     <button class="btn ghost sm"><?= icon('filter', 'sm') ?> Filter</button>
   </form>
   <?php if (!$p['items']): ?><?= empty_state($f['state'] === 'open' ? 'No open errors' : 'Nothing here', 'When something goes wrong in the app or the desktop tracker it shows up here.', 'celebrate') ?><?php else: ?>

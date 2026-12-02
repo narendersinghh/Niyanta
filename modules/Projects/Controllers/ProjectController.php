@@ -20,7 +20,7 @@ final class ProjectController extends Controller {
     $u = $this->user();
     [$w, $wp] = PA::scope($u, 'p.id');
     $client = $this->request->int('client'); $q = $this->request->str('q'); $overdue = $this->request->str('due') === 'overdue';
-    $view = $this->request->str('view') === 'table' ? 'table' : 'cards';
+    $view = ui_pref('projects', 'view', ['cards', 'table'], 'cards');
     /* One tab per status, Active first (the default); ?status= from older links opens that tab. A project of an inactive client
        is listed under Inactive unless it is completed (derived from the client, see PS::activeSql). */
     $tab = $this->request->str('tab') ?: $this->request->str('status');
@@ -33,7 +33,7 @@ final class ProjectController extends Controller {
     if ($overdue) { $sql .= ' AND p.deadline<?'; $p[] = date('Y-m-d'); }
     if ($client) { $sql .= ' AND p.client_id=?'; $p[] = $client; }
     if ($q !== '') { $sql .= ' AND (p.name LIKE ? OR p.code LIKE ? OR c.name LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q)); }
-    $page = DB::paginate($sql." ORDER BY FIELD(p.status,'active','on_hold','inactive','completed'), p.deadline IS NULL, p.deadline, p.id DESC", $p, per_page($view === 'table' ? 20 : 12));
+    $page = DB::paginate($sql." ORDER BY FIELD(p.status,'active','on_hold','inactive','completed'), p.deadline IS NULL, p.deadline, p.id DESC", $p, per_page($view === 'table' ? 20 : 12, 'projects'));
     $ids = array_column($page['items'], 'id');
     $members = []; $counts = []; $sec = PS::projectsSeconds($ids);
     if ($ids) {
@@ -56,6 +56,19 @@ final class ProjectController extends Controller {
   public function create(): Response {
     $cid = $this->request->int('client_id');
     return $this->view('projects::projects/form', ['title' => 'New project', 'pr' => ['id' => null, 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => PS::COLORS[random_int(0, 5)], 'manager_id' => $this->uid(), 'client_id' => $cid ?: null, 'start_date' => date('Y-m-d')]] + $this->lookups(null)); }
+
+  /** One-click status change from the list (cards and table) or the project header. */
+  public function status(int $id): Response {
+    $pr = $this->manageable($id);
+    $to = $this->request->str('status');
+    if (!isset(PS::STATUSES[$to])) { throw new ValidationException(['status' => 'Choose a valid status.']); }
+    $ret = $this->request->str('return');
+    $back = preg_match('#^/projects(?:[/?][^\s]*)?$#', $ret) && !str_contains($ret, '//') ? $ret : '/projects/'.$id;
+    if ($to === $pr['status']) { return $this->redirect($back); }
+    DB::update('projects', ['status' => $to, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
+    Audit::log('project.status', 'project', $id, ['before' => $pr['status'], 'after' => $to]);
+    $this->flash($pr['name'].' is now '.PS::STATUSES[$to].'.');
+    return $this->redirect($back); }
 
   public function edit(int $id): Response {
     $pr = $this->manageable($id);

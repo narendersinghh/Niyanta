@@ -30,7 +30,7 @@ $vars = get_defined_vars();
       <nav class="crumbs" aria-label="Breadcrumb"><span>Work</span><span>/</span><a href="<?= e(url('/projects')) ?>">Projects</a><span>/</span><span><?= e(str_limit($pr['name'], 40)) ?></span></nav>
       <h1><?= e($pr['name']) ?></h1>
       <div class="phead-meta">
-        <?= ($pr['client_status'] ?? '') === 'inactive' ? badge('inactive', 'Inactive') : badge($pr['status'], PS::STATUSES[$pr['status']]) ?>
+        <?= PS::statusMenu($pr, $canManage, ($pr['client_status'] ?? '') === 'inactive') ?>
         <?php if (in_array($pr['priority'], ['high', 'urgent'], true)): ?><?= badge($pr['priority'], PS::PRIORITIES[$pr['priority']].' priority') ?><?php endif ?>
         <?php if ($pr['code']): ?><span class="mono"><?= e($pr['code']) ?></span><?php endif ?>
         <span><?= icon('briefcase', 'sm') ?> <?= PS::client($pr['client_id'] ? (int) $pr['client_id'] : null, $pr['client_name']) ?></span>
