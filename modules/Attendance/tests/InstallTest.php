@@ -171,5 +171,7 @@ return [
     $h = http('GET', '/time')->body();
     assert_true(str_contains($h, 'Get it from Microsoft Store') && str_contains($h, 'https://apps.microsoft.com/detail/9TESTAPP') && !str_contains($h, 'Or use PowerShell'), 'Store first');
     \Core\Settings::set('attendance.tracker_store_url', '');
-    assert_true(!str_contains(http('GET', '/time')->body(), 'Get it from Microsoft Store'), 'no Store button without a link'); },
+    $h = (string) http('GET', '/time')->body();
+    assert_true(!str_contains($h, 'Get it from Microsoft Store'), 'no Store button without a link');
+    assert_true(str_contains($h, 'Smart App Control blocked an app') && str_contains($h, 'Ask your administrator') && str_contains($h, 'Allow on device'), 'help for Smart App Control and Defender blocks'); },
 ];
