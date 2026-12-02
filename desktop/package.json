@@ -102,6 +102,18 @@
       "upgradeCode": "3DA671E5-EA0D-45AD-8213-F904EAE95F9F",
       "artifactName": "niyanta-tracker-${version}-win-${arch}.${ext}"
     },
+    "appx": {
+      "applicationId": "NiyantaTracker",
+      "displayName": "Niyanta Tracker",
+      "publisherDisplayName": "Niyanta",
+      "backgroundColor": "transparent",
+      "showNameOnTiles": true,
+      "addAutoLaunchExtension": true,
+      "languages": [
+        "en-US"
+      ],
+      "artifactName": "niyanta-tracker-${version}-win-${arch}.${ext}"
+    },
     "mac": {
       "target": [
         {

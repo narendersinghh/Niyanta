@@ -106,9 +106,14 @@ accept them. electron-builder can build the Store package (`.appx`) from the sam
   Upload it in Partner Center; certification takes a few days. The Store listing must describe the monitoring (time
   tracking, activity levels, screenshots with consent) and link a privacy policy.
 - In the app: a Store install recognises itself (`process.windowsStore`); updates then come from the Store (the update
-  button opens the Store) and *Uninstall* falls back to Settings > Apps. Launch at startup needs a Store startup task,
-  which is not configured yet, so people start it themselves or pin it. Untested end to end: try a private (hidden)
-  Store listing first.
+  button opens the Store) and *Uninstall* falls back to Settings > Apps. Launch at startup is the package's startup task
+  (`appx.addAutoLaunchExtension`): on after the first start, switched in Task Manager > Startup apps; a start in the first
+  3 minutes after boot goes to the tray. Tiles and Start menu icons come from `build/appx/` (made from `build/icon.png`).
+  If the reserved name or your publisher display name in Partner Center differ from "Niyanta Tracker" / "Niyanta", set the
+  repository variables `MS_STORE_DISPLAY_NAME` / `MS_STORE_PUBLISHER_DISPLAY_NAME` (Store certification checks them).
+  Untested end to end: try a private (hidden) Store listing first.
+- Once it is live, paste the Store link into *Settings › Attendance & time tracking › Desktop app › Microsoft Store link of Niyanta Tracker*: Time
+  Tracking then offers the Store first on Windows (no SmartScreen, Smart App Control or Defender prompts).
 - A Store listing is public unless marked private/hidden; people still connect it to their own workspace.
 
 **winget** needs a public, permanent download URL for every version (the community manifests point at it). The installers

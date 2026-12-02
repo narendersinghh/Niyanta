@@ -93,7 +93,10 @@ let windows = 0;
 function createWindow() {
   /* started hidden (at login, into the tray): the page stays inactive until it is shown, so its clock does not tick (a
      window created hidden would otherwise count as visible to the page until its first show / hide) */
-  const hidden = process.argv.includes('--hidden') && !windows++;
+  /* Microsoft Store builds start at login through the package's startup task, which passes no arguments: a start in the
+     first 3 minutes after Windows booted counts as a start at login (into the tray) */
+  const atLogin = process.argv.includes('--hidden') || (!!process.windowsStore && os.uptime() < 180);
+  const hidden = atLogin && !windows++;
   win = new BrowserWindow(Object.assign({}, SIZE, {
     show: false, paintWhenInitiallyHidden: !hidden, resizable: true, maximizable: false, fullscreenable: false,
     title: 'Niyanta Tracker', icon: asset('renderer', 'icon.png'), autoHideMenuBar: true,
@@ -322,6 +325,9 @@ function setLaunchAtLogin(on) {
       const exec = process.env.APPIMAGE || process.execPath;
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Niyanta Tracker\nExec=${guard.desktopExecArg(exec)} --hidden\nX-GNOME-Autostart-enabled=true\nTerminal=false\n`, { mode: 0o644 });
+    } else if (process.windowsStore) {
+      /* Store package: its startup task (appx addAutoLaunchExtension) starts it; people switch it in Task Manager > Startup apps */
+      return;
     } else {
       app.setLoginItemSettings({ openAtLogin: !!on, openAsHidden: true, args: ['--hidden'] }); }
   } catch (e) { errors.report('autostart', e, {}, 'warning'); } }

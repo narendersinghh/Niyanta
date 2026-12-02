@@ -18,7 +18,8 @@
 # keep updating through it), and for PCs where Windows Security quarantines the unsigned setup, the same app as an MSI
 # installer (.msi) and as a portable zip (.zip). A failed MSI / zip build is a warning, never a failed release.
 #   Optional Microsoft Store package (.appx, Microsoft signs it when it is published in the Store): repository variables
-#     MS_STORE_IDENTITY_NAME and MS_STORE_PUBLISHER (from Partner Center); built after the NSIS installer, never blocks it.
+#     MS_STORE_IDENTITY_NAME and MS_STORE_PUBLISHER (from Partner Center), optional MS_STORE_DISPLAY_NAME and
+#     MS_STORE_PUBLISHER_DISPLAY_NAME (when they differ from "Niyanta Tracker" / "Niyanta"); built after the NSIS installer, never blocks it.
 name: Desktop tracker
 
 on:
@@ -263,10 +264,14 @@ jobs:
         env:
           MS_STORE_IDENTITY_NAME: ${{ vars.MS_STORE_IDENTITY_NAME }}
           MS_STORE_PUBLISHER: ${{ vars.MS_STORE_PUBLISHER }}
+          MS_STORE_DISPLAY_NAME: ${{ vars.MS_STORE_DISPLAY_NAME }}
+          MS_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MS_STORE_PUBLISHER_DISPLAY_NAME }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
+          # tiles: desktop/build/appx; launch at login: the package's startup task (appx.addAutoLaunchExtension in package.json).
+          # The display names must equal the reserved app name and the publisher display name in Partner Center.
           npx electron-builder --win appx --x64 --publish never "-c.appx.identityName=$MS_STORE_IDENTITY_NAME" "-c.appx.publisher=$MS_STORE_PUBLISHER" \
-            "-c.appx.publisherDisplayName=Niyanta" "-c.appx.applicationId=NiyantaTracker" "-c.appx.displayName=Niyanta Tracker"
+            "-c.appx.publisherDisplayName=${MS_STORE_PUBLISHER_DISPLAY_NAME:-Niyanta}" "-c.appx.displayName=${MS_STORE_DISPLAY_NAME:-Niyanta Tracker}"
           ls -la dist/*.appx
       - uses: actions/upload-artifact@v5
         if: matrix.name == 'Windows' && vars.MS_STORE_IDENTITY_NAME != '' && vars.MS_STORE_PUBLISHER != ''
