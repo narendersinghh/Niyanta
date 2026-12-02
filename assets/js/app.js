@@ -24,7 +24,10 @@ const sprite=meta("icons");
 $$('input[type=password]').forEach(i=>{if(i.closest(".pw-wrap"))return;const w=d.createElement("span");w.className="pw-wrap";i.parentNode.insertBefore(w,i);w.append(i);const b=d.createElement("button");b.type="button";b.className="pw-toggle";b.setAttribute("aria-label","Show password");const ic=n=>`<svg class="ic"><use href="${sprite}#${n}"/></svg>`;b.innerHTML=ic("eye");b.addEventListener("click",()=>{const s=i.type==="password";i.type=s?"text":"password";b.innerHTML=ic(s?"eye-off":"eye");b.setAttribute("aria-label",s?"Hide password":"Show password");i.focus()});w.append(b)});
 /* mobile nav */
 d.addEventListener("click",e=>{if(e.target.closest("[data-nav-toggle]"))$("#app")?.classList.toggle("nav-open");else if(e.target.closest("[data-nav-close]"))$("#app")?.classList.remove("nav-open")});
-/* close dropdowns on outside click / escape */
+/* close dropdowns on outside click / escape; [data-dd-close] items (e.g. the current status) just close the menu; a form sent from a menu closes it and marks it busy until the page reloads */
+d.addEventListener("click",e=>{const c=e.target.closest("[data-dd-close]");if(c){e.preventDefault();c.closest("details")?.removeAttribute("open")}});
+d.addEventListener("submit",e=>{if(e.defaultPrevented)return;const x=e.target.closest("details.dd");if(x&&x.querySelector(".dd-menu")?.contains(e.target)){x.removeAttribute("open");x.setAttribute("aria-busy","true")}});
+addEventListener("pageshow",()=>$$("details.dd[aria-busy]").forEach(x=>x.removeAttribute("aria-busy")));
 d.addEventListener("click",e=>{$$("details.dd[open]").forEach(x=>{if(!x.contains(e.target))x.removeAttribute("open")})});
 d.addEventListener("keydown",e=>{if(e.key==="Escape")$$("details.dd[open]").forEach(x=>x.removeAttribute("open"));
 if(e.key==="/"&&!/INPUT|TEXTAREA|SELECT/.test(d.activeElement?.tagName||"")&&!d.activeElement?.isContentEditable){const s=$("[data-search]");if(s){e.preventDefault();s.focus()}}});

@@ -51,7 +51,7 @@ final class ProjectService {
     $h = $clientInactive ? '<p class="pj-st-note">The client is inactive, so this project counts as inactive until the client is active again.</p>' : '';
     foreach (self::STATUSES as $s => $l) {
       $mark = '<i class="pj-st-dot pj-st-'.$dot[$s].'"></i> '.e($l);
-      if ($s === $cur) { $h .= '<span class="pj-st-cur">'.$mark.icon('check', 'sm').'</span>'; continue; }
+      if ($s === $cur) { $h .= '<button type="button" class="pj-st-cur" data-dd-close aria-current="true" title="Current status">'.$mark.icon('check', 'sm').'</button>'; continue; }
       $h .= '<form method="post" action="'.e(url('/projects/'.(int) $pr['id'].'/status')).'">'.csrf_field().'<input type="hidden" name="status" value="'.$s.'"><input type="hidden" name="return" value="'.e($ret).'"><button type="submit">'.$mark.'</button></form>'; }
     return '<details class="dd pj-st"><summary title="Change status" aria-label="Status '.e(self::STATUSES[$cur] ?? $cur).', change status">'.$badge.icon('chevron-down', 'sm').'</summary><div class="dd-menu"><div class="pj-st-h">Change status</div>'.$h.'</div></details>'; }
 
