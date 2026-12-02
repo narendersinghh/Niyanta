@@ -15,7 +15,7 @@ final class ErrorLogController extends Controller {
 
   public function index(): Response {
     [$w, $p, $f] = $this->filters(); ['source' => $src, 'state' => $state, 'q' => $q] = $f;
-    $page = DB::paginate('SELECT e.*, u.name AS user_name FROM error_logs e LEFT JOIN users u ON u.id=e.user_id WHERE '.implode(' AND ', $w).' ORDER BY e.last_seen DESC', $p, per_page(25));
+    $page = DB::paginate('SELECT e.*, u.name AS user_name FROM error_logs e LEFT JOIN users u ON u.id=e.user_id WHERE '.implode(' AND ', $w).' ORDER BY e.last_seen DESC', $p, per_page(25, 'errors'));
     $stats = DB::first("SELECT SUM(resolved_at IS NULL) AS open, SUM(resolved_at IS NULL AND source='server') AS server, SUM(resolved_at IS NULL AND source='browser') AS browser, SUM(resolved_at IS NULL AND source='desktop') AS desktop, SUM(last_seen >= ?) AS today FROM error_logs", [date('Y-m-d 00:00:00')]);
     return $this->view('admin::audit/errors', ['title' => 'Error logs', 'p' => $page, 'stats' => $stats, 'f' => ['source' => $src, 'state' => $state, 'q' => $q]]); }
 

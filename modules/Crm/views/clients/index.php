@@ -33,7 +33,7 @@ $tel = static fn (string $p) => 'tel:'.preg_replace('/[^\d+]/', '', $p);
     <?php if ($tagOptions): ?><select name="tag" data-autosubmit aria-label="Tag"><option value="">All tags</option><?php foreach ($tagOptions as $tid => $tn): ?><option value="<?= (int) $tid ?>"<?= selected($tid, $_GET['tag'] ?? '') ?>><?= e($tn) ?></option><?php endforeach ?></select><?php endif ?>
     <?php if ($managerOptions): ?><select name="manager" data-autosubmit aria-label="Account manager"><option value="">Any manager</option><?php foreach ($managerOptions as $mid => $mn): ?><option value="<?= (int) $mid ?>"<?= selected($mid, $_GET['manager'] ?? '') ?>><?= e($mn) ?></option><?php endforeach ?></select><?php endif ?>
     <select name="sort" data-autosubmit aria-label="Sort"><option value="">Newest first</option><option value="name"<?= selected('name', $_GET['sort'] ?? '') ?>>Name A–Z</option><option value="oldest"<?= selected('oldest', $_GET['sort'] ?? '') ?>>Oldest first</option></select>
-    <?= per_page_select($view === 'cards' ? 18 : 20) ?>
+    <?= per_page_select($view === 'cards' ? 18 : 20, 'clients') ?>
     <?php if ($filtered): ?><a class="crm-clear" href="<?= e($clear) ?>"><?= icon('x', 'sm') ?> Clear</a><?php endif ?>
     <div class="tabs" role="group" aria-label="Layout"><a href="<?= e(query_merge(['view' => 'table', 'page' => null])) ?>" class="<?= $view === 'table' ? 'active' : '' ?>" title="Table view" aria-label="Table view"><?= icon('list', 'sm') ?></a><a href="<?= e(query_merge(['view' => 'cards', 'page' => null])) ?>" class="<?= $view === 'cards' ? 'active' : '' ?>" title="Card view" aria-label="Card view"><?= icon('grid', 'sm') ?></a></div>
   </form>

@@ -106,6 +106,21 @@ return [
       assert_true($card((string) http('GET', '/projects?tab=inactive')->body(), $f['p3']) && !$card((string) http('GET', '/projects')->body(), $f['p3']), 'a project marked inactive itself');
       assert_true(!isset(TaskDialog::projects(ic_user($f['mgr']))[$f['p3']]), 'an inactive project is left out of pickers'); }
     finally { DB::update('projects', ['status' => 'active'], 'id=?', [$f['p3']]); }
+    $b = (string) http('GET', '/projects')->body();
+    assert_true(str_contains($b, 'action="'.url('/projects/'.$f['p1'].'/status').'"') && str_contains($b, 'Change status'), 'status menu on the list');
+    $r = http('POST', '/projects/'.$f['p1'].'/status', ['status' => 'on_hold', 'return' => '/projects?tab=active']);
+    assert_true(str_ends_with((string) ($r->headers()['Location'] ?? ''), '/projects?tab=active'), 'back to the list');
+    assert_eq('on_hold', DB::value('SELECT status FROM projects WHERE id=?', [$f['p1']]));
+    assert_true((bool) DB::value("SELECT 1 FROM audit_logs WHERE action='project.status' AND entity_id=?", [$f['p1']]), 'audit');
+    assert_true(in_array(http('POST', '/projects/'.$f['p1'].'/status', ['status' => 'planning'])->status(), [302, 422], true) && DB::value('SELECT status FROM projects WHERE id=?', [$f['p1']]) === 'on_hold', 'old statuses refused');
+    DB::update('projects', ['status' => 'active'], 'id=?', [$f['p1']]);
+    act_as($f['emp']);
+    assert_eq(403, http('POST', '/projects/'.$f['p1'].'/status', ['status' => 'completed'])->status(), 'needs projects.manage');
+    assert_true(!str_contains((string) http('GET', '/projects')->body(), '/status"'), 'no menu without projects.manage');
+    act_as($f['mgr']);
+    $_COOKIE['ny_projects_view'] = 'table';
+    try { assert_true(str_contains((string) http('GET', '/projects')->body(), 'class="row-link pname"'), 'the remembered layout is used on reload'); }
+    finally { unset($_COOKIE['ny_projects_view']); }
     $b = (string) http('GET', '/projects/'.$f['p2'])->body();
     assert_true(str_contains($b, '<b>Inactive:</b> client') && str_contains($b, url('/clients/'.$f['off'])), 'banner links to the client');
     assert_true(str_contains((string) http('GET', '/projects/'.$f['p2'].'?tab=list')->body(), 'Inact dormant task'), 'tasks stay reachable on the project page');

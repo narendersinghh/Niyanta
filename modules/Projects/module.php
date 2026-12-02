@@ -31,6 +31,7 @@ return [
     $r->get('/projects/{id}', [ProjectController::class, 'show'], $view);
     $r->get('/projects/{id}/edit', [ProjectController::class, 'edit'], 'projects.manage');
     $r->post('/projects/{id}', [ProjectController::class, 'update'], 'projects.manage');
+    $r->post('/projects/{id}/status', [ProjectController::class, 'status'], 'projects.manage');
     $r->post('/projects/{id}/delete', [ProjectController::class, 'destroy'], 'projects.delete');
     $r->post('/projects/{id}/files', [ProjectController::class, 'upload'], $view);
     $r->post('/projects/{id}/brief', [BriefController::class, 'save'], $view);

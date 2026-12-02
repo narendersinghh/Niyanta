@@ -94,11 +94,28 @@ function query_merge(array $add): string { return '?'.http_build_query(array_mer
 
 /** Rows per page a list may show: ?per=N from the "Show" menu above a table (only these values, so a URL cannot ask for 100000 rows). */
 const PER_PAGE = [10, 20, 30, 50, 100];
-function per_page(int $default = 20): int { $n = (int) ($_GET['per'] ?? 0); return in_array($n, PER_PAGE, true) ? $n : $default; }
+function per_page(int $default = 20, ?string $list = null): int {
+  $n = (int) ($list !== null ? ui_pref($list, 'per', array_map('strval', PER_PAGE), '0') : ($_GET['per'] ?? 0));
+  return in_array($n, PER_PAGE, true) ? $n : $default; }
+
+/**
+ * A list's display choice (grid/table layout, rows per page) remembered in a cookie for a year: ?$key= sets it, a reload
+ * or a link without it keeps the last choice. Only the allowed values are ever stored or returned.
+ */
+function ui_pref(string $list, string $key, array $allowed, string $default): string {
+  $ck = 'ny_'.preg_replace('/[^a-z0-9_]/', '', $list.'_'.$key); $v = $_GET[$key] ?? null;
+  if (is_string($v) && in_array($v, $allowed, true)) {
+    if (($_COOKIE[$ck] ?? null) !== $v && PHP_SAPI !== 'cli' && !headers_sent()) { /* CLI (tests): requests share one process, nothing is remembered */
+      $r = \Core\Request::current();
+      setcookie($ck, $v, ['expires' => time() + 31536000, 'path' => (\Core\Request::base() ?: '').'/', 'secure' => $r && $r->isSecure(), 'httponly' => true, 'samesite' => 'Lax']);
+      $_COOKIE[$ck] = $v; }
+    return $v; }
+  $c = $_COOKIE[$ck] ?? null;
+  return is_string($c) && in_array($c, $allowed, true) ? $c : $default; }
 
 /** "Show [30] per page" select for a GET filter form (auto-submits; page resets to 1). */
-function per_page_select(int $default = 20): string {
-  $cur = per_page($default); $o = ''; $ns = array_unique([...PER_PAGE, $default]); sort($ns);
+function per_page_select(int $default = 20, ?string $list = null): string {
+  $cur = per_page($default, $list); $o = ''; $ns = array_unique([...PER_PAGE, $default]); sort($ns);
   foreach ($ns as $n) { $o .= '<option value="'.$n.'"'.($n === $cur ? ' selected' : '').'>'.$n.'</option>'; }
   return '<label class="per-page" title="Rows per page"><span class="xs muted">Show</span><select name="per" data-autosubmit aria-label="Rows per page">'.$o.'</select></label>'; }
 

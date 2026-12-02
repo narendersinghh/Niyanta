@@ -9,7 +9,7 @@ final class ClientController extends CrmController {
 
   public function index(): Response {
     $q = mb_substr($this->request->str('q'), 0, 100); $status = $this->request->str('status'); $tag = $this->request->int('tag'); $mgr = $this->request->int('manager');
-    $view = $this->request->str('view') === 'cards' ? 'cards' : 'table';
+    $view = ui_pref('clients', 'view', ['table', 'cards'], 'table');
     $sort = $this->request->str('sort');
     /* one tab per status, Active first (the default); ?status= from older links opens that tab */
     $tab = $this->request->str('tab') ?: $status;
@@ -21,7 +21,7 @@ final class ClientController extends CrmController {
     if ($tag) { $sql .= ' AND EXISTS (SELECT 1 FROM client_tags ct WHERE ct.client_id=c.id AND ct.tag_id=?)'; $p[] = $tag; }
     if ($mgr) { $sql .= ' AND EXISTS (SELECT 1 FROM client_managers cmf WHERE cmf.client_id=c.id AND cmf.user_id=?)'; $p[] = $mgr; }
     $order = match ($sort) { 'name' => 'COALESCE(NULLIF(c.company,\'\'), c.name)', 'oldest' => 'c.id', default => 'c.id DESC' };
-    $page = DB::paginate($sql.' ORDER BY '.$order, $p, per_page($view === 'cards' ? 18 : 20));
+    $page = DB::paginate($sql.' ORDER BY '.$order, $p, per_page($view === 'cards' ? 18 : 20, 'clients'));
     $ids = array_map(static fn ($r) => (int) $r['id'], $page['items']);
     $tags = $managers = $due = [];
     if ($ids) {

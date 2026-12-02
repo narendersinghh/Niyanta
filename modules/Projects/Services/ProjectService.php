@@ -37,6 +37,24 @@ final class ProjectService {
     $ids = array_values(array_unique(array_map('intval', $ids)));
     return $ids ? array_map('intval', DB::pairs("SELECT client_id, COUNT(*) FROM projects WHERE status NOT IN ('completed','inactive') AND client_id IN ".DB::in($ids).' GROUP BY client_id', $ids)) : []; }
 
+  /**
+   * Status pill that opens a one-click "Change status" menu for people who may manage the project (others see the pill).
+   * A project of an inactive client shows Inactive (derived) and its menu says so; the stored status can still be changed.
+   */
+  public static function statusMenu(array $pr, bool $manage, bool $clientInactive = false): string {
+    $cur = (string) $pr['status'];
+    $badge = $clientInactive && $cur !== 'completed' ? badge('inactive', 'Inactive') : badge($cur, self::STATUSES[$cur] ?? null);
+    if (!$manage) { return $badge; }
+    $q = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    $ret = \Core\Request::current()->path().($q !== '' ? '?'.$q : '');
+    $dot = ['active' => 'mint', 'on_hold' => 'lemon', 'inactive' => 'off', 'completed' => 'sky'];
+    $h = $clientInactive ? '<p class="pj-st-note">The client is inactive, so this project counts as inactive until the client is active again.</p>' : '';
+    foreach (self::STATUSES as $s => $l) {
+      $mark = '<i class="pj-st-dot pj-st-'.$dot[$s].'"></i> '.e($l);
+      if ($s === $cur) { $h .= '<span class="pj-st-cur">'.$mark.icon('check', 'sm').'</span>'; continue; }
+      $h .= '<form method="post" action="'.e(url('/projects/'.(int) $pr['id'].'/status')).'">'.csrf_field().'<input type="hidden" name="status" value="'.$s.'"><input type="hidden" name="return" value="'.e($ret).'"><button type="submit">'.$mark.'</button></form>'; }
+    return '<details class="dd pj-st"><summary title="Change status" aria-label="Status '.e(self::STATUSES[$cur] ?? $cur).', change status">'.$badge.icon('chevron-down', 'sm').'</summary><div class="dd-menu"><div class="pj-st-h">Change status</div>'.$h.'</div></details>'; }
+
   /** Client name, linked to the client page only when Client Management is on and the user may open it. */
   public static function client(?int $id, ?string $name, string $fallback = 'Internal project'): string {
     if (!$id || !$name) { return '<span class="muted">'.e($fallback).'</span>'; }
