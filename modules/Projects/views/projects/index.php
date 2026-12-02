@@ -1,9 +1,10 @@
 <?php
 use Modules\Projects\Services\ProjectService as PS;
-$f = ['status' => (string) ($_GET['status'] ?? ''), 'client' => (string) ($_GET['client'] ?? ''), 'q' => (string) ($_GET['q'] ?? '')];
+$f = ['client' => (string) ($_GET['client'] ?? ''), 'q' => (string) ($_GET['q'] ?? ''), 'due' => $overdueOnly ? 'overdue' : ''];
 $total = $tabCounts[$tab];
 $inact = $tab === 'inactive';
-$clear = url('/projects?view='.$viewMode.($inact ? '&tab=inactive' : ''));
+$clear = url('/projects?view='.$viewMode.($tab !== 'active' ? '&tab='.$tab : ''));
+$tabDef = ['active' => ['Active', 'zap', ''], 'on_hold' => ['On hold', 'clock', ''], 'inactive' => ['Inactive', 'pause', 'Projects marked inactive, and open projects of inactive clients'], 'completed' => ['Completed', 'check-circle', '']];
 $manage = can('projects.manage');
 $today = date('Y-m-d');
 $actions = $manage ? '<a class="btn primary" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : '';
@@ -19,18 +20,20 @@ $showClient = PS::on('crm') || $clients;
 <div class="pj">
 <?= partial('partials/page_head', ['title' => 'Projects', 'subtitle' => 'Every engagement with its team, timeline, budget and progress.', 'crumbs' => [['Work'], ['Projects']], 'actions' => $actions]) ?>
 <div class="grid g4 mb">
-  <a class="tile bg-mint" href="<?= e(url('/projects?status=active')) ?>"><span class="tile-ic"><?= icon('zap') ?></span><div><div class="num"><?= (int) ($stats['active'] ?? 0) ?></div><div class="lbl">Active projects</div></div></a>
-  <a class="tile bg-lav" href="<?= e(url('/projects?status=planning')) ?>"><span class="tile-ic"><?= icon('target') ?></span><div><div class="num"><?= (int) ($stats['planning'] ?? 0) + (int) ($stats['on_hold'] ?? 0) ?></div><div class="lbl">Planning &amp; on hold</div></div></a>
-  <a class="tile bg-sky" href="<?= e(url('/projects?status=completed')) ?>"><span class="tile-ic"><?= icon('check-circle') ?></span><div><div class="num"><?= (int) ($stats['completed'] ?? 0) ?></div><div class="lbl">Completed</div></div></a>
-  <a class="tile bg-peach" href="<?= e(url('/projects?status=open')) ?>"><span class="tile-ic"><?= icon('alert') ?></span><div><div class="num"><?= (int) $overdue ?></div><div class="lbl">Past deadline</div></div></a>
+  <a class="tile bg-mint" href="<?= e(url('/projects')) ?>"><span class="tile-ic"><?= icon('zap') ?></span><div><div class="num"><?= (int) ($stats['active'] ?? 0) ?></div><div class="lbl">Active projects</div></div></a>
+  <a class="tile bg-lav" href="<?= e(url('/projects?tab=on_hold')) ?>"><span class="tile-ic"><?= icon('clock') ?></span><div><div class="num"><?= (int) ($stats['on_hold'] ?? 0) ?></div><div class="lbl">On hold</div></div></a>
+  <a class="tile bg-sky" href="<?= e(url('/projects?tab=completed')) ?>"><span class="tile-ic"><?= icon('check-circle') ?></span><div><div class="num"><?= (int) ($stats['completed'] ?? 0) ?></div><div class="lbl">Completed</div></div></a>
+  <a class="tile bg-peach" href="<?= e(url('/projects?due=overdue')) ?>"><span class="tile-ic"><?= icon('alert') ?></span><div><div class="num"><?= (int) $overdue ?></div><div class="lbl">Past deadline</div></div></a>
 </div>
-<nav class="tabs mb" aria-label="Project state"><?php foreach (['active' => ['Active', 'zap'], 'inactive' => ['Inactive', 'pause']] as $t => [$l, $ic]): ?><a href="<?= e(query_merge(['tab' => $t === 'inactive' ? 'inactive' : null, 'client' => null, 'page' => null])) ?>" class="<?= $tab === $t ? 'active' : '' ?>"<?= $tab === $t ? ' aria-current="page"' : '' ?><?= $t === 'inactive' ? ' title="Projects of inactive clients"' : '' ?>><?= icon($ic, 'sm') ?> <?= $l ?> <span class="tab-n"><?= (int) $tabCounts[$t] ?></span></a><?php endforeach ?></nav>
+<nav class="tabs mb" aria-label="Project status"><?php foreach ($tabDef as $t => [$l, $ic, $tip]): ?><a href="<?= e(query_merge(['tab' => $t === 'active' ? null : $t, 'status' => null, 'client' => null, 'page' => null])) ?>" class="<?= $tab === $t ? 'active' : '' ?>"<?= $tab === $t ? ' aria-current="page"' : '' ?><?= $tip ? ' title="'.e($tip).'"' : '' ?>><?= icon($ic, 'sm') ?> <?= $l ?> <span class="tab-n"><?= (int) $tabCounts[$t] ?></span></a><?php endforeach ?></nav>
 <form class="toolbar" method="get" role="search">
   <input type="hidden" name="view" value="<?= e($viewMode) ?>">
-  <?php if ($inact): ?><input type="hidden" name="tab" value="inactive"><?php endif ?>
+  <?php if ($tab !== 'active'): ?><input type="hidden" name="tab" value="<?= e($tab) ?>"><?php endif ?>
+  <?php if ($overdueOnly): ?><input type="hidden" name="due" value="overdue"><?php endif ?>
   <label class="search-in"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Search name, code or client" aria-label="Search projects"></label>
-  <select name="status" data-autosubmit aria-label="Status"><option value="">All statuses</option><option value="open"<?= selected('open', $f['status']) ?>>Open (not closed)</option><?php foreach (PS::STATUSES as $k => $l): ?><option value="<?= e($k) ?>"<?= selected($k, $f['status']) ?>><?= e($l) ?></option><?php endforeach ?></select>
   <?php if ($clients): ?><select name="client" data-autosubmit aria-label="Client"><option value="">All clients</option><?php foreach ($clients as $cid => $n): ?><option value="<?= (int) $cid ?>"<?= selected($cid, $f['client']) ?>><?= e($n) ?></option><?php endforeach ?></select><?php endif ?>
+  <?= per_page_select($viewMode === 'table' ? 20 : 12) ?>
+  <?php if ($overdueOnly): ?><span class="pill pill-peach">Past deadline</span><?php endif ?>
   <?php if (array_filter($f)): ?><a class="clear" href="<?= e($clear) ?>">Clear filters</a><?php endif ?>
   <noscript><button class="btn ghost sm">Apply</button></noscript>
   <nav class="tabs view-toggle ml-a" aria-label="Layout">
@@ -39,7 +42,7 @@ $showClient = PS::on('crm') || $clients;
   </nav>
 </form>
 <?php if (!$p['items']): ?>
-  <div class="card"><?= $inact && !$total ? empty_state('No inactive projects', 'Projects of clients marked inactive show up here.', 'empty-box') : empty_state($total ? 'No projects match these filters' : 'No projects yet', $total ? 'Try a different search or clear the filters to see everything.' : ($manage ? 'Create your first project to plan milestones, assign tasks and track progress.' : 'Projects you are added to will show up here.'), $total ? 'empty-box' : 'rocket', $total ? '<a class="btn ghost mt" href="'.e($clear).'">Clear filters</a>' : ($manage ? '<a class="btn primary mt" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : '')) ?></div>
+  <div class="card"><?= $tab !== 'active' && !$total ? empty_state('No '.strtolower($tabDef[$tab][0]).' projects', $inact ? 'Projects marked inactive, and open projects of inactive clients, show up here.' : 'Projects with this status show up here.', 'empty-box') : (!$total && $allTotal ? empty_state('No active projects', 'Open the other tabs to see on hold, inactive and completed projects.', 'empty-box') : empty_state($total ? 'No projects match these filters' : 'No projects yet', $total ? 'Try a different search or clear the filters to see everything.' : ($manage ? 'Create your first project to plan milestones, assign tasks and track progress.' : 'Projects you are added to will show up here.'), $total ? 'empty-box' : 'rocket', $total ? '<a class="btn ghost mt" href="'.e($clear).'">Clear filters</a>' : ($manage ? '<a class="btn primary mt" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : ''))) ?></div>
 <?php elseif ($viewMode === 'cards'): ?>
 <div class="pgrid">
   <?php foreach ($p['items'] as $pr): $c = $counts[$pr['id']] ?? ['total' => 0, 'done' => 0]; $ms = $members[$pr['id']] ?? []; [$cd, $tone] = PS::countdown($pr['deadline'], $pr['status']); $bu = $budget($pr); ?>

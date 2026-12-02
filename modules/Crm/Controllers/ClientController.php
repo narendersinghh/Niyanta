@@ -11,15 +11,17 @@ final class ClientController extends CrmController {
     $q = mb_substr($this->request->str('q'), 0, 100); $status = $this->request->str('status'); $tag = $this->request->int('tag'); $mgr = $this->request->int('manager');
     $view = $this->request->str('view') === 'cards' ? 'cards' : 'table';
     $sort = $this->request->str('sort');
-    $tab = $this->request->str('tab') === 'inactive' ? 'inactive' : 'active';
+    /* one tab per status, Active first (the default); ?status= from older links opens that tab */
+    $tab = $this->request->str('tab') ?: $status;
+    if (!isset(self::STATUSES[$tab])) { $tab = 'active'; }
     [$w, $p] = $this->scope();
-    $sql = "SELECT c.id, c.name, c.company, c.email, c.phone, c.whatsapp, c.industry, c.status, c.city, c.country, c.created_at FROM clients c WHERE $w AND c.status".($tab === 'inactive' ? '=' : '<>')."'inactive'";
+    $sql = "SELECT c.id, c.name, c.company, c.email, c.phone, c.whatsapp, c.industry, c.status, c.city, c.country, c.created_at FROM clients c WHERE $w AND c.status=?";
+    $p[] = $tab;
     if ($q !== '') { $sql .= ' AND (c.name LIKE ? OR c.company LIKE ? OR c.email LIKE ? OR c.phone LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q), DB::like($q)); }
-    if ($tab === 'active' && isset(self::STATUSES[$status]) && $status !== 'inactive') { $sql .= ' AND c.status=?'; $p[] = $status; }
     if ($tag) { $sql .= ' AND EXISTS (SELECT 1 FROM client_tags ct WHERE ct.client_id=c.id AND ct.tag_id=?)'; $p[] = $tag; }
     if ($mgr) { $sql .= ' AND EXISTS (SELECT 1 FROM client_managers cmf WHERE cmf.client_id=c.id AND cmf.user_id=?)'; $p[] = $mgr; }
     $order = match ($sort) { 'name' => 'COALESCE(NULLIF(c.company,\'\'), c.name)', 'oldest' => 'c.id', default => 'c.id DESC' };
-    $page = DB::paginate($sql.' ORDER BY '.$order, $p, $view === 'cards' ? 18 : 20);
+    $page = DB::paginate($sql.' ORDER BY '.$order, $p, per_page($view === 'cards' ? 18 : 20));
     $ids = array_map(static fn ($r) => (int) $r['id'], $page['items']);
     $tags = $managers = $due = [];
     if ($ids) {
@@ -27,7 +29,7 @@ final class ClientController extends CrmController {
       foreach (DB::all('SELECT cm.client_id, u.id, u.name, u.avatar FROM client_managers cm JOIN users u ON u.id=cm.user_id WHERE cm.client_id IN '.DB::in($ids).' ORDER BY u.name', $ids) as $r) { $managers[$r['client_id']][] = $r; }
       if ($this->can('crm.finance.view')) { $due = DB::pairs('SELECT client_id, SUM(total-amount_paid) FROM invoices WHERE client_id IN '.DB::in($ids).' AND status IN '.Finance::OPEN.' GROUP BY client_id', $ids); } }
     [$w2, $p2] = $this->scope();
-    $k = DB::first("SELECT COUNT(*) AS total, COALESCE(SUM(c.status='active'),0) AS active, COALESCE(SUM(c.status='lead'),0) AS leads, COALESCE(SUM(c.status='inactive'),0) AS inactive FROM clients c WHERE $w2", $p2);
+    $k = DB::first("SELECT COUNT(*) AS total, COALESCE(SUM(c.status='active'),0) AS active, COALESCE(SUM(c.status='lead'),0) AS leads, COALESCE(SUM(c.status='on_hold'),0) AS on_hold, COALESCE(SUM(c.status='inactive'),0) AS inactive FROM clients c WHERE $w2", $p2);
     if ($this->can('crm.finance.view')) {
       [$w3, $p3] = $this->scope('i.client_id');
       $k['outstanding'] = (float) DB::value('SELECT COALESCE(SUM(i.total-i.amount_paid),0) FROM invoices i WHERE i.status IN '.Finance::OPEN." AND $w3", $p3);
@@ -112,7 +114,7 @@ final class ClientController extends CrmController {
     $data['tags'] = DB::all('SELECT t.id, t.name, t.color FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=? ORDER BY t.name', [$id]);
     $data['managers'] = DB::all('SELECT u.id, u.name, u.avatar, u.email, u.designation FROM client_managers cm JOIN users u ON u.id=cm.user_id WHERE cm.client_id=? ORDER BY u.name', [$id]);
     $data['contacts'] = DB::all('SELECT * FROM client_contacts WHERE client_id=? ORDER BY is_primary DESC, name', [$id]);
-    $data['projects'] = $projOn ? DB::all('SELECT id, name, code, status, progress, deadline, budget FROM projects WHERE client_id=? ORDER BY FIELD(status,\'active\',\'planning\',\'on_hold\',\'completed\',\'cancelled\'), id DESC LIMIT 50', [$id]) : [];
+    $data['projects'] = $projOn ? DB::all('SELECT id, name, code, status, progress, deadline, budget FROM projects WHERE client_id=? ORDER BY FIELD(status,\'active\',\'on_hold\',\'inactive\',\'completed\'), id DESC LIMIT 50', [$id]) : [];
     $data += Journey::clientData($id, $data['projects'], $projOn, $this->request);
     $data['followUps'] = DB::all('SELECT id, title, follow_up_at, type FROM client_activities WHERE client_id=? AND follow_up_at IS NOT NULL AND follow_up_done=0 ORDER BY follow_up_at LIMIT 10', [$id]);
     $data['docs'] = DB::all("SELECT f.id, f.original_name, f.mime, f.size, f.created_at, u.name AS uploader FROM files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.module='crm' AND f.entity_type='client' AND f.entity_id=? ORDER BY f.id DESC", [$id]);
@@ -124,7 +126,7 @@ final class ClientController extends CrmController {
       $data['invoices'] = DB::all('SELECT id, number, title, issue_date, due_date, status, total, amount_paid FROM invoices WHERE client_id=? ORDER BY id DESC LIMIT 50', [$id]);
       $data['payments'] = DB::all('SELECT py.*, i.number FROM payments py JOIN invoices i ON i.id=py.invoice_id WHERE py.client_id=? ORDER BY py.paid_on DESC, py.id DESC LIMIT 50', [$id]); }
     $data['projectOptions'] = array_column($data['projects'], 'name', 'id');
-    $data['open'] = count(array_filter($data['projects'], static fn ($r) => !in_array($r['status'], ['completed', 'cancelled'], true)));
+    $data['open'] = count(array_filter($data['projects'], static fn ($r) => !in_array($r['status'], ['completed', 'inactive'], true)));
     return $this->view('crm::clients/show', $data); }
 
   /** Active users who may be account managers: manager / super admin roles or anyone holding crm.clients.manage. */

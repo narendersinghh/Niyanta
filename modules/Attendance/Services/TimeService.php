@@ -96,7 +96,7 @@ final class TimeService {
     if (!feature_on('projects')) { return []; }
     $ids = self::visibleProjectIds($user);
     if ($ids === []) { return []; }
-    $sql = "SELECT id, name FROM projects WHERE status IN ('planning','active','on_hold') AND ".self::activeSql('projects');
+    $sql = "SELECT id, name FROM projects WHERE status IN ('active','on_hold') AND ".self::activeSql('projects');
     $p = [];
     if ($ids !== null) { $sql .= ' AND id IN '.DB::in($ids); $p = $ids; }
     return DB::pairs($sql.' ORDER BY name LIMIT 500', $p); }

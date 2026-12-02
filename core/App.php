@@ -80,8 +80,14 @@ final class App {
   public static function handleException(\Throwable $e, ?Request $req = null): void {
     $id = substr(bin2hex(random_bytes(4)), 0, 8);
     error_log("[$id] ".$e::class.': '.$e->getMessage().' @ '.$e->getFile().':'.$e->getLine()."\n".$e->getTraceAsString());
-    ErrorLog::exception($e, $id);
+    $busy = DB::transient($e);
+    /* the database refused even after the retries: a hosting hiccup, logged once as a warning; 503 + Retry-After so the desktop app and browsers retry quietly */
+    if ($busy) { ErrorLog::record('server', 'warning', 'Database briefly unavailable (request answered 503, retried by the client): '.$e->getMessage(), $e->getFile(), $e->getLine(), ['ref' => $id]); } else { ErrorLog::exception($e, $id); }
     if (PHP_SAPI === 'cli') { fwrite(STDERR, "[$id] ".$e->getMessage()."\n"); return; }
+    if ($busy) {
+      $h = ['Retry-After' => '30'];
+      if ($req && $req->wantsJson()) { (new Response(json_encode(['error' => 'The server is busy. Please try again in a moment.', 'ref' => $id]), 503, $h + ['Content-Type' => 'application/json']))->send(); return; }
+      (new Response('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="15"><title>One moment</title><p style="font:16px system-ui;margin:3rem auto;max-width:30rem">The server is busy for a moment. This page reloads by itself. (Reference '.$id.')</p>', 503, $h))->send(); return; }
     $debug = (bool) self::config('debug');
     if ($req && $req->wantsJson()) { (new Response(json_encode(['error' => $debug ? $e->getMessage() : 'Server error', 'ref' => $id]), 500, ['Content-Type' => 'application/json']))->send(); return; }
     try { $html = View::render('errors/500', ['ref' => $id, 'debug' => $debug ? $e : null], 'layouts/blank'); }

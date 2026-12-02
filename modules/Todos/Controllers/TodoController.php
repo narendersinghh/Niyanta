@@ -86,7 +86,7 @@ final class TodoController extends Controller {
     $proj = $who === 'mine' && feature_on('projects') && ($this->can('projects.view') || $this->can('projects.view_all'));
     if ($proj) {
       [$pw, $pp] = \Modules\Projects\Services\ProjectAccess::scope($u, 't.project_id');
-      $sql .= " UNION ALL SELECT 'task', t.id, t.title, t.description, t.priority, t.assignee_id, t.created_by, t.due_date, IF(t.status='done','done','open'), t.completed_at, NULL, NULL, c.name, a.name, a.avatar, NULL, NULL, NULL, NULL, t.project_id, p.name, p.color, pt.title, t.status, NULL, NULL, NULL FROM tasks t JOIN projects p ON p.id=t.project_id JOIN users c ON c.id=t.created_by JOIN users a ON a.id=t.assignee_id LEFT JOIN tasks pt ON pt.id=t.parent_id WHERE t.created_by=? AND t.assignee_id<>? AND p.status<>'cancelled' AND ".PS::activeSql('p')." AND $pw";
+      $sql .= " UNION ALL SELECT 'task', t.id, t.title, t.description, t.priority, t.assignee_id, t.created_by, t.due_date, IF(t.status='done','done','open'), t.completed_at, NULL, NULL, c.name, a.name, a.avatar, NULL, NULL, NULL, NULL, t.project_id, p.name, p.color, pt.title, t.status, NULL, NULL, NULL FROM tasks t JOIN projects p ON p.id=t.project_id JOIN users c ON c.id=t.created_by JOIN users a ON a.id=t.assignee_id LEFT JOIN tasks pt ON pt.id=t.parent_id WHERE t.created_by=? AND t.assignee_id<>? AND p.status<>'inactive' AND ".PS::activeSql('p')." AND $pw";
       $bp = [...$bp, $uid, $uid, ...$pp]; }
     $from = "FROM ($sql) x";
     $people = DB::pairs("SELECT DISTINCT x.assignee_id, x.assignee $from ORDER BY x.assignee", $bp);
@@ -155,7 +155,7 @@ final class TodoController extends Controller {
   private function routineProject(int $pid, bool $new): array {
     if (!feature_on('projects') || !PA::canManageTasks($this->user(), $pid)) { $this->abort(404, 'Project not found.'); }
     $pr = DB::first('SELECT id, name, status FROM projects WHERE id=?', [$pid]);
-    if ($new && in_array($pr['status'], ['completed', 'cancelled'], true)) { throw new ValidationException(['project_id' => 'This project is finished, repeating tasks cannot be added to it.']); }
+    if ($new && in_array($pr['status'], ['completed', 'inactive'], true)) { throw new ValidationException(['project_id' => 'This project is finished, repeating tasks cannot be added to it.']); }
     return $pr; }
 
   /**

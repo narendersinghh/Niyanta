@@ -19,19 +19,21 @@ final class ProjectController extends Controller {
   public function index(): Response {
     $u = $this->user();
     [$w, $wp] = PA::scope($u, 'p.id');
-    $status = $this->request->str('status'); $client = $this->request->int('client'); $q = $this->request->str('q');
+    $client = $this->request->int('client'); $q = $this->request->str('q'); $overdue = $this->request->str('due') === 'overdue';
     $view = $this->request->str('view') === 'table' ? 'table' : 'cards';
-    /* Active / Inactive tabs: a project is inactive while its client is inactive (derived from the client, see PS::activeSql). */
-    $tab = $this->request->str('tab') === 'inactive' ? 'inactive' : 'active';
+    /* One tab per status, Active first (the default); ?status= from older links opens that tab. A project of an inactive client
+       is listed under Inactive unless it is completed (derived from the client, see PS::activeSql). */
+    $tab = $this->request->str('tab') ?: $this->request->str('status');
+    if (!isset(PS::STATUSES[$tab])) { $tab = 'active'; }
     $act = PS::activeSql('p'); $in = PS::inactiveSql('p');
-    $tw = $w.' AND '.($tab === 'inactive' ? $in : $act);
+    $cond = ['active' => "p.status='active' AND $act", 'on_hold' => "p.status='on_hold' AND $act", 'inactive' => "(p.status='inactive' OR (p.status<>'completed' AND $in))", 'completed' => "p.status='completed'"];
+    $tw = $w.' AND '.$cond[$tab];
     $sql = "SELECT p.id, p.name, p.code, p.status, p.priority, p.deadline, p.start_date, p.color, p.progress, p.budget, p.billing_type, p.hourly_rate, p.estimated_hours, p.client_id, c.name AS client_name, m.name AS manager_name, m.avatar AS manager_avatar FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE $tw";
     $p = $wp;
-    if (isset(PS::STATUSES[$status])) { $sql .= ' AND p.status=?'; $p[] = $status; }
-    elseif ($status === 'open') { $sql .= " AND p.status IN ('planning','active','on_hold')"; }
+    if ($overdue) { $sql .= ' AND p.deadline<?'; $p[] = date('Y-m-d'); }
     if ($client) { $sql .= ' AND p.client_id=?'; $p[] = $client; }
     if ($q !== '') { $sql .= ' AND (p.name LIKE ? OR p.code LIKE ? OR c.name LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q)); }
-    $page = DB::paginate($sql." ORDER BY FIELD(p.status,'active','planning','on_hold','completed','cancelled'), p.deadline IS NULL, p.deadline, p.id DESC", $p, $view === 'table' ? 20 : 12);
+    $page = DB::paginate($sql." ORDER BY FIELD(p.status,'active','on_hold','inactive','completed'), p.deadline IS NULL, p.deadline, p.id DESC", $p, per_page($view === 'table' ? 20 : 12));
     $ids = array_column($page['items'], 'id');
     $members = []; $counts = []; $sec = PS::projectsSeconds($ids);
     if ($ids) {
@@ -40,11 +42,11 @@ final class ProjectController extends Controller {
       $counts = array_column($counts, null, 'project_id'); }
     /* KPI tiles count active work only, whichever tab is open */
     $stats = DB::pairs("SELECT p.status, COUNT(*) FROM projects p WHERE $w AND $act GROUP BY p.status", $wp);
-    $overdue = (int) DB::value("SELECT COUNT(*) FROM projects p WHERE $w AND $act AND p.deadline<? AND p.status NOT IN ('completed','cancelled')", [...$wp, date('Y-m-d')]);
-    $tabs = DB::first("SELECT COUNT(*) AS total, COALESCE(SUM($in),0) AS inactive FROM projects p WHERE $w", $wp);
+    $overdue = (int) DB::value("SELECT COUNT(*) FROM projects p WHERE $w AND $act AND p.deadline<? AND p.status NOT IN ('completed','inactive')", [...$wp, date('Y-m-d')]);
+    $tabs = DB::first('SELECT COUNT(*) AS total, '.implode(', ', array_map(static fn ($k, $c) => "COALESCE(SUM($c),0) AS $k", array_keys($cond), $cond)).' FROM projects p WHERE '.$w, $wp);
     $clients = DB::pairs("SELECT DISTINCT c.id, c.name FROM clients c JOIN projects p ON p.client_id=c.id WHERE $tw ORDER BY c.name", $wp);
     return $this->view('projects::projects/index', ['title' => 'Projects', 'p' => $page, 'members' => $members, 'counts' => $counts, 'stats' => $stats, 'overdue' => $overdue, 'clients' => $clients, 'sec' => $sec, 'viewMode' => $view, 'tab' => $tab,
-      'tabCounts' => ['active' => (int) $tabs['total'] - (int) $tabs['inactive'], 'inactive' => (int) $tabs['inactive']], 'styles' => ['css/projects.css']]); }
+      'tabCounts' => array_map('intval', array_intersect_key($tabs, $cond)), 'allTotal' => (int) $tabs['total'], 'overdueOnly' => $overdue, 'styles' => ['css/projects.css']]); }
 
   /** Form lookups; an inactive client stays selectable on its own projects (saving must not detach them). */
   private function lookups(?int $id, ?int $client = null): array {
@@ -53,7 +55,7 @@ final class ProjectController extends Controller {
 
   public function create(): Response {
     $cid = $this->request->int('client_id');
-    return $this->view('projects::projects/form', ['title' => 'New project', 'pr' => ['id' => null, 'status' => 'planning', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => PS::COLORS[random_int(0, 5)], 'manager_id' => $this->uid(), 'client_id' => $cid ?: null, 'start_date' => date('Y-m-d')]] + $this->lookups(null)); }
+    return $this->view('projects::projects/form', ['title' => 'New project', 'pr' => ['id' => null, 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => PS::COLORS[random_int(0, 5)], 'manager_id' => $this->uid(), 'client_id' => $cid ?: null, 'start_date' => date('Y-m-d')]] + $this->lookups(null)); }
 
   public function edit(int $id): Response {
     $pr = $this->manageable($id);

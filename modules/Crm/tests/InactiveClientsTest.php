@@ -33,18 +33,23 @@ function ic_user(int $id): array { return DB::first('SELECT u.*, r.slug AS role_
 function ic_status(int $client, string $status, string $return = ''): Core\Response { return http('POST', '/clients/'.$client.'/status', ['status' => $status] + ($return !== '' ? ['return' => $return] : [])); }
 
 return [
-  'clients list: Active and Inactive tabs with counts, filters work inside the tab and keep it' => function () {
+  'clients list: one tab per status (Active by default) with counts, filters work inside the tab and keep it' => function () {
     $f = ic_fx(); act_as($f['mgr']);
     $b = (string) http('GET', '/clients')->body();
-    assert_true((bool) preg_match('#aria-current="page">.{0,200}Active <span class="crm-count">2</span>#s', $b), 'Active tab current, 2 clients');
-    assert_true(str_contains($b, 'Inactive <span class="crm-count">1</span>'), 'Inactive count');
-    assert_true(str_contains($b, 'Inact Alpha') && str_contains($b, 'Inact Lead Co') && !str_contains($b, 'Inact Sleeper'), 'active tab lists lead and active, not inactive');
-    assert_true(!str_contains($b, '<option value="inactive"'), 'no Inactive option in the status filter of the Active tab');
+    assert_true((bool) preg_match('#aria-current="page">.{0,200}Active <span class="crm-count">1</span>#s', $b), 'Active tab current, 1 client');
+    assert_true(str_contains($b, 'Inactive <span class="crm-count">1</span>') && str_contains($b, 'On hold <span class="crm-count">0</span>') && str_contains($b, 'Leads <span class="crm-count">1</span>'), 'counts of the other tabs');
+    assert_true(str_contains($b, 'Inact Alpha') && !str_contains($b, 'Inact Lead Co') && !str_contains($b, 'Inact Sleeper'), 'by default only active clients');
+    assert_true(!str_contains($b, '<select name="status"') && str_contains($b, '<select name="per"'), 'tabs replace the status filter; rows-per-page menu');
+    DB::update('clients', ['status' => 'on_hold'], 'id=?', [$f['lead']]);
+    try {
+      $b = (string) http('GET', '/clients?tab=on_hold')->body();
+      assert_true(str_contains($b, 'Inact Lead Co') && !str_contains($b, 'Inact Alpha') && str_contains($b, '<input type="hidden" name="tab" value="on_hold">'), 'On hold tab'); }
+    finally { DB::update('clients', ['status' => 'lead'], 'id=?', [$f['lead']]); }
     $b = (string) http('GET', '/clients?tab=inactive')->body();
     assert_true(str_contains($b, 'Inact Sleeper') && !str_contains($b, 'Inact Alpha') && !str_contains($b, 'Inact Lead Co'), 'inactive tab');
     assert_true(str_contains($b, '<input type="hidden" name="tab" value="inactive">'), 'filter form keeps the tab');
     $b = (string) http('GET', '/clients?status=lead')->body();
-    assert_true(str_contains($b, 'Inact Lead Co') && !str_contains($b, 'Inact Alpha'), 'status filter inside the Active tab');
+    assert_true(str_contains($b, 'Inact Lead Co') && !str_contains($b, 'Inact Alpha'), 'old ?status= links open that tab');
     $b = (string) http('GET', '/clients?tab=inactive&status=lead&q=Sleeper&view=cards')->body();
     assert_true(str_contains($b, 'Inact Sleeper'), 'status of the other tab is ignored, search and cards work');
     $ids = [];
@@ -53,7 +58,12 @@ return [
     try {
       $b = (string) http('GET', '/clients?tab=inactive')->body();
       assert_true(str_contains($b, 'Inactive <span class="crm-count">22</span>'), 'count follows');
-      assert_true(str_contains($b, '?tab=inactive&amp;page=2'), 'pagination keeps the tab'); }
+      assert_true(str_contains($b, '?tab=inactive&amp;page=2'), 'pagination keeps the tab');
+      $b = (string) http('GET', '/clients?tab=inactive&per=30')->body();
+      assert_true(substr_count($b, 'class="crm-cell"') === 22 && !str_contains($b, 'page=2'), '30 per page: all 22 on one page');
+      $b = (string) http('GET', '/clients?tab=inactive&per=10')->body();
+      assert_true(substr_count($b, 'class="crm-cell"') === 10 && str_contains($b, 'per=10&amp;page=2'), '10 per page, pager keeps it');
+      assert_true(substr_count((string) http('GET', '/clients?tab=inactive&per=5000')->body(), 'class="crm-cell"') === 20, 'unknown sizes fall back to the default'); }
     finally { DB::query('DELETE FROM clients WHERE id IN '.DB::in($ids), $ids); ClientAccess::flush(); } },
 
   'quick status change: menu on list and profile, confirmation names the projects, audit, permission and scope' => function () {
@@ -82,12 +92,20 @@ return [
     $f = ic_fx(); act_as($f['mgr']);
     $card = static fn (string $b, int $id): bool => str_contains($b, 'class="pc-title"><a href="'.url('/projects/'.$id).'"') || str_contains($b, 'class="row-link pname" href="'.url('/projects/'.$id).'"');
     $b = (string) http('GET', '/projects')->body();
-    assert_true($card($b, $f['p1']) && $card($b, $f['p3']) && !$card($b, $f['p2']), 'active tab');
-    assert_true(str_contains($b, 'Active <span class="tab-n">2</span>') && str_contains($b, 'Inactive <span class="tab-n">2</span>'), 'tab counts');
+    assert_true($card($b, $f['p1']) && $card($b, $f['p3']) && !$card($b, $f['p2']) && !$card($b, $f['p4']), 'active tab (default): active projects only');
+    assert_true(str_contains($b, 'Active <span class="tab-n">2</span>') && str_contains($b, 'On hold <span class="tab-n">0</span>') && str_contains($b, 'Inactive <span class="tab-n">1</span>') && str_contains($b, 'Completed <span class="tab-n">1</span>'), 'tab counts');
     $b = (string) http('GET', '/projects?tab=inactive&view=table')->body();
-    assert_true($card($b, $f['p2']) && $card($b, $f['p4']) && !$card($b, $f['p1']), 'inactive tab');
-    $b = (string) http('GET', '/projects?tab=inactive&status=completed')->body();
-    assert_true($card($b, $f['p4']) && !$card($b, $f['p2']), 'filters inside the tab');
+    assert_true($card($b, $f['p2']) && !$card($b, $f['p4']) && !$card($b, $f['p1']), 'inactive tab: open projects of inactive clients');
+    $b = (string) http('GET', '/projects?tab=completed')->body();
+    assert_true($card($b, $f['p4']) && !$card($b, $f['p2']), 'completed tab');
+    DB::update('projects', ['status' => 'on_hold'], 'id=?', [$f['p3']]);
+    try {
+      $b = (string) http('GET', '/projects?tab=on_hold')->body();
+      assert_true($card($b, $f['p3']) && !$card($b, $f['p1']), 'on hold tab');
+      DB::update('projects', ['status' => 'inactive'], 'id=?', [$f['p3']]);
+      assert_true($card((string) http('GET', '/projects?tab=inactive')->body(), $f['p3']) && !$card((string) http('GET', '/projects')->body(), $f['p3']), 'a project marked inactive itself');
+      assert_true(!isset(TaskDialog::projects(ic_user($f['mgr']))[$f['p3']]), 'an inactive project is left out of pickers'); }
+    finally { DB::update('projects', ['status' => 'active'], 'id=?', [$f['p3']]); }
     $b = (string) http('GET', '/projects/'.$f['p2'])->body();
     assert_true(str_contains($b, '<b>Inactive:</b> client') && str_contains($b, url('/clients/'.$f['off'])), 'banner links to the client');
     assert_true(str_contains((string) http('GET', '/projects/'.$f['p2'].'?tab=list')->body(), 'Inact dormant task'), 'tasks stay reachable on the project page');

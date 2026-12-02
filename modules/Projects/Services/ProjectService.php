@@ -4,7 +4,7 @@ use Core\{DB, Features, Modules, Notify, Settings};
 
 /** Shared project/task logic: lookups, progress, actual hours, reminders and search. */
 final class ProjectService {
-  public const STATUSES = ['planning' => 'Planning', 'active' => 'Active', 'on_hold' => 'On hold', 'completed' => 'Completed', 'cancelled' => 'Cancelled'];
+  public const STATUSES = ['active' => 'Active', 'on_hold' => 'On hold', 'inactive' => 'Inactive', 'completed' => 'Completed'];
   public const PRIORITIES = ['low' => 'Low', 'medium' => 'Medium', 'high' => 'High', 'urgent' => 'Urgent'];
   public const TASK_STATUSES = ['todo' => 'To do', 'in_progress' => 'In progress', 'review' => 'In review', 'done' => 'Done'];
   public const TASK_COLORS = ['todo' => 'gray', 'in_progress' => 'sky', 'review' => 'lav', 'done' => 'mint'];
@@ -32,10 +32,10 @@ final class ProjectService {
   /** Is the project active work (not under an inactive client)? Missing projects count as active (visibility is checked elsewhere). */
   public static function isActive(int $id): bool { return !DB::value('SELECT 1 FROM projects p WHERE p.id=? AND '.self::inactiveSql('p'), [$id]); }
 
-  /** Projects that go inactive with their client (not completed or cancelled), per client: [client_id => n]. */
+  /** Projects that go inactive with their client (not completed or inactive), per client: [client_id => n]. */
   public static function openForClients(array $ids): array {
     $ids = array_values(array_unique(array_map('intval', $ids)));
-    return $ids ? array_map('intval', DB::pairs("SELECT client_id, COUNT(*) FROM projects WHERE status NOT IN ('completed','cancelled') AND client_id IN ".DB::in($ids).' GROUP BY client_id', $ids)) : []; }
+    return $ids ? array_map('intval', DB::pairs("SELECT client_id, COUNT(*) FROM projects WHERE status NOT IN ('completed','inactive') AND client_id IN ".DB::in($ids).' GROUP BY client_id', $ids)) : []; }
 
   /** Client name, linked to the client page only when Client Management is on and the user may open it. */
   public static function client(?int $id, ?string $name, string $fallback = 'Internal project'): string {
@@ -45,7 +45,7 @@ final class ProjectService {
   /** Deadline countdown: [label, tone] where tone is red / lemon / mint / gray. */
   public static function countdown(?string $deadline, string $status = 'active'): array {
     if ($status === 'completed') { return ['Completed', 'mint']; }
-    if ($status === 'cancelled') { return ['Cancelled', 'gray']; }
+    if ($status === 'inactive') { return ['Inactive', 'gray']; }
     if (!$deadline) { return ['No deadline', 'gray']; }
     $d = (int) round((strtotime($deadline) - strtotime(date('Y-m-d'))) / 86400);
     return match (true) { $d < 0 => [abs($d).' day'.($d < -1 ? 's' : '').' overdue', 'red'], $d === 0 => ['Due today', 'lemon'], $d === 1 => ['Due tomorrow', 'lemon'], $d <= 7 => [$d.' days left', 'lemon'], default => [$d.' days left', 'gray'] }; }
@@ -103,7 +103,7 @@ final class ProjectService {
     $today = date('Y-m-d');
     if (Settings::get('projects.reminders_sent_on') === $today) { return 'already sent today'; }
     $tomorrow = date('Y-m-d', strtotime('+1 day'));
-    $rows = DB::all("SELECT t.id, t.title, t.due_date, t.assignee_id, p.name AS project FROM tasks t JOIN projects p ON p.id=t.project_id JOIN users u ON u.id=t.assignee_id AND u.status='active' WHERE t.status<>'done' AND t.due_date IS NOT NULL AND t.due_date<=? AND p.status NOT IN ('completed','cancelled') AND ".self::activeSql('p').' ORDER BY t.due_date', [$tomorrow]);
+    $rows = DB::all("SELECT t.id, t.title, t.due_date, t.assignee_id, p.name AS project FROM tasks t JOIN projects p ON p.id=t.project_id JOIN users u ON u.id=t.assignee_id AND u.status='active' WHERE t.status<>'done' AND t.due_date IS NOT NULL AND t.due_date<=? AND p.status NOT IN ('completed','inactive') AND ".self::activeSql('p').' ORDER BY t.due_date', [$tomorrow]);
     $by = [];
     foreach ($rows as $r) { $by[(int) $r['assignee_id']][$r['due_date'] === $tomorrow ? 'soon' : ($r['due_date'] < $today ? 'late' : 'today')][] = $r; }
     foreach ($by as $uid => $g) {
