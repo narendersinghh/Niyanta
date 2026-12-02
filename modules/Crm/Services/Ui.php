@@ -40,7 +40,7 @@ final class Ui {
     $h = '';
     foreach ($labels as $s => $l) {
       $mark = '<i class="crm-st-dot '.$dot[$s].'"></i> '.e($l);
-      if ($s === $cur) { $h .= '<span class="crm-st-cur">'.$mark.icon('check', 'sm').'</span>'; continue; }
+      if ($s === $cur) { $h .= '<button type="button" class="crm-st-cur" data-dd-close aria-current="true" title="Current status">'.$mark.icon('check', 'sm').'</button>'; continue; }
       $confirm = $s === 'inactive' && $open ? 'Mark this client inactive? '.($open === 1 ? '1 project becomes' : $open.' projects become').' inactive too.' : '';
       $h .= '<form method="post" action="'.e(url('/clients/'.(int) $c['id'].'/status')).'"'.($confirm !== '' ? ' data-confirm="'.e($confirm).'"' : '').'>'.csrf_field().'<input type="hidden" name="status" value="'.$s.'"><input type="hidden" name="return" value="'.e($ret).'"><button type="submit">'.$mark.'</button></form>'; }
     return '<details class="dd crm-more crm-st"><summary title="Change status" aria-label="Status '.e($labels[$cur] ?? $cur).', change status">'.$badge.icon('chevron-down', 'sm').'</summary><div class="dd-menu"><div class="crm-st-h">Change status</div>'.$h.'</div></details>'; }
