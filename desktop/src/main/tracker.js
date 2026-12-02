@@ -128,7 +128,7 @@ class Tracker extends EventEmitter {
     this.queue.on('done', (job, res) => { if (this.signedIn && (job.type === 'action' || job.type === 'heartbeat' || job.type === 'idle') && res && res.state && !this.inflight && !this.queue.jobs.some(j => j.type === 'action')) { this.setSnap(res.state); this.reconcile(); } });
     this.queue.on('rejected', (job, err) => this.onRejected(job, err));
     /* only a server that keeps failing is worth a report: no network or a timeout just waits (the data stays queued on disk) */
-    this.queue.on('stuck', (job, err) => { if (err.status >= 500) this.report('queue', err, { job: job.type, path: job.path, tries: job.tries, status: err.status }, 'warning'); });
+    this.queue.on('stuck', (job, err) => { if (err.status >= 500 && err.status !== 503) this.report('queue', err, { job: job.type, path: job.path, tries: job.tries, status: err.status }, 'warning'); });
     this.queue.on('dropped', (job, why) => this.report('queue', new Error(`Queued ${job.type} dropped (${why})`), { path: job.path }, 'warning')); }
 
   /* ---------- session ---------- */
@@ -719,7 +719,11 @@ class Tracker extends EventEmitter {
          version), the next capture makes macOS ask again */
       this.captureStale = process.platform === 'darwin' && this.permission === 'granted';
       this.permFix.failed(this.permission);
-      if (Date.now() - this.lastCaptureError > 10 * 60000) { this.lastCaptureError = Date.now(); this.report('capture', e, { permission: this.permission, displays: require('electron').screen.getAllDisplays().length }); }
+      /* empty frames with the permission granted (Windows/Linux): the display was off, the secure desktop (UAC, Ctrl+Alt+Del) or a
+         full-screen protected video was on screen. Nothing is wrong with the app: logged here only, the next capture works */
+      const passing = /empty images/.test(String(e && e.message)) && this.permission === 'granted' && process.platform !== 'darwin';
+      if (passing) errors.log('capture: empty frames (display off or secure desktop), skipped');
+      else if (Date.now() - this.lastCaptureError > 10 * 60000) { this.lastCaptureError = Date.now(); this.report('capture', e, { permission: this.permission, displays: require('electron').screen.getAllDisplays().length }); }
       this.changed();
       return; }
     this.captureStale = false; this.permFix.worked();

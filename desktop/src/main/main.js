@@ -110,7 +110,7 @@ function createWindow() {
   if (hidden) win.webContents.once('did-finish-load', () => errors.log(`startup: window loaded (hidden) ${Date.now() - START} ms after launch`));
   else win.once('ready-to-show', () => { onScreen(); win.show(); errors.log(`startup: window shown ${Date.now() - START} ms after launch`); });
   win.on('closed', () => { win = null; });
-  win.on('session-end', () => tracker && tracker.onShutdown());
+  win.on('session-end', () => { errors.markShutdown(); if (tracker) tracker.onShutdown(); });
   win.on('focus', () => win.flashFrame(false));
   /* a hidden window gets no state pushes (nothing to paint); the latest state is sent when it shows again */
   for (const ev of ['show', 'restore', 'focus']) win.on(ev, flushUi);
@@ -307,7 +307,7 @@ function updateTray(ui) {
 function createTray() {
   tray = new Tray(trayImage('signed-out'));
   tray.setToolTip('Niyanta Tracker');
-  tray.on('click', () => { if (win && win.isVisible() && win.isFocused()) win.hide(); else showWindow(); });
+  tray.on('click', () => { if (win && !win.isDestroyed() && win.isVisible() && win.isFocused()) win.hide(); else showWindow(); });
   updateTray(lastUi || tracker.ui()); }
 
 /* ---------- auto-launch ---------- */

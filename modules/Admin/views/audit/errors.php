@@ -13,11 +13,22 @@
     <input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Search message, file or page">
     <select name="source" data-autosubmit><option value="">All sources</option><?php foreach ($srcC as $k => $_): ?><option value="<?= $k ?>"<?= selected($k, $f['source']) ?>><?= ucfirst($k) ?></option><?php endforeach ?></select>
     <select name="state" data-autosubmit><option value="open"<?= selected('open', $f['state']) ?>>Open</option><option value="resolved"<?= selected('resolved', $f['state']) ?>>Resolved</option><option value="all"<?= selected('all', $f['state']) ?>>All</option></select>
+    <?= per_page_select(25) ?>
     <button class="btn ghost sm"><?= icon('filter', 'sm') ?> Filter</button>
   </form>
   <?php if (!$p['items']): ?><?= empty_state($f['state'] === 'open' ? 'No open errors' : 'Nothing here', 'When something goes wrong in the app or the desktop tracker it shows up here.', 'celebrate') ?><?php else: ?>
+  <?php $bulk = $f['state'] !== 'resolved'; if ($bulk): ?>
+  <form id="err-bulk" method="post" action="<?= e(url('/admin/audit/errors/resolve')) ?>" class="err-bulk"><?= csrf_field() ?>
+    <label class="err-check"><input type="checkbox" data-check-all="err-bulk" aria-label="Select all errors on this page"> <span class="small">Select all</span></label>
+    <span class="xs muted"><b data-check-count="err-bulk">0</b> selected</span>
+    <button class="btn sm mint" data-check-need="err-bulk" disabled><?= icon('check', 'sm') ?> Mark selected resolved</button>
+    <?php if ($p['total'] > count($p['items'])): ?><button class="btn sm ghost" name="all" value="1" formnovalidate data-confirm="Mark all <?= (int) $p['total'] ?> open errors matching these filters as resolved?"><?= icon('check', 'sm') ?> Resolve all <?= (int) $p['total'] ?> matching</button><?php endif ?>
+    <?php foreach (['source', 'q'] as $k): if ($f[$k] !== ''): ?><input type="hidden" name="<?= $k ?>" value="<?= e($f[$k]) ?>"><?php endif; endforeach ?><input type="hidden" name="state" value="open">
+  </form>
+  <?php endif ?>
   <div class="err-list">
   <?php foreach ($p['items'] as $r): [$c, $ic] = $srcC[$r['source']] ?? ['gray', 'alert']; $ctx = json_decode((string) $r['context'], true) ?: []; ?>
+    <div class="err-row"><?php if ($bulk): ?><label class="err-check"><input type="checkbox" name="ids[]" value="<?= (int) $r['id'] ?>" form="err-bulk"<?= $r['resolved_at'] ? ' disabled' : '' ?> aria-label="Select this error"></label><?php endif ?>
     <details class="err-item">
       <summary>
         <span class="err-ic" style="--c:var(--<?= $c ?>)"><?= icon($ic, 'sm') ?></span>
@@ -30,7 +41,7 @@
         <?php $extra = array_diff_key($ctx, ['trace' => 1, 'stack' => 1]); if ($extra): ?><pre class="err-pre"><?= e(json_encode($extra, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></pre><?php endif ?>
         <?php if (!$r['resolved_at']): ?><form method="post" action="<?= e(url('/admin/audit/errors/'.$r['id'].'/resolve')) ?>"><?= csrf_field() ?><button class="btn sm mint"><?= icon('check', 'sm') ?> Mark resolved</button></form><?php else: ?><span class="pill pill-mint">Resolved <?= e(ago($r['resolved_at'])) ?></span><?php endif ?>
       </div>
-    </details>
+    </details></div>
   <?php endforeach ?>
   </div>
   <?= pager($p) ?>

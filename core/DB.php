@@ -12,9 +12,16 @@ final class DB {
 
   public static function init(array $cfg): void { self::$cfg = $cfg; self::$pdo = null; }
 
+  /** Connection failures that pass by themselves on shared hosting (socket refused or "Operation not permitted", too many connections, server gone). */
+  public static function transient(\Throwable $e): bool {
+    return $e instanceof \PDOException && preg_match('/\[(2002|2003|2006|2013|1040|1203|1226)\]|SQLSTATE\[(HY000|08S01)\] \[(2002|2003|2006|2013|1040|1203|1226)\]/', $e->getMessage()) === 1; }
+
+  /** Connect, retrying twice (0.25 s, 0.75 s) when the database refuses for a moment. */
   public static function connect(array $c): PDO {
     $dsn = 'mysql:host='.$c['host'].';port='.(int) ($c['port'] ?? 3306).';dbname='.$c['name'].';charset=utf8mb4';
-    $pdo = new PDO($dsn, $c['user'], $c['pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_STRINGIFY_FETCHES => false]);
+    for ($try = 0; ; $try++) {
+      try { $pdo = new PDO($dsn, $c['user'], $c['pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_STRINGIFY_FETCHES => false]); break; }
+      catch (\PDOException $e) { if ($try >= 2 || !self::transient($e)) { throw $e; } usleep($try ? 750000 : 250000); } }
     $pdo->exec("SET NAMES utf8mb4, time_zone='".(new \DateTime())->format('P')."', sql_mode='STRICT_TRANS_TABLES,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION'");
     return $pdo; }
 

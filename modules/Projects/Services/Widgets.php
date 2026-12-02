@@ -41,5 +41,5 @@ final class Widgets {
 
   public static function projectProgress(array $u): string {
     [$w, $p] = ProjectAccess::scope($u, 'p.id');
-    $projects = DB::all("SELECT p.id, p.name, p.color, p.progress, p.deadline, p.status, c.name AS client FROM projects p LEFT JOIN clients c ON c.id=p.client_id WHERE $w AND p.status IN ('active','planning','on_hold') AND ".ProjectService::activeSql('p')." ORDER BY p.deadline IS NULL, p.deadline LIMIT 5", $p);
+    $projects = DB::all("SELECT p.id, p.name, p.color, p.progress, p.deadline, p.status, c.name AS client FROM projects p LEFT JOIN clients c ON c.id=p.client_id WHERE $w AND p.status IN ('active','on_hold') AND ".ProjectService::activeSql('p')." ORDER BY p.deadline IS NULL, p.deadline LIMIT 5", $p);
     return View::partial('projects::widgets/progress', ['projects' => $projects, 'css' => self::css()]); } }

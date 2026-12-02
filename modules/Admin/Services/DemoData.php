@@ -292,7 +292,7 @@ final class DemoData {
         [['UX & catalogue', 'completed', -35], ['Storefront build', 'in_progress', 6], ['Payments & go-live', 'pending', 20]]],
       'gls' => ['GreenLeaf SEO Retainer', 'DEMO-GLS', 'greenleaf', 'active', 'medium', -120, 65, 360000, 'retainer', 1200, 240, 'mint', 'rohan', 40, ['karan' => 'SEO lead', 'meera' => 'Writer'],
         [['Technical audit', 'completed', -90], ['Content sprint, October', 'in_progress', 2]]],
-      'nla' => ['Nimbus Learning App, Discovery', 'DEMO-NLA', 'nimbus', 'planning', 'medium', 7, 40, null, 'hourly', 2000, 120, 'sky', 'aarav', 0, ['ananya' => 'UX research', 'vikram' => 'Architecture'],
+      'nla' => ['Nimbus Learning App, Discovery', 'DEMO-NLA', 'nimbus', 'active', 'medium', 7, 40, null, 'hourly', 2000, 120, 'sky', 'aarav', 0, ['ananya' => 'UX research', 'vikram' => 'Architecture'],
         [['Discovery workshop', 'pending', 14]]],
       'bpb' => ['BluePeak Brand Refresh', 'DEMO-BPB', 'bluepeak', 'completed', 'high', -140, -35, 250000, 'fixed', null, 180, 'pink', 'aarav', 100, ['ananya' => 'Brand designer', 'meera' => 'Copy', 'karan' => 'Launch content'],
         [['Brand guidelines', 'completed', -70], ['Collateral & launch kit', 'completed', -38]]]];

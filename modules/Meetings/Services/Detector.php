@@ -14,7 +14,7 @@ use Modules\Projects\Services\ProjectAccess;
 final class Detector {
   public const GENERIC = ['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'yahoo.co.uk', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com',
     'zoho.com', 'zohomail.in', 'yandex.com', 'gmx.com', 'gmx.net', 'mail.com', 'rediffmail.com', 'fastmail.com', 'hey.com', 'qq.com', '163.com', 'web.de', 'google.com', 'zoom.us', 'fireflies.ai', 'otter.ai', 'tldv.io', 'tactiq.io', 'read.ai', 'microsoft.com'];
-  private const ACTIVE = ['active', 'planning', 'on_hold'];
+  private const ACTIVE = ['active', 'on_hold'];
 
   public static function detect(array $ctx): array {
     $u = $ctx['user'] ?? null;
@@ -128,17 +128,17 @@ final class Detector {
     foreach (DB::all("SELECT c.id, c.name, c.company, c.email FROM clients c WHERE c.status<>'inactive' AND $w ORDER BY c.id LIMIT 5000", $p) as $r) { $out[(int) $r['id']] = $r + ['label' => $r['company'] ?: $r['name']]; }
     return $out; }
 
-  /** Visible projects (not cancelled) whose client is visible too: id => [name, client_id, status]. */
+  /** Visible projects (not inactive) whose client is visible too: id => [name, client_id, status]. */
   public static function projects(?array $u): array {
     if (!feature_on('projects')) { return []; }
     [$w, $p] = $u ? ProjectAccess::scope($u, 'p.id') : ['1=1', []];
     /* a project counts only when its client is visible too (logs of hidden clients cannot be written or read) */
     if ($u) { [$cw, $cp] = ClientAccess::where($u, 'p.client_id'); $w = "($w) AND (p.client_id IS NULL OR $cw)"; $p = [...$p, ...$cp]; }
     $out = [];
-    foreach (DB::all("SELECT p.id, p.name, p.client_id, p.status FROM projects p WHERE p.status<>'cancelled' AND $w ORDER BY p.id DESC LIMIT 5000", $p) as $r) { $out[(int) $r['id']] = ['name' => $r['name'], 'client_id' => $r['client_id'] ? (int) $r['client_id'] : null, 'status' => $r['status']]; }
+    foreach (DB::all("SELECT p.id, p.name, p.client_id, p.status FROM projects p WHERE p.status<>'inactive' AND $w ORDER BY p.id DESC LIMIT 5000", $p) as $r) { $out[(int) $r['id']] = ['name' => $r['name'], 'client_id' => $r['client_id'] ? (int) $r['client_id'] : null, 'status' => $r['status']]; }
     return $out; }
 
   /** Active projects the user manages or belongs to (within the visible set). */
   private static function mine(int $uid, array $projects): array {
-    $ids = array_map('intval', DB::column("SELECT p.id FROM projects p WHERE p.status IN ('active','planning','on_hold') AND ".\Modules\Projects\Services\ProjectService::activeSql('p')." AND (p.manager_id=? OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=?))", [$uid, $uid]));
+    $ids = array_map('intval', DB::column("SELECT p.id FROM projects p WHERE p.status IN ('active','on_hold') AND ".\Modules\Projects\Services\ProjectService::activeSql('p')." AND (p.manager_id=? OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id=?))", [$uid, $uid]));
     return array_values(array_filter($ids, static fn ($id) => isset($projects[$id]))); } }

@@ -225,6 +225,7 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:.8
 .set-hero .health-ring>div,.set-hero .health-ring b{color:var(--text)}
 .set-hero .health-ring .muted,.set-hero .health-ring .xs{color:var(--muted)}
 .err-list{display:flex;flex-direction:column;gap:8px}
+.err-bulk{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:0 0 10px}.err-row{display:flex;gap:.5rem;align-items:flex-start}.err-row>.err-item{flex:1;min-width:0}.err-check{display:inline-flex;gap:.4rem;align-items:center;cursor:pointer}.err-row>.err-check{padding-top:16px}.err-check input{width:16px;height:16px;margin:0}
 .err-item{border:1px solid var(--border);border-radius:16px;background:var(--surface)}
 .err-item>summary{list-style:none;display:flex;gap:.8rem;align-items:center;padding:12px 14px;cursor:pointer}
 .err-item>summary::-webkit-details-marker{display:none}

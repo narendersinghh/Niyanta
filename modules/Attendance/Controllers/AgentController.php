@@ -226,12 +226,23 @@ final class AgentController extends Controller {
       if (!$u && !\Core\RateLimiter::hit('errors:agent-guest', 300, 86400)) { return $this->json(['ok' => true]); } /* signed-out reports: at most 300 a day in total */
       $msg = trim((string) ($in['message'] ?? ''));
       if ($msg === '') { return $this->json(['ok' => false, 'error' => 'message is required'], 422); }
+      if (self::noise($msg, is_array($in['context'] ?? null) ? $in['context'] : [])) { return $this->json(['ok' => true, 'ignored' => true]); }
       $lvl = in_array($in['level'] ?? '', ['error', 'warning', 'info', 'fatal', 'exception', 'rejection'], true) ? $in['level'] : 'error';
       $ctx = array_filter(['os' => mb_substr((string) ($in['os'] ?? ''), 0, 60), 'arch' => mb_substr((string) ($in['arch'] ?? ''), 0, 20), 'where' => mb_substr((string) ($in['where'] ?? ''), 0, 120), 'stack' => mb_substr((string) ($in['stack'] ?? ''), 0, 8000),
         'device' => $u['token_name'] ?? null, 'details' => is_array($in['context'] ?? null) ? array_slice($in['context'], 0, 30) : null]);
       ErrorLog::record('desktop', $lvl, $msg, isset($in['file']) ? mb_substr((string) $in['file'], 0, 200) : null, isset($in['line']) && is_numeric($in['line']) ? (int) $in['line'] : null, $ctx, 'desktop:'.mb_substr((string) ($in['where'] ?? 'app'), 0, 100), $this->appVersion() ?? 'desktop', $u ? (int) $u['id'] : null);
       return $this->json(['ok' => true]); }
     catch (\Throwable $e) { error_log('Agent error report failed: '.$e->getMessage()); return $this->json(['ok' => false], 500); } }
+
+  /**
+   * Reports that are not app faults (older app versions still send them): the person's own connection dropping or timing out,
+   * the workspace answering 503 (busy, retried), and helper processes ended by the operating system or another program
+   * ("killed": shutdown, sleep, Task Manager, antivirus). The app already retries and recovers from all of them.
+   */
+  public static function noise(string $msg, array $ctx): bool {
+    if (preg_match('/^(queue|signin|updater|connect|sync): (Cannot reach your workspace|The server did not answer in time|The connection was interrupted|net::ERR_(QUIC_PROTOCOL_ERROR|NETWORK_CHANGED|INTERNET_DISCONNECTED|CONNECTION_(RESET|CLOSED|TIMED_OUT|REFUSED|ABORTED)|NAME_NOT_RESOLVED|TIMED_OUT|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED|SSL_PROTOCOL_ERROR|HTTP2_PROTOCOL_ERROR))/i', $msg)) { return true; }
+    if (preg_match('/^(process|renderer): \w+ process gone: (killed|crashed)$/i', $msg) && (str_ends_with($msg, 'killed') || in_array((int) ($ctx['exitCode'] ?? 0), [1073807364, -1073741205, 3221226091], true))) { return true; } /* 0x40010004, 0xC000026B: Windows shutting down or signing out */
+    return (int) ($ctx['status'] ?? 0) === 503; }
 
   /** Latest tracker version for the app's update check (the server's mirror of the newest release, see DesktopApp). */
   public function version(): Response {

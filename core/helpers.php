@@ -92,6 +92,16 @@ function wa_link(?string $phone, string $text = ''): string { $d = preg_replace(
 function str_limit(?string $s, int $n = 80): string { $s = (string) $s; return mb_strlen($s) > $n ? mb_substr($s, 0, $n - 1).'…' : $s; }
 function query_merge(array $add): string { return '?'.http_build_query(array_merge($_GET, $add)); }
 
+/** Rows per page a list may show: ?per=N from the "Show" menu above a table (only these values, so a URL cannot ask for 100000 rows). */
+const PER_PAGE = [10, 20, 30, 50, 100];
+function per_page(int $default = 20): int { $n = (int) ($_GET['per'] ?? 0); return in_array($n, PER_PAGE, true) ? $n : $default; }
+
+/** "Show [30] per page" select for a GET filter form (auto-submits; page resets to 1). */
+function per_page_select(int $default = 20): string {
+  $cur = per_page($default); $o = ''; $ns = array_unique([...PER_PAGE, $default]); sort($ns);
+  foreach ($ns as $n) { $o .= '<option value="'.$n.'"'.($n === $cur ? ' selected' : '').'>'.$n.'</option>'; }
+  return '<label class="per-page" title="Rows per page"><span class="xs muted">Show</span><select name="per" data-autosubmit aria-label="Rows per page">'.$o.'</select></label>'; }
+
 /** Product name is fixed; the customer's company identity is configurable. */
 function app_name(): string { return 'Niyanta'; }
 function company_name(): string {
