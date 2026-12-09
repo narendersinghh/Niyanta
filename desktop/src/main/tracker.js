@@ -29,7 +29,7 @@
 const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
-const { app } = require('electron');
+const { app, net } = require('electron');
 const { Api, ApiError } = require('./api');
 const { Queue } = require('./queue');
 const store = require('./store');
@@ -123,7 +123,9 @@ class Tracker extends EventEmitter {
     this.quitSync = null;      /* {total, left, startedAt, until, shown}: sending the offline queue before quitting */
     this.dismissed = { offline: false, permission: false, consent: false };  /* banners closed with their x (this run) */
     this.queue.on('change', () => this.changed());
-    this.queue.on('online', on => { this.offline = !on; this.changed(); if (on) this.refreshState(); });
+    this.queue.on('online', on => { if (this.offline === !on) return; this.offline = !on; this.changed(); if (on) this.refreshState(); });
+    this.netUp = true;         /* the computer has a network connection (net.isOnline(), polled every tick) */
+    this.snapCap = 0;          /* a snapshot restored from the cache counts on locally at most up to this time (ms) */
     this.queue.on('unauthorized', () => this.signedOutRemotely());
     this.queue.on('done', (job, res) => { if (this.signedIn && (job.type === 'action' || job.type === 'heartbeat' || job.type === 'idle') && res && res.state && !this.inflight && !this.queue.jobs.some(j => j.type === 'action')) { this.setSnap(res.state); this.reconcile(); } });
     this.queue.on('rejected', (job, err) => this.onRejected(job, err));
@@ -132,6 +134,11 @@ class Tracker extends EventEmitter {
     this.queue.on('dropped', (job, why) => this.report('queue', new Error(`Queued ${job.type} dropped (${why})`), { path: job.path }, 'warning')); }
 
   /* ---------- session ---------- */
+
+  /** A request got an HTTP answer (any status): the connection works, so not offline, and the queue is sent now. */
+  reached() { this.queue.nudge(); if (this.offline) { this.offline = false; this.changed(); } }
+  /** Result of a request that failed: offline only when no HTTP answer came back (a 503 or 500 is the server, not the network). */
+  failed(e) { if (e && e.offline) { if (!this.offline) { this.offline = true; this.changed(); } } else this.reached(); }
 
   get signedIn() { return !!(this.boot && this.api.token); }
   get settings() { return (this.boot && this.boot.settings) || {}; }
@@ -295,10 +302,24 @@ class Tracker extends EventEmitter {
 
   /* ---------- server state & local projection ---------- */
 
+  /**
+   * A snapshot from the cache (started without a connection) is from the last bootstrap, maybe days ago: from an earlier day
+   * it becomes an empty today; tracking counts on at most until the app was last seen running (else 10 minutes after the
+   * snapshot), never over the hours or days the app was closed, which the server does not count either.
+   */
+  fromCache(state) {
+    const s = JSON.parse(JSON.stringify(state)); const today = this.dayKey();
+    if (s.day && s.day.date && s.day.date !== today) {
+      const last = s.running ? { project_id: s.running.project_id, project: s.running.project, task_id: s.running.task_id, task: s.running.task, description: s.running.description } : s.last;
+      return [Object.assign(s, { state: 'not_started', label: 'Not started', day: { date: today, clock_in: null, clock_out: null, paused_since: null }, running: null, last: last || null, totals: { tracked: 0, active: 0, idle: 0, paused: 0, entries: 0 } }), Date.now(), 0]; }
+    const at = Date.parse(s.server_time || '') || Date.now(); const ss = this._session;
+    const alive = ss && this.boot && this.boot.user && ss.user === this.boot.user.id ? +ss.aliveAt || 0 : 0;
+    return [s, Math.min(at, Date.now()), Math.min(Date.now(), Math.max(at, alive || at + this.staleMs))]; }
+
   setSnap(state, cached = false) {
     const was = this.state;
-    this.snap = JSON.parse(JSON.stringify(state));
-    this.snapAt = cached ? Date.parse(state.server_time || '') || Date.now() : Date.now();
+    if (cached) { [this.snap, this.snapAt, this.snapCap] = this.fromCache(state); }
+    else { this.snap = JSON.parse(JSON.stringify(state)); this.snapAt = Date.now(); this.snapCap = 0; }
     if (this.state !== 'tracking' && this.idleFrom) this.closeIdle(Date.now());
     if (was === 'tracking' && this.state === 'remote') this.movedAway(this.quietMove);
     if (was !== 'tracking' && this.state === 'tracking') { this.trackingSince = Date.now(); this.pomo.resumed(); }
@@ -333,6 +354,7 @@ class Tracker extends EventEmitter {
    */
   view(until = Date.now()) {
     const s = this.snap ? JSON.parse(JSON.stringify(this.snap)) : null;
+    if (this.snapCap) until = Math.min(until, this.snapCap);
     const dt = Math.max(0, Math.round((until - this.snapAt) / 1000));
     if (s && s.state === 'tracking') {
       const idle = this.idleFrom ? Math.min(dt, Math.max(0, Math.round((until - Math.max(this.snapAt, this.idleFrom)) / 1000))) : 0;
@@ -388,13 +410,13 @@ class Tracker extends EventEmitter {
     this.inflight++;
     try {
       const res = await this.api.post(job.path, body);
-      this.offline = false; this.actionSeq++;
+      this.reached(); this.actionSeq++;
       if (res.state) { this.quietMove = name !== 'pause'; try { this.setSnap(res.state); } finally { this.quietMove = false; } }
       /* Start / Resume while the entry was already on another computer (this one did not know yet): nothing changed there */
       if (this.remote && name !== 'pause') return { ok: false, remote: this.remoteInfo() };
       return { ok: true }; }
     catch (e) {
-      if (e.retryable) { this.offline = !!e.offline; this.queue.add(job); this.changed(); return { ok: true, queued: true }; }
+      if (e.retryable) { this.queue.add(job); this.failed(e); this.changed(); return { ok: true, queued: true }; }
       if (e.status === 401) { this.signedOutRemotely(); return { ok: false }; }
       this.snap = before; this.changed();
       if (!quiet) this.flash(e.message, 'error');
@@ -413,7 +435,7 @@ class Tracker extends EventEmitter {
    */
   stateDue(now) {
     if (now < this.nextState) return false;
-    if (this.offline) { this.stateWait = Math.min(STATE_OFFLINE_MAX_MS, (this.stateWait || STATE_EVERY_MS) * 2); this.nextState = now + this.stateWait; return true; }
+    if (this.offline) { this.stateWait = Math.min(this.netUp ? STATE_EVERY_MS : STATE_OFFLINE_MAX_MS, (this.stateWait || STATE_EVERY_MS) * 2); this.nextState = now + this.stateWait; return true; }
     this.stateWait = STATE_EVERY_MS; this.nextState = now + STATE_EVERY_MS;
     return !(this.state === 'tracking' && now - this.lastBeatAt < STATE_EVERY_MS && now - this.lastFullState < STATE_FULL_MS); }
 
@@ -423,7 +445,7 @@ class Tracker extends EventEmitter {
     const sentAt = this.actionSeq;
     try {
       const r = await this.api.get('state', { timeout: 15000 });
-      this.offline = false; this.lastFullState = Date.now(); this.stateWait = STATE_EVERY_MS;
+      this.reached(); this.lastFullState = Date.now(); this.stateWait = STATE_EVERY_MS;
       const ok = this.fresh(sentAt) && !this.queue.jobs.some(j => j.type === 'action');
       if (ok) this.setSnap(r.state);
       const had = !!(this.boot && this.boot.consent);
@@ -435,14 +457,14 @@ class Tracker extends EventEmitter {
       this.changed(); }
     catch (e) {
       if (e.status === 401) return this.signedOutRemotely();
-      if (e.offline) { this.offline = true; this.changed(); } }
+      this.failed(e); }
     finally { this.refreshing = false; } }
 
   async refreshBoot() {
     if (!this.signedIn) return;
     const sentAt = this.actionSeq;
-    try { const b = await this.api.get('bootstrap'); const ok = this.fresh(sentAt); if (!ok) delete b.state; this.applyBoot(b); if (ok) this.reconcile(); }
-    catch (e) { if (e.status === 401) this.signedOutRemotely(); } }
+    try { const b = await this.api.get('bootstrap'); this.reached(); const ok = this.fresh(sentAt); if (!ok) delete b.state; this.applyBoot(b); if (ok) this.reconcile(); }
+    catch (e) { if (e.status === 401) this.signedOutRemotely(); else this.failed(e); } }
 
   /**
    * The server stopped our entry while we were tracking (no heartbeat for 10 minutes: offline, asleep; or a new day after
@@ -539,6 +561,8 @@ class Tracker extends EventEmitter {
     this.lastTick = now;
     if (!this.signedIn) return;
     if (gap > 30) this.onWake(prev);
+    const up = this.netUp; try { this.netUp = net.isOnline(); } catch (e) { this.netUp = true; }
+    if (this.netUp && !up) { this.queue.nudge(); if (this.offline) this.nextState = 0; }
     if (this.stateDue(now)) this.refreshState();
     if (now >= this.nextBoot) { this.nextBoot = now + BOOT_EVERY_MS; if (!this.offline) this.refreshBoot(); }
     if (now >= this.nextUpdate) { this.nextUpdate = now + UPDATE_EVERY_MS; if (!this.offline) this.checkUpdates(); }  /* checkUpdates() moves nextUpdate too */
@@ -613,10 +637,11 @@ class Tracker extends EventEmitter {
     if (this.queue.size || queued) { this.queue.add({ type: 'heartbeat', path: 'heartbeat', json }); return; }
     const sentAt = this.actionSeq;
     this.api.post('heartbeat', json, { timeout: 15000 }).then(r => {
-      this.offline = false; this.lastBeatAt = Date.now();
+      this.reached(); this.lastBeatAt = Date.now();
       if (r.state && this.fresh(sentAt) && !this.queue.jobs.some(j => j.type === 'action')) { this.setSnap(r.state); this.reconcile(); } }).catch(e => {
       if (e.status === 401) return this.signedOutRemotely();
-      if (e.retryable) { this.offline = !!e.offline; this.queue.add({ type: 'heartbeat', path: 'heartbeat', json }); }
+      if (e.retryable) this.queue.add({ type: 'heartbeat', path: 'heartbeat', json });
+      this.failed(e);
       this.changed(); }); }
 
   /* ---------- idle: saved automatically, automatic pause after the maximum ---------- */
@@ -752,7 +777,7 @@ class Tracker extends EventEmitter {
     try {
       this.actionSeq++;
       const res = await this.api.post('takeover', { at: new Date().toISOString() }, { timeout: 20000 });
-      this.offline = false; this.actionSeq++;
+      this.reached(); this.actionSeq++;
       this.autoPaused = false; this.idlePause = null;
       if (res.state) this.setSnap(res.state);
       const r = this.snap && this.snap.running;
@@ -764,7 +789,7 @@ class Tracker extends EventEmitter {
       return { ok: this.state === 'tracking' }; }
     catch (e) {
       if (e.status === 401) { this.signedOutRemotely(); return { ok: false }; }
-      this.offline = !!e.offline;
+      this.failed(e);
       const msg = e.retryable ? 'No connection to your workspace. Tracking can move to this computer only while online.' : e.message;
       this.flash(msg, 'error');
       return { ok: false, error: msg }; }
@@ -849,6 +874,7 @@ class Tracker extends EventEmitter {
     if (kind === 'suspend' || kind === 'lock-screen') this.away = true;
     if (kind === 'unlock-screen') this.away = false;
     if (kind === 'resume') { this.away = false; }
+    if (kind === 'resume' || kind === 'unlock-screen') { this.queue.nudge(); if (this.offline) this.nextState = 0; }
     if ((kind === 'suspend' || kind === 'lock-screen') && this.idleFrom) this.closeIdle(Math.min(Date.now(), this.idleFrom + this.maxIdle() * 1000));
     if ((kind === 'suspend' || kind === 'lock-screen') && this.settings.auto_pause_on_lock && this.state === 'tracking') {
       this.autoPaused = true;
@@ -1010,7 +1036,7 @@ class Tracker extends EventEmitter {
       busy: this.busy, error: this.error, notice: this.notice,
       login: { url: store.get('workspaceUrl') || '', email: store.get('email') || '' }, connect: this.connectUi ? this.connectUi() : null,
       account: this.boot ? { name: this.boot.user.name, email: this.boot.user.email, initials: this.boot.user.initials, workspace: this.boot.workspace } : null,
-      state: v, chip, idle, offline: this.offline, remote: this.remoteInfo(), pending: this.queue.size, pendingShots: this.queue.pendingShots,
+      state: v, chip, idle, offline: this.offline, noServer: !!(this.offline && this.netUp), remote: this.remoteInfo(), pending: this.queue.size, pendingShots: this.queue.pendingShots,
       skew: this.snap && this.snap.server_time ? Date.parse(this.snap.server_time) - this.snapAt : 0,
       meeting: this.meeting && this.state === 'tracking' ? this.meeting : null, quitSync: this.quitSync && this.quitSync.shown ? Object.assign({ offline: this.offline }, this.quitSync) : null,
       dayActivity: this.dayAct && this.dayAct.day === this.dayKey() && this.dayAct.tracked ? Math.round(100 * this.dayAct.active / this.dayAct.tracked) : null,

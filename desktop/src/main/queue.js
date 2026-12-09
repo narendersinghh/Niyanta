@@ -161,7 +161,12 @@ class Queue extends EventEmitter {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     this.timer = setTimeout(() => { this.timer = null; this.run(); }, delay); }
 
-  setOnline(on) { if (this.online !== on) { this.online = on; this.emit('online', on); } }
+  /** Reported after every attempt (the tracker keeps its own offline flag in step with it, whatever set that flag). */
+  setOnline(on) { this.online = on; this.emit('online', on); }
+
+  /** The network or the server is back (another request got an answer, the network came up, the computer woke): send now
+      instead of waiting out a backoff of up to 5 minutes. */
+  nudge() { if (this.jobs.length && !this.running && !this.paused && (this.failures || !this.online)) { this.failures = 0; this.kick(0); } }
 
   /** Current retry delay: 3 s doubling up to 5 min, with 20% jitter so many clients do not retry in step; 2 s while flushing. */
   backoff() { return this.flushing ? 2000 : Math.min(300000, 3000 * Math.pow(2, Math.min(this.failures, 7))) * (0.8 + Math.random() * 0.4); }
