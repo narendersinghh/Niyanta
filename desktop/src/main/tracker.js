@@ -31,7 +31,7 @@ const path = require('path');
 const { EventEmitter } = require('events');
 const { app, net } = require('electron');
 const { Api, ApiError } = require('./api');
-const { Queue } = require('./queue');
+const { Queue, TRACKING } = require('./queue');
 const store = require('./store');
 /* loaded on first use (the first screenshot, the first update check): not needed to show the window */
 const lazy = name => { let m = null; const f = () => (m = m || require(name)); f.loaded = () => !!m; return f; };
@@ -446,7 +446,8 @@ class Tracker extends EventEmitter {
     try {
       const r = await this.api.get('state', { timeout: 15000 });
       this.reached(); this.lastFullState = Date.now(); this.stateWait = STATE_EVERY_MS;
-      const ok = this.fresh(sentAt) && !this.queue.jobs.some(j => j.type === 'action');
+      /* not while tracking jobs wait in the queue: the server has not seen them (replayed offline beats may still extend the entry) */
+      const ok = this.fresh(sentAt) && !this.queue.jobs.some(j => TRACKING.has(j.type));
       if (ok) this.setSnap(r.state);
       const had = !!(this.boot && this.boot.consent);
       if (!this.boot) return;

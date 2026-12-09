@@ -111,6 +111,12 @@
     sync.classList.toggle('off', !!ui.offline); sync.classList.toggle('busy', !ui.offline && !!ui.pending);
     $('sync-text').textContent = `v${ui.version} · ` + (ui.offline ? `${ui.noServer ? 'Workspace not reachable' : 'Offline'}, ${ui.pending} waiting to sync` : (ui.pending ? `Syncing ${ui.pending}...` : 'All changes synced')); }
 
+  /** How much offline time the workspace counts (settings.offline_minutes, at least 10). */
+  function offlineNote() {
+    const m = Math.max(10, +(ui.settings && ui.settings.offline_minutes) || 10);
+    const t = m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} minutes`;
+    return `Up to ${t} offline is counted when you are back online; after that, time is not counted.`; }
+
   function renderPickers(st) {
     const on = ui.projectsEnabled;
     $('pickers').classList.toggle('hide', !on);
@@ -168,7 +174,7 @@
     if (ui.notice && ui.notice.id !== noticeShown) b.push(banner(ui.notice.kind === 'error' ? 'error' : 'info', esc(ui.notice.text), ui.notice.action === 'meeting-on' ? `<button class="btn" data-meeting-on="${ui.notice.id}">Turn back on</button>` : '', 'notice'));
     b.push(...pomodoroBanners(st));
     if (ui.idlePause && ui.idlePause.back && !ui.idlePause.dismissed && st.state === 'paused') b.push(banner('info', `${icon('coffee', 'sm')} Tracking paused after ${+ui.idlePause.minutes} min idle. Resume when you are back.`, '<button class="btn" data-resume>Resume</button>', 'idle'));
-    if (ui.offline && !dis.offline) b.push(banner('warn', `${icon('cloud-off', 'sm')} <span>${ui.noServer ? '<b>Your workspace is not answering</b> (the internet works). Retrying every minute; your actions are saved and sync automatically.' : '<b>Offline.</b> Your actions are saved and sync automatically.'} Without a connection for 10 minutes, time is not counted.</span>`, '', 'offline'));
+    if (ui.offline && !dis.offline) b.push(banner('warn', `${icon('cloud-off', 'sm')} <span>${ui.noServer ? '<b>Your workspace is not answering</b> (the internet works). Retrying every minute; your actions are saved and sync automatically.' : '<b>Offline.</b> Your actions are saved and sync automatically.'} ${offlineNote()}</span>`, '', 'offline'));
     const perm = ui.monitoring && ui.monitoring.permission;
     if (ui.monitoring && ui.settings.screenshots_enabled && ui.consent && ui.consent.given && (perm === 'denied' || perm === 'reallow') && !dis.permission) b.push(banner(perm === 'reallow' ? 'warn' : 'error', perm === 'reallow' ? '<span>macOS needs you to allow Screen Recording again after the update. Choose <b>Allow</b> when macOS asks (then <b>Quit &amp; Reopen</b>).</span>' : '<span>Screenshots need the <b>Screen Recording</b> permission. Turn it on for Niyanta Tracker in System Settings.</span>', '<button class="btn" data-open="permissions">Open settings</button>', 'permission'));
     if (ui.consent && ui.consent.needed && st.state === 'tracking' && !ui.remote && modalKind !== 'consent' && !dis.consent) b.push(banner('warn', 'Screen monitoring is on in your workspace. Please review the notice.', '<button class="btn" data-consent>Review</button>', 'consent'));

@@ -94,7 +94,7 @@ final class Tracker {
       if (!$att) { DB::insert('attendance', ['user_id' => $uid, 'work_date' => $d, 'clock_in' => $at, 'status' => 'present', 'ip_in' => $old['ip_in'] ?? null]); }
       elseif (!$att['clock_in'] || $att['clock_out']) { DB::update('attendance', ['clock_in' => $att['clock_in'] ?: $at, 'clock_out' => null, 'status' => 'present'], 'id=?', [$att['id']]); }
       $id = DB::insert('time_entries', ['user_id' => $uid, 'project_id' => $run['project_id'], 'task_id' => $run['task_id'], 'description' => $run['description'], 'started_at' => $at, 'last_heartbeat_at' => date('Y-m-d H:i:s', max($b, strtotime($run['last_heartbeat_at'] ?: $run['started_at']))),
-        'source' => $run['source'], 'agent_token_id' => $run['agent_token_id'], 'billable' => $run['billable'], 'is_running' => 1, 'status' => 'draft', 'created_at' => date('Y-m-d H:i:s')]);
+        'source' => $run['source'], 'agent_token_id' => $run['agent_token_id'], 'billable' => $run['billable'], 'online_at' => $run['online_at'] ?? null, 'is_running' => 1, 'status' => 'draft', 'created_at' => date('Y-m-d H:i:s')]);
       Audit::log('tracker.new_day', 'time_entry', $id, ['from' => (int) $run['id'], 'date' => $d], $uid);
       $run = DB::first('SELECT * FROM time_entries WHERE id=?', [$id]); } }
 
