@@ -319,6 +319,27 @@ async function main() {
   ok(!flashes.some(m => /another device/.test(m)), 'still no notice');
   t.api.get = realGet; server.answer = () => pausedSt(trackSt); await t.refreshState(); await flush();
   ok(flashes.some(m => /another device/.test(m)), 'a real pause elsewhere (answer sent after Resume) still shows the notice');
+  t.stop();
+
+  /* 17. started without a connection from a snapshot two days old: today starts empty, never 46 hours */
+  t = make(); const old = tracking(t, clock - 3600000); t.stop();
+  clock += 2 * 86400000; t._session = { user: 7, aliveAt: clock - 2 * 86400000, tracking: true };
+  t.setSnap(Object.assign({}, old, { server_time: iso(clock - 2 * 86400000) }), true);
+  let cv = t.view();
+  eq([cv.state, cv.totals.tracked, cv.running, cv.day.date], ['not_started', 0, null, t.dayKey()], 'cached snapshot of an earlier day: today is empty');
+  /* the same day, app closed 5 hours ago: counts on only until the app was last seen */
+  t = make(); const st5 = tracking(t, clock - 3600000); st5.day.date = t.dayKey(); const seen = clock + 600000; clock += 5 * 3600000; t._session = { user: 7, aliveAt: seen, tracking: true };
+  t.setSnap(st5, true); cv = t.view();
+  eq(cv.totals.tracked, 3600 + 600, 'cached snapshot of today: the hours the app was closed are not counted');
+  t.stop();
+
+  /* 18. offline is cleared by any answer: a 503 is the server, not the network, and the queue is sent at once */
+  t = make(); run(t, 5);
+  server.online = false; await t.action('pause'); await flush();
+  ok(t.offline && t.queue.jobs.some(j => j.path === 'pause'), 'offline: pause queued ' + JSON.stringify([t.offline, t.queue.jobs.map(j => j.path)]));
+  t.queue.failures = 6; clearTimeout(t.queue.timer); t.queue.timer = setTimeout(() => {}, 1e9);
+  server.online = true; server.fail.add('state'); await t.refreshState(); await flush();
+  eq([t.offline, t.queue.jobs.some(j => j.path === 'pause'), pauses().length], [false, false, 1], 'a 503 on state: online again, the queued pause is sent without waiting for the backoff');
   t.stop(); }
 
 main().catch(e => { bad++; console.error('FAIL ' + (e && e.stack || e)); }).then(() => {
