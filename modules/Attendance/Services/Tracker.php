@@ -25,7 +25,7 @@ final class Tracker {
     $run = TimeService::running($uid, false);
     $state = $run ? 'tracking' : match ($st) { 'break' => 'paused', 'in' => 'stopped', 'done' => 'ended', default => 'not_started' };
     $today = date('Y-m-d');
-    $tot = DB::first('SELECT COALESCE(SUM('.TimeService::secondsSql().'),0) AS tracked, COALESCE(SUM(GREATEST(0, CAST(idle_seconds AS SIGNED) - CAST(discarded_seconds AS SIGNED))),0) AS idle, COUNT(*) AS n FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<?', [$uid, $today.' 00:00:00', date('Y-m-d', strtotime('+1 day')).' 00:00:00']);
+    $tot = DB::first('SELECT COALESCE(SUM('.TimeService::secondsSql().'),0) AS tracked, COALESCE(SUM(GREATEST(0, CAST(idle_seconds AS SIGNED) - CAST(discarded_seconds AS SIGNED))),0) AS idle, COUNT(*) AS n FROM time_entries WHERE user_id=? AND status<>\'pending\' AND started_at>=? AND started_at<?', [$uid, $today.' 00:00:00', date('Y-m-d', strtotime('+1 day')).' 00:00:00']);
     $tracked = (int) $tot['tracked']; $idle = min($tracked, (int) $tot['idle']);
     $last = DB::first('SELECT te.project_id, te.task_id, te.description, p.name AS project_name, t.title AS task_title FROM time_entries te LEFT JOIN projects p ON p.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id WHERE te.user_id=? ORDER BY te.started_at DESC, te.id DESC LIMIT 1', [$uid]);
     $device = $run && $run['agent_token_id'] ? DB::first('SELECT name, device_os FROM agent_tokens WHERE id=?', [$run['agent_token_id']]) : null;

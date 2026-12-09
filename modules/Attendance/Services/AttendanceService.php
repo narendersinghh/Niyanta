@@ -40,7 +40,7 @@ final class AttendanceService {
    * when the day has no entries. The tracker's day is the attendance day: only tracked time counts as worked time.
    */
   public static function trackedSeconds(int $uid, string $date): ?int {
-    $r = DB::first('SELECT COUNT(*) AS n, COALESCE(SUM('.TimeService::secondsSql().'),0) AS s FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<?', [$uid, $date.' 00:00:00', date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00']);
+    $r = DB::first('SELECT COUNT(*) AS n, COALESCE(SUM('.TimeService::secondsSql().'),0) AS s FROM time_entries WHERE user_id=? AND status<>\'pending\' AND started_at>=? AND started_at<?', [$uid, $date.' 00:00:00', date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00']);
     return (int) $r['n'] ? (int) $r['s'] : null; }
 
   /** Live worked & break seconds (open days computed up to now). Worked time is the tracked time when the day has entries. */
@@ -154,7 +154,7 @@ final class AttendanceService {
   public static function addedTime(int $uid, string $from, string $to): array {
     $rows = DB::all('SELECT a.work_date, a.worked_seconds, a.clock_in, a.clock_out, a.status, a.note, e.name AS editor FROM attendance a LEFT JOIN users e ON e.id=a.edited_by WHERE a.user_id=? AND a.work_date BETWEEN ? AND ? AND a.edited_by IS NOT NULL AND a.worked_seconds>0', [$uid, $from, $to]);
     if (!$rows) { return []; }
-    $tracked = DB::pairs('SELECT DATE(started_at) AS d, SUM('.TimeService::secondsSql().') FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<? GROUP BY DATE(started_at)', [$uid, $from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00']);
+    $tracked = DB::pairs('SELECT DATE(started_at) AS d, SUM('.TimeService::secondsSql().') FROM time_entries WHERE user_id=? AND status<>\'pending\' AND started_at>=? AND started_at<? GROUP BY DATE(started_at)', [$uid, $from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00']);
     $out = [];
     foreach ($rows as $r) {
       $x = (int) $r['worked_seconds'] - (int) ($tracked[$r['work_date']] ?? 0);

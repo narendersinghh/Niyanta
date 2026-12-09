@@ -58,6 +58,10 @@ return [
     $r->post('/time/entries/{id}/reject', [TimesheetController::class, 'rejectEntry'], 'attendance.timesheets.approve');
     $r->post('/time/entries/{id}/approve', [TimesheetController::class, 'approveEntry'], 'attendance.timesheets.approve');
     $r->post('/time/review/day', [TimesheetController::class, 'reviewDay'], 'attendance.timesheets.approve');
+    /* manual time over the monthly limit: project managers (any role), reviewers, HR and super admins decide (ManualTime::canDecide) */
+    $mt = ['attendance.track', 'attendance.timesheets.approve', 'attendance.view_all'];
+    $r->get('/time/approvals', [TimesheetController::class, 'manual'], $mt);
+    $r->post('/time/entries/{id}/decide', [TimesheetController::class, 'decideManual'], $mt);
     /* Niyanta Tracker desktop API (token auth, see AGENT_API.md) */
     $api = ['auth' => false, 'csrf' => false, 'throttle' => [600, 60]];
     $r->post('/api/agent/login', [AgentController::class, 'login'], ['auth' => false, 'csrf' => false, 'throttle' => [300, 300]]);

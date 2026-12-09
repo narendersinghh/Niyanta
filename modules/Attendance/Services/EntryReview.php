@@ -85,7 +85,7 @@ final class EntryReview {
     $pj = feature_on('projects');
     return ['id' => (int) $e['id'], 'who' => $who, 'title' => TimeService::label($e), 'task' => $pj ? (string) ($e['task_title'] ?? '') : '', 'desc' => (string) ($e['description'] ?? ''),
       'date' => fdate(substr($e['started_at'], 0, 10), 'l, d M Y'), 'range' => ftime($e['started_at']).' - '.($end ? ftime($end) : 'now'), 'dur' => hours(TimeService::elapsed($e)),
-      'status' => $e['is_running'] ? 'running' : ($e['status'] === 'rejected' ? 'rejected' : 'approved'), 'note' => (string) ($e['review_note'] ?? ''), 'by' => (string) ($e['reviewer_name'] ?? ''),
+      'status' => $e['is_running'] ? 'running' : (in_array($e['status'], ['rejected', 'pending'], true) ? $e['status'] : 'approved'), 'note' => (string) ($e['review_note'] ?? ''), 'by' => (string) ($e['reviewer_name'] ?? ''),
       'at' => $e['reviewed_at'] ? fdatetime($e['reviewed_at']) : '', 'review' => $review && !$e['is_running'], 'edit' => $edit]; }
 
   private static function note(string $note): string {

@@ -689,3 +689,4 @@ a.ta-stat:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,t
 .rvw-table td.actions{white-space:nowrap}
 .rvw-table td.actions form{display:inline-flex;margin:0}
 @media (max-width:640px){.day-head{flex-wrap:wrap;gap:6px}.day-head .dh-r{width:100%;justify-content:flex-start}.hub-actions .dr-acts{width:100%}.hub-actions .dr-acts .btn,.hub-actions .dr-acts form{flex:1}.hub-actions .dr-acts form .btn{width:100%}.rv-acts .btn,.rv-acts form{flex:1 1 auto}.rv-acts form .btn{width:100%}.rvw-d{width:100%}.rvw-d input{flex:1}.rvw-table .rvw-e,.rvw-table .rvw-r{grid-column:1/-1;max-width:none}.tld-name .tld-rej{padding:0 5px}}
+.mt-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mt-form input{flex:1 1 160px;min-width:0}.mt-dec{min-width:260px}
