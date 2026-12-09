@@ -1,7 +1,7 @@
 {
   "name": "niyanta-tracker",
   "productName": "Niyanta Tracker",
-  "version": "1.4.13",
+  "version": "1.4.14",
   "description": "Niyanta Tracker",
   "main": "src/main/main.js",
   "author": {
