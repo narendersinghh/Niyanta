@@ -29,7 +29,7 @@ function create(bounds) {
   const linux = process.platform === 'linux';
   const w = new BrowserWindow(Object.assign({}, bounds, {
     show: false, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, closable: true,
-    focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, transparent: !linux, backgroundColor: linux ? '#17162B' : '#00000000',
+    focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, transparent: !linux, backgroundColor: linux ? '#1B1B1D' : '#00000000',
     type: linux ? 'notification' : undefined,
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, nodeIntegrationInWorker: false, nodeIntegrationInSubFrames: false, webviewTag: false, webSecurity: true, allowRunningInsecureContent: false,
       experimentalFeatures: false, plugins: false, navigateOnDragDrop: false, spellcheck: false, devTools: false, backgroundThrottling: false, preload: path.join(__dirname, '..', 'preload', 'toast-preload.js') }
