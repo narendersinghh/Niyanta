@@ -9,13 +9,14 @@
    (member picker), $hidden (GET fields kept by the toolbar forms and links), $base (toolbar path), $nav (path for the navigator links, default $base),
    $mode ('date'|'week'|'month'|null) with $date, $week (Monday) or $month, $extra (html at the end of the toolbar) */
 use Modules\Attendance\Controllers\TeamNowController;
-use Modules\Attendance\Services\{EntryReview, Monitoring};
+use Modules\Attendance\Services\{EntryReview, ManualTime, Monitoring};
 $u = user(); $me = (int) $u['id'];
 $target = (int) ($target ?? $me);
 $people = $people ?? []; $hidden = array_filter($hidden ?? [], static fn ($v) => $v !== null && $v !== '');
 $track = can('attendance.track'); $all = can('attendance.view_all'); $rev = can('attendance.timesheets.approve'); $shotsAll = can('attendance.screenshots.view');
-$hasOrg = $all || $rev || $shotsAll;
-$org = $hasOrg && (in_array($tab, ['team-attendance', 'review'], true) || $target !== $me || ($_GET['scope'] ?? '') === 'org');
+$appr = ManualTime::approver($u);
+$hasOrg = $all || $rev || $shotsAll || $appr;
+$org = $hasOrg && (in_array($tab, ['team-attendance', 'review', 'approvals'], true) || $target !== $me || ($_GET['scope'] ?? '') === 'org');
 $uq = $target !== $me ? '?user='.$target : '?scope=org';
 if ($org) {
   $people = array_diff_key($people, [$me => 1]);
@@ -23,9 +24,10 @@ if ($org) {
     'team' => $all ? ['Team today', 'activity', '/attendance/team', TeamNowController::count($u), 'live', 'tracking now'] : null,
     'timesheet' => $all ? ['Timesheets', 'calendar', '/time/daily'.$uq] : null,
     'screenshots' => $shotsAll ? ['Screenshots', 'image', '/time/screenshots'.$uq] : null,
-    'review' => $rev ? ['Review', 'check-square', '/timesheets/review', EntryReview::rejectedCount($u, true), 'warn', 'rejected entries, awaiting fixes'] : null]);
+    'review' => $rev ? ['Review', 'check-square', '/timesheets/review', EntryReview::rejectedCount($u, true), 'warn', 'rejected entries, awaiting fixes'] : null,
+    'approvals' => $appr ? ['Approvals', 'clock', '/time/approvals', ManualTime::count($u), 'warn', 'manual entries waiting for approval'] : null]);
   $group = ['daily' => 'timesheet', 'weekly' => 'timesheet', 'monthly' => 'timesheet', 'team-attendance' => 'team'][$tab] ?? $tab;
-  if ($group === 'timesheet' && !$all) { $group = 'review'; }
+  if ($group === 'timesheet' && !$all) { $group = $rev ? 'review' : 'approvals'; }
   $subs = $group === 'timesheet' && $target !== $me ? ['daily' => ['Day', '/time/daily'.$uq], 'weekly' => ['Week', '/timesheets/user/'.$target], 'monthly' => ['Month', '/time/monthly'.$uq]] : []; }
 else {
   $people = [];
@@ -36,7 +38,7 @@ else {
     'attendance' => $track ? ['Attendance', 'clock', '/attendance'] : null]);
   $group = ['daily' => 'timesheet', 'weekly' => 'timesheet', 'monthly' => 'timesheet'][$tab] ?? $tab;
   $subs = $group === 'timesheet' ? ['daily' => ['Day', '/time/daily'], 'weekly' => ['Week', '/timesheets'], 'monthly' => ['Month', '/time/monthly']] : []; }
-$scopes = $hasOrg ? ['me' => ['Me', 'My time', 'user', $track ? '/time' : '/time/daily'], 'org' => ['Organization', 'My team', 'users', $all ? '/attendance/team' : ($rev ? '/timesheets/review' : '/time/screenshots?scope=org')]] : [];
+$scopes = $hasOrg ? ['me' => ['Me', 'My time', 'user', $track ? '/time' : '/time/daily'], 'org' => ['Organization', 'My team', 'users', $all ? '/attendance/team' : ($rev ? '/timesheets/review' : ($appr ? '/time/approvals' : '/time/screenshots?scope=org'))]] : [];
 $mode = $mode ?? null; $base = $base ?? ''; $navBase = $nav ?? $base;
 /* query for toolbar links: the period, the shown member (unless the path names them) and $hidden; null drops a key */
 $keep = static fn (array $q): string => ($q = array_filter($q + $hidden + ($target !== $me && !isset($nav) ? ['user' => $target] : []), static fn ($v) => $v !== null && $v !== '')) ? '?'.http_build_query($q) : '';

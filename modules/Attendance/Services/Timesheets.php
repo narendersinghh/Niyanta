@@ -19,7 +19,7 @@ final class Timesheets {
   /** Recompute the week totals and upsert its row (a cache, always 'approved'). Stopped entries that are not rejected count as approved. Returns the timesheet id, or null for an empty week. */
   public static function sync(int $uid, string $ws): ?int {
     $r = self::range($uid, $ws);
-    $tot = DB::first('SELECT COUNT(*) AS n, COALESCE(SUM(duration_seconds),0) AS total, COALESCE(SUM(CASE WHEN billable=1 THEN duration_seconds ELSE 0 END),0) AS billable FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<? AND is_running=0', $r);
+    $tot = DB::first('SELECT COUNT(*) AS n, COALESCE(SUM(duration_seconds),0) AS total, COALESCE(SUM(CASE WHEN billable=1 THEN duration_seconds ELSE 0 END),0) AS billable FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<? AND is_running=0 AND status<>\'pending\'', $r);
     if (!(int) $tot['n']) { DB::query('DELETE FROM timesheets WHERE user_id=? AND week_start=?', [$uid, $ws]); return null; }
     DB::query("INSERT INTO timesheets (user_id, week_start, total_seconds, billable_seconds, status, submitted_at) VALUES (?,?,?,?,'approved',NOW()) ON DUPLICATE KEY UPDATE total_seconds=VALUES(total_seconds), billable_seconds=VALUES(billable_seconds), status='approved'", [$uid, $ws, (int) $tot['total'], (int) $tot['billable']]);
     $id = (int) DB::value('SELECT id FROM timesheets WHERE user_id=? AND week_start=?', [$uid, $ws]);
@@ -69,10 +69,10 @@ final class Timesheets {
 
   /** Week grid: rows per project, task and billable flag with per-day seconds (rej: rejected seconds per day); daily totals; rejected time (counted in the totals, not approved); attendance; expected hours. */
   public static function summary(int $uid, string $ws): array {
-    $rows = DB::all('SELECT DATE(te.started_at) AS d, te.project_id, p.name AS project_name, p.color, te.task_id, t.title AS task_title, te.billable, te.source=\'manual\' AS manual, SUM('.TimeService::secondsSql('te.').') AS secs, SUM(CASE WHEN te.status=\'rejected\' AND te.is_running=0 THEN te.duration_seconds ELSE 0 END) AS rej, MAX(te.is_running) AS running FROM time_entries te LEFT JOIN projects p ON p.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id WHERE te.user_id=? AND te.started_at>=? AND te.started_at<? GROUP BY d, te.project_id, p.name, p.color, te.task_id, t.title, te.billable, manual', self::range($uid, $ws));
+    $rows = DB::all('SELECT DATE(te.started_at) AS d, te.project_id, p.name AS project_name, p.color, te.task_id, t.title AS task_title, te.billable, te.source=\'manual\' AS manual, SUM(CASE WHEN te.status=\'pending\' THEN 0 ELSE '.TimeService::secondsSql('te.').' END) AS secs, SUM(CASE WHEN te.status=\'pending\' THEN te.duration_seconds ELSE 0 END) AS pend, SUM(CASE WHEN te.status=\'rejected\' AND te.is_running=0 THEN te.duration_seconds ELSE 0 END) AS rej, MAX(te.is_running) AS running FROM time_entries te LEFT JOIN projects p ON p.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id WHERE te.user_id=? AND te.started_at>=? AND te.started_at<? GROUP BY d, te.project_id, p.name, p.color, te.task_id, t.title, te.billable, manual', self::range($uid, $ws));
     $dates = array_map(static fn ($i) => date('Y-m-d', strtotime($ws." +$i days")), range(0, 6));
     $pj = feature_on('projects'); /* projects switched off: one row per billable flag, no project/task names */
-    $s = ['days' => array_fill_keys($dates, 0), 'billable_days' => array_fill_keys($dates, 0), 'rejected_days' => array_fill_keys($dates, 0), 'rows' => [], 'total' => 0, 'billable' => 0, 'rejected' => 0, 'running' => false, 'added' => 0];
+    $s = ['days' => array_fill_keys($dates, 0), 'billable_days' => array_fill_keys($dates, 0), 'rejected_days' => array_fill_keys($dates, 0), 'rows' => [], 'total' => 0, 'billable' => 0, 'rejected' => 0, 'pending' => 0, 'running' => false, 'added' => 0];
     foreach ($rows as $r) {
       $sec = (int) $r['secs'];
       $k = ($pj ? (int) $r['project_id'].'-'.(int) $r['task_id'] : 'all').'-'.(int) $r['billable'].'-'.(int) $r['manual'];
@@ -84,6 +84,7 @@ final class Timesheets {
       $s['total'] += $sec;
       if ($r['billable']) { $s['billable'] += $sec; $s['billable_days'][$r['d']] += $sec; }
       if ($r['manual']) { $s['added'] += $sec; }
+      $s['pending'] += (int) $r['pend'];
       if ($r['running']) { $s['running'] = true; } }
     uasort($s['rows'], static fn ($a, $b) => [$a['project'], (string) $a['task'], !$a['billable'], $a['added']] <=> [$b['project'], (string) $b['task'], !$b['billable'], $b['added']]);
     /* attendance records HR added, edited or imported beyond the tracked time: one non-billable row, counted in the totals */

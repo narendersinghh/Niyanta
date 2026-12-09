@@ -51,11 +51,11 @@ if(rf)d.addEventListener("click",e=>{const b=e.target.closest("[data-reject-date
 /* entry details and review: [data-entry-view] day blocks and week rows (JSON, EntryReview::view) open #entry-view; reviewers approve or reject there, owners get Edit */
 const RV=d.getElementById("entry-view");
 if(RV){const rvShow=j=>{const set=(k,v)=>{const el=$('[data-rv="'+k+'"]',RV);if(el)el.textContent=v||""},row=(k,on)=>{const el=$('[data-rv-row="'+k+'"]',RV);if(el)el.hidden=!on};
-["title","task","who","date","range","dur","desc","note","by","at"].forEach(k=>set(k,j[k]));const rej=j.status==="rejected",run=j.status==="running";
+["title","task","who","date","range","dur","desc","note","by","at"].forEach(k=>set(k,j[k]));const rej=j.status==="rejected",run=j.status==="running",pend=j.status==="pending";
 row("task",!!j.task);row("who",!!j.who);row("desc",!!j.desc);row("note",rej);row("by",!!j.by);row("fix",rej&&!!j.edit&&!j.review);row("run",run);
-const p=$("[data-rv-pill]",RV);p.className="pill "+(rej?"pill-red":run?"pill-sky":"pill-mint");p.textContent=rej?"Rejected":run?"Running":"Approved";$("[data-rv-bar]",RV).className="rv-bar c-"+(j.color||"gray");
+const p=$("[data-rv-pill]",RV);p.className="pill "+(rej?"pill-red":run?"pill-sky":pend?"pill-lemon":"pill-mint");p.textContent=rej?"Rejected":run?"Running":pend?"Awaiting approval":"Approved";$("[data-rv-bar]",RV).className="rv-bar c-"+(j.color||"gray");
 const u=RV.dataset.rvBase+j.id,ap=$("[data-rv-approve]",RV),rj=$("[data-rv-reject]",RV),ed=$("[data-rv-edit]",RV);rj.reset();ap.action=u+"/approve";rj.action=u+"/reject";
-ap.hidden=!(j.review&&rej);rj.hidden=$("[data-rv-reject-btn]",RV).hidden=!(j.review&&!rej&&!run);ed.hidden=!j.edit;ed.dataset.entryEdit=j.edit?JSON.stringify(j.edit):"";RV.showModal()};
+ap.hidden=!(j.review&&rej);rj.hidden=$("[data-rv-reject-btn]",RV).hidden=!(j.review&&!rej&&!run&&!pend);ed.hidden=!j.edit;ed.dataset.entryEdit=j.edit?JSON.stringify(j.edit):"";RV.showModal()};
 const rvOpen=(b,e)=>{e.preventDefault();try{rvShow(JSON.parse(b.dataset.entryView))}catch(x){}};
 d.addEventListener("click",e=>{const b=e.target.closest("[data-entry-view]");if(b&&!e.target.closest("button,a,form,input,select,textarea,label"))rvOpen(b,e)});
 d.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches&&e.target.matches("[data-entry-view]"))rvOpen(e.target,e)});

@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Attendance\Controllers;
 use Core\{Audit, DB, Response};
-use Modules\Attendance\Services\{DesktopApp, DesktopInstall, EntryReview, Monitoring, Timesheets, Tracker, TimeService as T};
+use Modules\Attendance\Services\{DesktopApp, DesktopInstall, EntryReview, ManualTime, Monitoring, Timesheets, Tracker, TimeService as T};
 
 /**
  * Time Tracking page (read-only live status, desktop app downloads, week entries), manual corrections, monitoring consent
@@ -45,12 +45,15 @@ final class TimeController extends BaseController {
       $uid = (int) $owner['id']; $other = $uid !== (int) $u['id'];
       $row = T::manualData($owner, $d);
       self::checkOpen($uid, $row['started_at'], $other);
-      $id = DB::transaction(static function () use ($uid, $row): int {
-        $id = DB::insert('time_entries', $row + ['user_id' => $uid, 'source' => 'manual', 'status' => 'approved', 'created_at' => date('Y-m-d H:i:s')]);
+      $day = substr($row['started_at'], 0, 10);
+      $status = $other ? 'approved' : ManualTime::status($uid, $day, (int) $row['duration_seconds']);
+      $id = DB::transaction(static function () use ($uid, $row, $status): int {
+        $id = DB::insert('time_entries', $row + ['user_id' => $uid, 'source' => 'manual', 'status' => $status, 'created_at' => date('Y-m-d H:i:s')]);
         Timesheets::sync($uid, T::weekStart(substr($row['started_at'], 0, 10)));
         \Modules\Attendance\Services\AttendanceService::resync($uid, substr($row['started_at'], 0, 10));
         return $id; });
-      Audit::log('time.manual_create', 'time_entry', $id, ['duration' => $row['duration_seconds']] + ($other ? ['for' => $uid] : []));
+      Audit::log('time.manual_create', 'time_entry', $id, ['duration' => $row['duration_seconds']] + ($other ? ['for' => $uid] : []) + ($status === 'pending' ? ['pending' => true] : []));
+      if ($status === 'pending') { ManualTime::ask($owner, $id, $row); return 'Time entry added ('.hours($row['duration_seconds']).') and sent for approval. '.ManualTime::note($uid, $day); }
       if ($other) { \Core\Notify::user($uid, 'Time added by '.$u['name'], hours($row['duration_seconds']).' was added to your timesheet for '.fdate(substr($row['started_at'], 0, 10)).'.', '/time/daily?date='.substr($row['started_at'], 0, 10), false, 'clock'); }
       return 'Time entry added ('.hours($row['duration_seconds']).')'.($other ? ' for '.$owner['name'] : '').'.'; }); }
 
@@ -83,11 +86,18 @@ final class TimeController extends BaseController {
       if ($other || T::weekStart(substr($row['started_at'], 0, 10)) !== T::weekStart(substr($e['started_at'], 0, 10))) { self::checkOpen($uid, $row['started_at'], $other); }
       if ($e['source'] !== 'manual' && ($row['started_at'] !== $e['started_at'] || $row['ended_at'] !== $e['ended_at'])) { $row['source'] = 'manual'; }
       if ($e['source'] !== 'manual' && ($row['started_at'] === $e['started_at'] && $row['ended_at'] === $e['ended_at'])) { $row['duration_seconds'] = (int) $e['duration_seconds']; }
-      DB::transaction(static function () use ($uid, $row, $e, $id): void {
-        DB::update('time_entries', $row + ['status' => 'approved'], 'id=?', [$id]);
+      /* manual time edited by its owner: over the monthly limit it waits for approval again */
+      $manual = ($row['source'] ?? $e['source']) === 'manual';
+      $status = !$other && $manual ? ManualTime::status($uid, substr($row['started_at'], 0, 10), (int) $row['duration_seconds'], $id) : ($e['status'] === 'pending' && $manual ? 'pending' : 'approved');
+      if ($status === 'pending') { $row += ['review_note' => null, 'reviewed_by' => null, 'reviewed_at' => null]; }
+      DB::transaction(static function () use ($uid, $row, $e, $id, $status): void {
+        DB::update('time_entries', $row + ['status' => $status], 'id=?', [$id]);
         foreach (array_unique([T::weekStart(substr($e['started_at'], 0, 10)), T::weekStart(substr($row['started_at'], 0, 10))]) as $w) { Timesheets::sync($uid, $w); }
         foreach (array_unique([substr($e['started_at'], 0, 10), substr($row['started_at'], 0, 10)]) as $dt) { \Modules\Attendance\Services\AttendanceService::resync($uid, $dt); } });
       Audit::log('time.entry_update', 'time_entry', $id, ['before' => ['start' => $e['started_at'], 'end' => $e['ended_at'], 'project' => $e['project_id']], 'after' => ['start' => $row['started_at'], 'end' => $row['ended_at'], 'project' => $row['project_id']]] + ($other ? ['for' => $uid] : []));
+      if ($status === 'pending') {
+        if ($e['status'] !== 'pending') { ManualTime::ask($owner, $id, $row); }
+        return 'Time entry updated and waiting for approval. '.ManualTime::note($uid, substr($row['started_at'], 0, 10)); }
       EntryReview::fixed($u, $e);
       return $e['status'] === 'rejected' ? 'Time entry fixed and approved again.' : 'Time entry updated.'; }); }
 

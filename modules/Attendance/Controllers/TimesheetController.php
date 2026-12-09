@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Attendance\Controllers;
 use Core\{Audit, DB, Response};
-use Modules\Attendance\Services\{EntryReview as R, Team, Timesheets as TS, TimeService as T};
+use Modules\Attendance\Services\{EntryReview as R, ManualTime as MT, Team, Timesheets as TS, TimeService as T};
 
 /** Weekly timesheets (approved automatically): own week grid, a team member's week, and the Review page of rejected entries awaiting fixes. Entry and day review actions (EntryReview) live here too. */
 final class TimesheetController extends BaseController {
@@ -41,6 +41,19 @@ final class TimesheetController extends BaseController {
     $page = DB::paginate('SELECT te.*, u.name, u.avatar, u.designation, p.name AS project_name, p.color AS project_color, t.title AS task_title, r.name AS reviewer_name'.str_replace(' WHERE ', ' LEFT JOIN projects p ON p.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id LEFT JOIN users r ON r.id=te.reviewed_by WHERE ', $base).' ORDER BY te.started_at DESC', $params, 25);
     return $this->view('attendance::timesheets/review', ['title' => 'Time review', 'p' => $page, 'person' => $person, 'people' => $people, 'from' => $from, 'to' => $to, 'stats' => $stats,
       'styles' => ['css/attendance.css'], 'scripts' => ['js/attendance.js']]); }
+
+  /** Manual time over the monthly limit waiting for the viewer's decision (project manager, reviewer, HR, super admin). */
+  public function manual(): Response {
+    $u = $this->user();
+    if (!MT::approver($u)) { $this->abort(403, 'Only project managers, reviewers and HR approve manual time.'); }
+    [$w, $p] = MT::scope($u);
+    $stats = DB::first('SELECT COUNT(*) AS n, COALESCE(SUM(te.duration_seconds),0) AS secs, COUNT(DISTINCT te.user_id) AS people'.MT::FROM.' WHERE '.$w, $p);
+    $page = DB::paginate('SELECT te.*, u.name, u.avatar, u.designation, p.name AS project_name, p.color AS project_color, t.title AS task_title'.MT::FROM.' WHERE '.$w.' ORDER BY te.started_at', $p, per_page(25, 'manual'));
+    return $this->view('attendance::timesheets/manual', ['title' => 'Manual time approvals', 'p' => $page, 'stats' => $stats, 'limit' => MT::limit(), 'styles' => ['css/attendance.css'], 'scripts' => ['js/attendance.js']]); }
+
+  public function decideManual(int $id): Response {
+    $d = $this->validate(['decision' => 'required|in:approved,rejected', 'note' => ($this->request->str('decision') === 'rejected' ? 'required' : 'nullable').'|max:500'], ['note' => 'Reason']);
+    return $this->act(function () use ($id, $d): string { MT::decide($this->user(), $id, $d['decision'], $d['note'] ?? null); return $d['decision'] === 'approved' ? 'Manual time approved. It now counts in the timesheet.' : 'Manual time rejected. The employee has been notified.'; }, '/time/approvals'); }
 
   /** A team member's week (or your own), by user and ?week=. */
   public function person(int $userId): Response {

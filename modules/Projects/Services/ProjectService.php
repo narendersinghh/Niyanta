@@ -79,7 +79,7 @@ final class ProjectService {
   public static function projectsSeconds(array $ids): array {
     if (!$ids || !self::on('time')) { return []; }
     $ids = array_values(array_map('intval', $ids)); $out = [];
-    foreach (DB::all("SELECT COALESCE(te.project_id, t.project_id) AS pid, SUM(te.duration_seconds) AS total, SUM(CASE WHEN te.billable=1 THEN te.duration_seconds ELSE 0 END) AS billable FROM time_entries te LEFT JOIN tasks t ON t.id=te.task_id WHERE te.status<>'rejected' AND (te.project_id IN ".DB::in($ids).' OR t.project_id IN '.DB::in($ids).') GROUP BY pid', [...$ids, ...$ids]) as $r) { $out[(int) $r['pid']] = ['total' => (int) $r['total'], 'billable' => (int) $r['billable']]; }
+    foreach (DB::all("SELECT COALESCE(te.project_id, t.project_id) AS pid, SUM(te.duration_seconds) AS total, SUM(CASE WHEN te.billable=1 THEN te.duration_seconds ELSE 0 END) AS billable FROM time_entries te LEFT JOIN tasks t ON t.id=te.task_id WHERE te.status NOT IN ('rejected','pending') AND (te.project_id IN ".DB::in($ids).' OR t.project_id IN '.DB::in($ids).') GROUP BY pid', [...$ids, ...$ids]) as $r) { $out[(int) $r['pid']] = ['total' => (int) $r['total'], 'billable' => (int) $r['billable']]; }
     return $out; }
 
   /** Progress = done top-level tasks / all top-level tasks. */
@@ -89,19 +89,19 @@ final class ProjectService {
 
   /** Logged time (non-rejected) for a project: ['total' => sec, 'billable' => sec]. */
   public static function projectSeconds(int $projectId): array {
-    $r = DB::first("SELECT IFNULL(SUM(duration_seconds),0) AS total, IFNULL(SUM(CASE WHEN billable=1 THEN duration_seconds ELSE 0 END),0) AS billable FROM time_entries WHERE status<>'rejected' AND (project_id=? OR task_id IN (SELECT id FROM tasks WHERE project_id=?))", [$projectId, $projectId]);
+    $r = DB::first("SELECT IFNULL(SUM(duration_seconds),0) AS total, IFNULL(SUM(CASE WHEN billable=1 THEN duration_seconds ELSE 0 END),0) AS billable FROM time_entries WHERE status NOT IN ('rejected','pending') AND (project_id=? OR task_id IN (SELECT id FROM tasks WHERE project_id=?))", [$projectId, $projectId]);
     return ['total' => (int) $r['total'], 'billable' => (int) $r['billable']]; }
 
   /** Logged time per task id (one query): [task_id => ['total','billable']]. */
   public static function taskSeconds(array $taskIds): array {
     if (!$taskIds) { return []; }
     $out = [];
-    foreach (DB::all("SELECT task_id, SUM(duration_seconds) AS total, SUM(CASE WHEN billable=1 THEN duration_seconds ELSE 0 END) AS billable FROM time_entries WHERE status<>'rejected' AND task_id IN ".DB::in($taskIds).' GROUP BY task_id', array_values($taskIds)) as $r) { $out[(int) $r['task_id']] = ['total' => (int) $r['total'], 'billable' => (int) $r['billable']]; }
+    foreach (DB::all("SELECT task_id, SUM(duration_seconds) AS total, SUM(CASE WHEN billable=1 THEN duration_seconds ELSE 0 END) AS billable FROM time_entries WHERE status NOT IN ('rejected','pending') AND task_id IN ".DB::in($taskIds).' GROUP BY task_id', array_values($taskIds)) as $r) { $out[(int) $r['task_id']] = ['total' => (int) $r['total'], 'billable' => (int) $r['billable']]; }
     return $out; }
 
   /** Seconds a user logged between two dates (inclusive). */
   public static function userSeconds(int $uid, string $from, string $to): int {
-    return (int) DB::value("SELECT IFNULL(SUM(duration_seconds),0) FROM time_entries WHERE user_id=? AND status<>'rejected' AND started_at>=? AND started_at<?", [$uid, $from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00']); }
+    return (int) DB::value("SELECT IFNULL(SUM(duration_seconds),0) FROM time_entries WHERE user_id=? AND status NOT IN ('rejected','pending') AND started_at>=? AND started_at<?", [$uid, $from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00']); }
 
   /** Active users for pickers: id => name. */
   public static function users(): array { return DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name"); }
