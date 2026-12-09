@@ -100,7 +100,7 @@ function createWindow() {
   win = new BrowserWindow(Object.assign({}, SIZE, {
     show: false, paintWhenInitiallyHidden: !hidden, resizable: true, maximizable: false, fullscreenable: false,
     title: 'Niyanta Tracker', icon: asset('renderer', 'icon.png'), autoHideMenuBar: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0E0D1C' : '#F4F4FA',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#121212' : '#F4F4FA',
     webPreferences: Object.assign({ preload: asset('preload', 'preload.js') }, WEB_PREFS) }));
   /* some Linux window managers ignore maximizable:false (double-click on the title bar) */
   win.on('maximize', () => win.unmaximize());
