@@ -3,7 +3,7 @@ use Modules\Projects\Services\ProjectService as PS;
 $id = (int) $pr['id'];
 $total = array_sum($sc); $done = (int) ($sc['done'] ?? 0);
 [$cd, $tone] = PS::countdown($pr['deadline'], $pr['status']);
-$initials = mb_strtoupper(implode('', array_map(static fn ($w) => mb_substr($w, 0, 1), array_slice(preg_split('/\s+/', trim($pr['name'])) ?: [], 0, 2))));
+$initials = mb_strtoupper(implode('', array_map(static fn ($w) => mb_substr($w, 0, 1), array_slice(preg_split('/[^\p{L}\p{N}]+/u', $pr['name'], -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 2))));
 $canUpload = can('projects.manage') || can('projects.tasks.manage') || can('projects.tasks.update_own');
 $tabs = ['overview' => ['Overview', 'grid', null], 'brief' => ['Brief', 'book', null], 'board' => ['Board', 'kanban', $total], 'list' => ['List', 'list', null], 'milestones' => ['Milestones', 'flag', $nums['ms']], 'changes' => ['Change requests', 'refresh', $nums['cr']], 'files' => ['Files', 'paperclip', $nums['files']]] + ($logView ? ['log' => ['Client log', 'activity', $nums['log']]] : []);
 $taskTab = in_array($tab, ['board', 'list', 'overview'], true);
