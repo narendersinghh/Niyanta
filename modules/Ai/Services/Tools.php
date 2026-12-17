@@ -20,7 +20,7 @@ final class Tools {
     $leave = static fn (array $u) => Scope::can('hr.leave.request', $u) || Scope::can('hr.leave.approve', $u) || Scope::can('hr.leave.manage', $u);
     $att = static fn (array $u) => Scope::can('attendance.track', $u) || Scope::can('attendance.view_all', $u);
     return [
-      'search_records' => ['Keyword search across everything the user may see (clients, projects, tasks, invoices, quotations, employees, payslips...). Use it to find records by name.', ['query' => ['type' => 'string'], 'types' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional record types to keep, e.g. ["projects","tasks"].']], ['query'], static fn () => true],
+      'search_records' => ['Keyword search across everything the user may see (clients, projects, tasks, invoices, quotations, employees...). Use it to find records by name. Each module returns its best matches (about 8 per type), so totals count those, not every record.', ['query' => ['type' => 'string'], 'types' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional record types to keep, e.g. ["projects","tasks"].'], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'description' => 'Results per type, default 6.'], 'page' => ['type' => 'integer', 'minimum' => 1]], ['query'], static fn () => true],
       'my_profile' => ['The current user\'s own profile: role, designation, department, manager, joining date, open tasks and leave available.', [], [], static fn () => true],
       'my_tasks' => ['Tasks assigned to the current user.', ['range' => ['type' => 'string', 'enum' => ['open', 'overdue', 'today', 'this_week', 'next_week', 'done_this_week', 'all'], 'description' => 'Default open.']], [], static fn (array $u) => Scope::can('projects.view', $u)],
       'tasks_for' => ['Tasks assigned to a person the user may see (managers: their team).', ['person' => $person, 'range' => ['type' => 'string', 'enum' => ['open', 'overdue', 'today', 'this_week', 'next_week', 'done_this_week', 'all']]], ['person'], static fn (array $u) => Scope::can('projects.view', $u)],
@@ -32,9 +32,10 @@ final class Tools {
       'holidays' => ['Company holiday calendar for a year: fixed holidays and optional festival days.', ['year' => ['type' => 'integer']], [], static fn (array $u) => feature_on('leave') && ($leave($u) || Scope::can('hr.directory.view', $u))],
       'team_on_leave' => ['Who is on approved leave on a date (names only).', ['date' => ['type' => 'string', 'description' => 'YYYY-MM-DD, today or tomorrow. Default today.']], [], static fn (array $u) => Scope::can('hr.directory.view', $u) && \Core\Features::permEnabled('hr.leave.request')],
       'find_people' => ['Look up colleagues in the team directory (designation, department, manager, email).', ['query' => ['type' => 'string']], ['query'], static fn (array $u) => Scope::can('hr.directory.view', $u) || Scope::can('hr.employees.view', $u)],
-      'projects_overview' => ['Projects the user can see with status, progress, deadline and task counts.', ['status' => ['type' => 'string', 'enum' => ['active', 'on_hold', 'inactive', 'completed', 'open', 'all'], 'description' => 'Default open (not completed or inactive).']], [], static fn (array $u) => Scope::can('projects.view', $u)],
+      'projects_overview' => ['Projects the user can see with client, services, status, progress, deadline and task counts; paged (total, has_more).', ['status' => ['type' => 'string', 'enum' => ['active', 'on_hold', 'inactive', 'completed', 'open', 'all'], 'description' => 'Default open (not completed or inactive).'], 'service' => ['type' => 'string', 'description' => 'Only projects linked to this service (id or name).'], 'no_service' => ['type' => 'boolean', 'description' => 'Only projects without any service.'], 'page' => ['type' => 'integer', 'minimum' => 1], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Default 30.']], [], static fn (array $u) => Scope::can('projects.view', $u)],
+      'list_services' => ['Services the company sells (catalogue): id, name, description, optional default price (reference only, not used by quotations or invoices), status and how many of the user\'s visible projects are linked.', ['status' => ['type' => 'string', 'enum' => ['active', 'archived', 'all'], 'description' => 'Default all (active first).']], [], static fn (array $u) => Scope::can('projects.view', $u) && feature_on('projects')],
       'project_status' => ['Detailed status of one project: progress, milestones, overdue tasks, hours, team.', ['project' => ['type' => 'string', 'description' => 'Project name, code or id.']], ['project'], static fn (array $u) => Scope::can('projects.view', $u)],
-      'clients_overview' => ['Clients the user can see.', ['status' => ['type' => 'string', 'enum' => ['lead', 'active', 'on_hold', 'inactive', 'all']]], [], static fn (array $u) => Scope::can('crm.clients.view', $u)],
+      'clients_overview' => ['Clients the user can see (id, company, contact name); paged (total, has_more).', ['status' => ['type' => 'string', 'enum' => ['lead', 'active', 'on_hold', 'inactive', 'all']], 'page' => ['type' => 'integer', 'minimum' => 1], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Default 30.']], [], static fn (array $u) => Scope::can('crm.clients.view', $u)],
       'client_summary' => ['One client: profile, recent journey entries, projects and money owed.', ['client' => ['type' => 'string', 'description' => 'Client or company name, or id.']], ['client'], static fn (array $u) => Scope::can('crm.clients.view', $u)],
       'invoices' => ['Invoices the user can see, optionally by status or client.', ['status' => ['type' => 'string', 'enum' => ['draft', 'sent', 'partial', 'paid', 'overdue', 'cancelled', 'unpaid', 'all']], 'client' => ['type' => 'string']], [], static fn (array $u) => Scope::can('crm.finance.view', $u)],
       'overdue_invoices' => ['Unpaid invoices past their due date, with days overdue and balance.', [], [], static fn (array $u) => Scope::can('crm.finance.view', $u)],
@@ -71,7 +72,11 @@ final class Tools {
     catch (\Throwable $e) { error_log('AI tool '.$name.': '.$e->getMessage()); $r = ['error' => 'The lookup failed. Try again or ask differently.']; }
     // Free text (notes, titles, summaries) may carry pasted secrets: strip them before anything reaches the model or the log.
     array_walk_recursive($r, static function (mixed &$v): void { if (is_string($v) && $v !== '') { $v = Redactor::secrets($v); } });
+    /* AI apps (MCP) get absolute links; the in-app assistant keeps app-relative ones (it only renders links starting with "/") */
+    if (self::mcp($u)) { array_walk_recursive($r, static function (mixed &$v, int|string $k): void { if ($k === 'url' && is_string($v) && str_starts_with($v, '/')) { $v = absolute_url($v); } }); }
     return self::fit($r); }
+
+  private static function mcp(array $u): bool { return array_key_exists('mcp_token_id', $u); }
 
   /* ---------- helpers ---------- */
 
@@ -81,19 +86,24 @@ final class Tools {
   private static function h(int|float|string|null $sec): float { return round(((float) $sec) / 3600, 1); }
   private static function money(mixed $v): string { return number_format((float) $v, 2, '.', ''); }
   private static function first(?string $name): string { return $name ? explode(' ', trim($name))[0] : ''; }
+  /** [page, limit, offset] from page / limit arguments (limit default $def, at most $max). */
+  private static function paging(array $a, int $def = 30, int $max = 100): array { $l = max(1, min($max, (int) ($a['limit'] ?? 0) ?: $def)); $p = max(1, min(10000, (int) ($a['page'] ?? 1))); return [$p, $l, ($p - 1) * $l]; }
+  private static function pageOut(int $total, int $page, int $limit): array { return ['total' => $total, 'page' => $page, 'limit' => $limit, 'has_more' => $page * $limit < $total]; }
+  /** Client fields of a record: id, company and contact name (null for internal work). */
+  private static function clientOut(?int $id, ?string $company, ?string $contact): array { return ['client_id' => $id ?: null, 'client_company' => $id ? ($company ?: null) : null, 'client_contact' => $id ? $contact : null]; }
 
   /** Encode, shrinking the longest lists until the JSON fits. */
-  public static function fit(array $r): string {
+  public static function fit(array $r, int $max = self::MAX_JSON): string {
     $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE;
     $j = (string) json_encode($r, $flags);
-    for ($i = 0; strlen($j) > self::MAX_JSON && $i < 12; $i++) {
+    for ($i = 0; strlen($j) > $max && $i < 12; $i++) {
       $longest = null; $n = 1;
       foreach ($r as $k => $v) { if (is_array($v) && array_is_list($v) && count($v) > $n) { $longest = $k; $n = count($v); } }
       if ($longest === null) { break; }
       $r[$longest] = array_slice($r[$longest], 0, (int) ceil($n / 2));
       $r['truncated'] = true;
       $j = (string) json_encode($r, $flags); }
-    return strlen($j) > self::MAX_JSON ? mb_strcut($j, 0, self::MAX_JSON).'… (truncated)' : $j; }
+    return strlen($j) > $max ? mb_strcut($j, 0, $max).'… (truncated)' : $j; }
 
   /** [from, to] from keywords or dates; $max days. */
   public static function period(mixed $from, mixed $to, string $default, int $max = 93): array {
@@ -157,14 +167,18 @@ final class Tools {
     $q = self::str($a, 'query', 100);
     if (mb_strlen($q) < 2) { return ['error' => 'Give at least two characters to search for.']; }
     $types = array_map(static fn ($t) => strtolower((string) $t), array_filter((array) ($a['types'] ?? []), 'is_scalar'));
-    $out = [];
+    [$page, $limit, $off] = self::paging($a, 6, 50);
+    $out = []; $totals = []; $more = false;
     foreach (Modules::hooks('search') as $mod => $fn) {
-      if ($mod === 'ai') { continue; }
+      if ($mod === 'ai' || ($mod === 'payroll' && self::mcp($u))) { continue; } /* pay data never leaves through AI apps */
       try { $groups = (array) $fn($q, $u); } catch (\Throwable $e) { error_log("AI search $mod: ".$e->getMessage()); continue; }
       foreach ($groups as $label => $rows) {
         if ($types && !array_filter($types, static fn ($t) => str_contains(strtolower((string) $label), rtrim($t, 's')))) { continue; }
-        foreach (array_slice(array_filter((array) $rows, static fn ($r) => route_on((string) ($r['url'] ?? '/'))), 0, 6) as $r) { $out[] = ['type' => (string) $label, 'title' => self::cut($r['title'] ?? '', 120), 'meta' => self::cut($r['meta'] ?? '', 140), 'url' => (string) ($r['url'] ?? '')]; } } }
-    return ['query' => $q, 'count' => count($out), 'results' => array_slice($out, 0, 40)]; }
+        $rows = array_values(array_filter((array) $rows, static fn ($r) => route_on((string) ($r['url'] ?? '/'))));
+        if (!$rows) { continue; }
+        $totals[(string) $label] = count($rows); $more = $more || count($rows) > $off + $limit;
+        foreach (array_slice($rows, $off, $limit) as $r) { $out[] = ['type' => (string) $label, 'title' => self::cut($r['title'] ?? '', 120), 'meta' => self::cut($r['meta'] ?? '', 140), 'url' => (string) ($r['url'] ?? '')]; } } }
+    return ['query' => $q, 'page' => $page, 'limit' => $limit, 'totals' => $totals, 'has_more' => $more, 'count' => count($out), 'results' => $out]; }
 
   private static function t_my_profile(array $u, array $a): array {
     $me = DB::first('SELECT u.name, u.email, u.designation, u.department, u.employee_code, u.joined_on, r.name AS role, m.name AS manager FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN users m ON m.id=u.manager_id WHERE u.id=?', [$u['id']]);
@@ -307,14 +321,37 @@ final class Tools {
 
   private static function t_projects_overview(array $u, array $a): array {
     $st = (string) ($a['status'] ?? 'open');
+    [$page, $limit, $off] = self::paging($a);
     $p = [];
-    $sql = 'SELECT p.id, p.name, p.code, p.status, p.priority, p.progress, p.deadline, c.name AS client, m.name AS manager, (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.status<>\'done\') AS open_tasks, (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.status<>\'done\' AND t.due_date<CURDATE()) AS overdue_tasks FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE 1=1'.Scope::where(Scope::projectIds($u), 'p.id', $p);
-    if (in_array($st, ['active', 'on_hold', 'inactive', 'completed'], true)) { $sql .= ' AND p.status=?'; $p[] = $st; }
-    elseif ($st !== 'all') { $sql .= " AND p.status NOT IN ('completed','inactive')"; }
-    if ($st !== 'all') { $sql .= ' AND '.Scope::activeProject('p'); } /* projects of inactive clients are not active work */
-    $rows = DB::all($sql.' ORDER BY p.deadline IS NULL, p.deadline, p.name LIMIT 30', $p);
-    $today = date('Y-m-d');
-    return ['status_filter' => $st, 'today' => $today, 'count' => count($rows), 'projects' => array_map(static fn ($r) => ['name' => $r['name'], 'client' => feature_on('clients') ? ($r['client'] ?: 'Internal') : null, 'status' => $r['status'], 'progress' => (int) $r['progress'].'%', 'deadline' => $r['deadline'], 'late' => $r['deadline'] && $r['deadline'] < $today && !in_array($r['status'], ['completed', 'inactive'], true), 'manager' => $r['manager'], 'open_tasks' => (int) $r['open_tasks'], 'overdue_tasks' => (int) $r['overdue_tasks'], 'url' => '/projects/'.$r['id']], $rows)]; }
+    $w = ' WHERE 1=1'.Scope::where(Scope::projectIds($u), 'p.id', $p);
+    if (in_array($st, ['active', 'on_hold', 'inactive', 'completed'], true)) { $w .= ' AND p.status=?'; $p[] = $st; }
+    elseif ($st !== 'all') { $w .= " AND p.status NOT IN ('completed','inactive')"; }
+    if ($st !== 'all') { $w .= ' AND '.Scope::activeProject('p'); } /* projects of inactive clients are not active work */
+    $svc = null;
+    if (in_array($a['no_service'] ?? false, [true, 1, '1', 'true'], true)) { $w .= ' AND NOT EXISTS (SELECT 1 FROM project_service_links sl WHERE sl.project_id=p.id)'; }
+    elseif (($sq = self::str($a, 'service', 120)) !== '') {
+      $rows = DB::all('SELECT id, name FROM services WHERE id=? OR name=? OR name LIKE ? ORDER BY name=? DESC, name LIMIT 6', [ctype_digit($sq) ? (int) $sq : 0, $sq, DB::like($sq), $sq]);
+      $exact = array_values(array_filter($rows, static fn ($r) => (string) $r['id'] === $sq || strcasecmp($r['name'], $sq) === 0));
+      $svc = $exact[0] ?? (count($rows) === 1 ? $rows[0] : null);
+      if (!$svc) { return $rows ? ['error' => 'More than one service matches. Use the id.', 'candidates' => array_map(static fn ($r) => ['id' => (int) $r['id'], 'name' => $r['name']], $rows)] : ['error' => 'No service "'.$sq.'". See list_services.']; }
+      $w .= ' AND EXISTS (SELECT 1 FROM project_service_links sl WHERE sl.project_id=p.id AND sl.service_id=?)'; $p[] = (int) $svc['id']; }
+    $total = (int) DB::value('SELECT COUNT(*) FROM projects p'.$w, $p);
+    $rows = $total > $off ? DB::all('SELECT p.id, p.name, p.code, p.status, p.priority, p.progress, p.deadline, p.client_id, c.name AS contact, c.company, m.name AS manager, (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.status<>\'done\') AS open_tasks, (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.status<>\'done\' AND t.due_date<CURDATE()) AS overdue_tasks FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id'.$w.' ORDER BY p.deadline IS NULL, p.deadline, p.name, p.id LIMIT '.$limit.' OFFSET '.$off, $p) : [];
+    $links = self::services(array_column($rows, 'id'));
+    $today = date('Y-m-d'); $crm = feature_on('clients');
+    return ['status_filter' => $st] + ($svc ? ['service' => ['id' => (int) $svc['id'], 'name' => $svc['name']]] : []) + ['today' => $today] + self::pageOut($total, $page, $limit) + ['count' => count($rows), 'projects' => array_map(static fn ($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'code' => $r['code']] + ($crm ? self::clientOut((int) $r['client_id'], $r['company'], $r['contact']) : []) + ['services' => $links[(int) $r['id']] ?? [], 'status' => $r['status'], 'progress' => (int) $r['progress'].'%', 'deadline' => $r['deadline'], 'late' => $r['deadline'] && $r['deadline'] < $today && !in_array($r['status'], ['completed', 'inactive'], true), 'manager' => $r['manager'], 'open_tasks' => (int) $r['open_tasks'], 'overdue_tasks' => (int) $r['overdue_tasks'], 'url' => '/projects/'.$r['id']], $rows)]; }
+
+  /** Linked services of projects, main first: [project_id => [['id','name'], ...]] (one query). */
+  private static function services(array $ids): array {
+    if (!$ids || !class_exists('Modules\\Projects\\Services\\ServiceCatalog')) { return []; }
+    return array_map(static fn ($l) => array_map(static fn ($s) => ['id' => $s['id'], 'name' => $s['name']], $l), \Modules\Projects\Services\ServiceCatalog::linked($ids)); }
+
+  private static function t_list_services(array $u, array $a): array {
+    $st = in_array($a['status'] ?? '', ['active', 'archived'], true) ? $a['status'] : 'all';
+    $p = []; $on = Scope::where(Scope::projectIds($u), 'l.project_id', $p);
+    if ($st !== 'all') { $p[] = $st; }
+    $rows = DB::all('SELECT s.id, s.name, s.description, s.price, s.status, COUNT(l.project_id) AS n FROM services s LEFT JOIN project_service_links l ON l.service_id=s.id'.$on.($st !== 'all' ? ' WHERE s.status=?' : '')." GROUP BY s.id, s.name, s.description, s.price, s.status ORDER BY s.status='archived', s.name LIMIT 200", $p);
+    return ['status_filter' => $st, 'count' => count($rows), 'note' => 'default_price is for reference only; it does not flow into quotations or invoices.', 'services' => array_map(static fn ($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'description' => self::cut($r['description'], 200) ?: null, 'default_price' => $r['price'] !== null ? (float) $r['price'] : null, 'status' => $r['status'], 'linked_projects' => (int) $r['n'], 'url' => '/projects?service='.$r['id']], $rows)]; }
 
   /** Find one visible record by id / exact / partial name. Returns [row|null, error|null]. */
   private static function pick(string $q, string $sql, array $p, string $what): array {
@@ -329,10 +366,10 @@ final class Tools {
 
   private static function t_project_status(array $u, array $a): array {
     $p = [];
-    [$pr, $err] = self::pick(self::str($a, 'project', 120), 'SELECT x.id, x.client_id, x.name, x.code, x.status, x.priority, x.start_date, x.deadline, x.progress, x.estimated_hours, x.description, c.name AS client, m.name AS manager FROM projects x LEFT JOIN clients c ON c.id=x.client_id LEFT JOIN users m ON m.id=x.manager_id WHERE 1=1'.Scope::where(Scope::projectIds($u), 'x.id', $p), $p, 'project');
+    [$pr, $err] = self::pick(self::str($a, 'project', 120), 'SELECT x.id, x.client_id, x.name, x.code, x.status, x.priority, x.start_date, x.deadline, x.progress, x.estimated_hours, x.description, c.name AS client, c.company AS client_company, m.name AS manager FROM projects x LEFT JOIN clients c ON c.id=x.client_id LEFT JOIN users m ON m.id=x.manager_id WHERE 1=1'.Scope::where(Scope::projectIds($u), 'x.id', $p), $p, 'project');
     if ($err) { return $err; }
     $id = (int) $pr['id']; $today = date('Y-m-d');
-    $out = ['project' => ['name' => $pr['name'], 'code' => $pr['code'], 'client' => feature_on('clients') ? ($pr['client'] ?: 'Internal') : null, 'manager' => $pr['manager'], 'status' => $pr['status'], 'priority' => $pr['priority'], 'start' => $pr['start_date'], 'deadline' => $pr['deadline'], 'deadline_passed' => $pr['deadline'] && $pr['deadline'] < $today && !in_array($pr['status'], ['completed', 'inactive'], true), 'progress' => (int) $pr['progress'].'%', 'description' => self::cut($pr['description'], 240), 'url' => '/projects/'.$id], 'today' => $today];
+    $out = ['project' => ['id' => $id, 'name' => $pr['name'], 'code' => $pr['code']] + (feature_on('clients') ? self::clientOut((int) $pr['client_id'], $pr['client_company'], $pr['client']) : []) + ['services' => self::services([$id])[$id] ?? [], 'manager' => $pr['manager'], 'status' => $pr['status'], 'priority' => $pr['priority'], 'start' => $pr['start_date'], 'deadline' => $pr['deadline'], 'deadline_passed' => $pr['deadline'] && $pr['deadline'] < $today && !in_array($pr['status'], ['completed', 'inactive'], true), 'progress' => (int) $pr['progress'].'%', 'description' => self::cut($pr['description'], 240), 'url' => '/projects/'.$id], 'today' => $today];
     $out['tasks_by_status'] = array_map('intval', DB::pairs('SELECT status, COUNT(*) FROM tasks WHERE project_id=? AND parent_id IS NULL GROUP BY status', [$id]));
     $out['overdue_tasks'] = array_map(static fn ($t) => ['title' => self::cut($t['title'], 80), 'assignee' => $t['assignee'] ?: 'Unassigned', 'due' => $t['due_date'], 'status' => $t['status'], 'url' => '/tasks/'.$t['id']], DB::all("SELECT t.id, t.title, t.due_date, t.status, u.name AS assignee FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id WHERE t.project_id=? AND t.status<>'done' AND t.due_date<? ORDER BY t.due_date LIMIT 10", [$id, $today]));
     $out['milestones'] = array_map(static fn ($m) => ['title' => self::cut($m['title'], 80), 'due' => $m['due_date'], 'status' => $m['status'], 'late' => $m['due_date'] && $m['due_date'] < $today && $m['status'] !== 'completed'], DB::all('SELECT title, due_date, status FROM milestones WHERE project_id=? ORDER BY position, due_date LIMIT 12', [$id]));
@@ -352,18 +389,20 @@ final class Tools {
   private static function t_clients_overview(array $u, array $a): array {
     $p = [];
     $fin = Scope::can('crm.finance.view', $u);
-    $sql = 'SELECT c.id, c.name, c.company, c.status, c.industry, c.city'.($fin ? ", (SELECT COALESCE(SUM(i.total-i.amount_paid),0) FROM invoices i WHERE i.client_id=c.id AND i.status IN ('sent','partial','overdue')) AS outstanding" : '').' FROM clients c WHERE 1=1'.self::clientWhere($u, 'c.id', $p);
+    $w = ' FROM clients c WHERE 1=1'.self::clientWhere($u, 'c.id', $p);
     $st = (string) ($a['status'] ?? 'all');
-    if (in_array($st, ['lead', 'active', 'on_hold', 'inactive'], true)) { $sql .= ' AND c.status=?'; $p[] = $st; }
-    $rows = DB::all($sql." ORDER BY c.status='active' DESC, c.name LIMIT 30", $p);
-    return ['count' => count($rows), 'clients' => array_map(static fn ($r) => ['name' => $r['company'] ?: $r['name'], 'contact' => $r['company'] ? $r['name'] : null, 'status' => $r['status'], 'industry' => $r['industry'], 'city' => $r['city']] + ($fin ? ['outstanding' => self::money($r['outstanding'])] : []) + ['url' => '/clients/'.$r['id']], $rows)]; }
+    if (in_array($st, ['lead', 'active', 'on_hold', 'inactive'], true)) { $w .= ' AND c.status=?'; $p[] = $st; }
+    [$page, $limit, $off] = self::paging($a);
+    $total = (int) DB::value('SELECT COUNT(*)'.$w, $p);
+    $rows = $total > $off ? DB::all('SELECT c.id, c.name, c.company, c.status, c.industry, c.city'.($fin ? ", (SELECT COALESCE(SUM(i.total-i.amount_paid),0) FROM invoices i WHERE i.client_id=c.id AND i.status IN ('sent','partial','overdue')) AS outstanding" : '').$w." ORDER BY c.status='active' DESC, c.name, c.id LIMIT $limit OFFSET $off", $p) : [];
+    return self::pageOut($total, $page, $limit) + ['count' => count($rows), 'clients' => array_map(static fn ($r) => ['id' => (int) $r['id'], 'company' => $r['company'] ?: null, 'contact' => $r['name'], 'status' => $r['status'], 'industry' => $r['industry'], 'city' => $r['city']] + ($fin ? ['outstanding' => self::money($r['outstanding'])] : []) + ['url' => '/clients/'.$r['id']], $rows)]; }
 
   private static function t_client_summary(array $u, array $a): array {
     $p = [];
     [$c, $err] = self::pick(self::str($a, 'client', 120), 'SELECT x.id, x.name, x.company, x.status, x.industry, x.city, x.country, x.source, x.created_at FROM clients x WHERE 1=1'.self::clientWhere($u, 'x.id', $p), $p, 'client');
     if ($err) { return $err; }
     $id = (int) $c['id'];
-    $out = ['client' => ['name' => $c['company'] ?: $c['name'], 'contact' => $c['company'] ? $c['name'] : null, 'status' => $c['status'], 'industry' => $c['industry'], 'location' => trim(($c['city'] ?? '').', '.($c['country'] ?? ''), ', '), 'source' => $c['source'], 'since' => substr((string) $c['created_at'], 0, 10), 'url' => '/clients/'.$id]];
+    $out = ['client' => ['id' => $id, 'name' => $c['company'] ?: $c['name'], 'company' => $c['company'] ?: null, 'contact' => $c['name'], 'status' => $c['status'], 'industry' => $c['industry'], 'location' => trim(($c['city'] ?? '').', '.($c['country'] ?? ''), ', '), 'source' => $c['source'], 'since' => substr((string) $c['created_at'], 0, 10), 'url' => '/clients/'.$id]];
     $out['recent_activity'] = array_map(static fn ($r) => ['date' => substr($r['occurred_at'], 0, 10), 'type' => $r['type'], 'title' => self::cut($r['title'], 90), 'follow_up' => $r['follow_up_at'] && !$r['follow_up_done'] ? substr($r['follow_up_at'], 0, 10) : null], DB::all('SELECT type, title, occurred_at, follow_up_at, follow_up_done FROM client_activities WHERE client_id=? ORDER BY occurred_at DESC LIMIT 8', [$id]));
     if (Scope::can('projects.view', $u)) { $pp = [$id]; $out['projects'] = array_map(static fn ($r) => ['name' => $r['name'], 'status' => $r['status'], 'progress' => (int) $r['progress'].'%', 'deadline' => $r['deadline'], 'url' => '/projects/'.$r['id']], DB::all('SELECT id, name, status, progress, deadline FROM projects WHERE client_id=?'.Scope::where(Scope::projectIds($u), 'id', $pp).' ORDER BY created_at DESC LIMIT 8', $pp)); }
     if (Scope::can('crm.finance.view', $u)) {

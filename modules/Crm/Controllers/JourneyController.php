@@ -35,17 +35,10 @@ final class JourneyController extends CrmController {
   public function saveActivity(int $id, ?int $activityId = null): Response {
     $this->client($id);
     if ($activityId && !DB::value('SELECT 1 FROM client_activities WHERE id=? AND client_id=?', [$activityId, $id])) { $this->abort(404, 'Entry not found.'); }
-    $d = $this->validate(...self::activityRules());
-    if ($d['project_id'] && (!feature_on('projects') || !DB::value('SELECT 1 FROM projects WHERE id=? AND client_id=?', [$d['project_id'], $id]))) { throw new ValidationException(['project_id' => 'Pick a project that belongs to this client.']); }
-    if (!$d['project_id']) { $d['project_id'] = null; }
-    if ($d['type'] === 'note') { $d['is_internal'] = 1; }
+    $d = \Modules\Crm\Services\Journey::data($id, $this->request->all());
     $mt = $this->meetingInput($d['type']);
     if ($mt && ($dup = $this->meetingDuplicate($mt, $activityId))) { return $dup; }
-    if ($activityId) {
-      if (!$d['follow_up_at']) { $d['follow_up_done'] = 0; }
-      DB::update('client_activities', $d, 'id=? AND client_id=?', [$activityId, $id]); }
-    else { $activityId = DB::insert('client_activities', $d + ['client_id' => $id, 'user_id' => $this->uid(), 'created_at' => $this->now()]); }
-    Audit::log('crm.activity.save', 'client', $id, ['activity_id' => $activityId, 'type' => $d['type'], 'project_id' => $d['project_id']]);
+    $activityId = \Modules\Crm\Services\Journey::save($id, $activityId, $d, $this->uid());
     $this->flash('Journey updated.'.($mt ? ' '.$this->meetingSave($mt, $activityId, $id, $d['project_id']) : ''));
     return $this->redirect('/clients/'.$id.'#journey'); }
 

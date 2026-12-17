@@ -325,6 +325,35 @@ final class TimeService {
   /** Is the entry editable by its owner? (open week, or a rejected week being fixed; never in a finalized payroll month) */
   public static function editable(array $e): bool { return Timesheets::entryEditable($e); }
 
+  /** Validation rules of a manual time entry (the web form and AI apps). */
+  public static function entryRules(): array { return ['date' => 'required|date', 'start_time' => 'required|time', 'end_time' => 'nullable|time', 'duration' => 'nullable|max:10', 'project_id' => 'nullable|integer', 'task_id' => 'nullable|integer', 'description' => 'nullable|max:500', 'billable' => 'boolean']; }
+
+  /** Time can be added to or moved into a week only while it is open for the owner; HR ($other) only outside a finalized payroll month. */
+  public static function checkOpen(int $uid, string $startedAt, bool $other = false): void {
+    $date = substr($startedAt, 0, 10);
+    if ($other ? Timesheets::payrollLocked($date) : !Timesheets::canEditDate($date)) { throw new \DomainException(Timesheets::payrollLocked($date) ? 'Payroll for that month is finalized, so its time can no longer change.' : 'That week is closed. You can log or edit time for the current and previous week.'); } }
+
+  /**
+   * Add a manual entry (validated entryRules() fields) to $owner's timesheet as $actor (themselves, or HR for a team member: the caller
+   * checks Timesheets::canManage). Closed weeks are refused (DomainException); the actor's own time over the monthly manual limit waits
+   * for approval (ManualTime). Returns ['id', 'status' (approved|pending), 'message'].
+   */
+  public static function addManual(array $actor, array $owner, array $d): array {
+    $uid = (int) $owner['id']; $other = $uid !== (int) $actor['id'];
+    $row = self::manualData($owner, $d);
+    self::checkOpen($uid, $row['started_at'], $other);
+    $day = substr($row['started_at'], 0, 10);
+    $status = $other ? 'approved' : ManualTime::status($uid, $day, (int) $row['duration_seconds']);
+    $id = DB::transaction(static function () use ($uid, $row, $status, $day): int {
+      $id = DB::insert('time_entries', $row + ['user_id' => $uid, 'source' => 'manual', 'status' => $status, 'created_at' => date('Y-m-d H:i:s')]);
+      Timesheets::sync($uid, self::weekStart($day));
+      AttendanceService::resync($uid, $day);
+      return $id; });
+    Audit::log('time.manual_create', 'time_entry', $id, ['duration' => $row['duration_seconds']] + ($other ? ['for' => $uid] : []) + ($status === 'pending' ? ['pending' => true] : []));
+    if ($status === 'pending') { ManualTime::ask($owner, $id, $row); return ['id' => $id, 'status' => $status, 'message' => 'Time entry added ('.hours($row['duration_seconds']).') and sent for approval. '.ManualTime::note($uid, $day)]; }
+    if ($other) { \Core\Notify::user($uid, 'Time added by '.$actor['name'], hours($row['duration_seconds']).' was added to your timesheet for '.fdate($day).'.', '/time/daily?date='.$day, false, 'clock'); }
+    return ['id' => $id, 'status' => $status, 'message' => 'Time entry added ('.hours($row['duration_seconds']).')'.($other ? ' for '.$owner['name'] : '').'.']; }
+
   /** Validate & normalise manual entry input. Returns row data. */
   public static function manualData(array $user, array $d, ?int $ignoreId = null): array {
     $keep = $ignoreId ? (int) DB::value('SELECT project_id FROM time_entries WHERE id=?', [$ignoreId]) : null;

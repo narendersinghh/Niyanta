@@ -34,28 +34,14 @@ final class TimeController extends BaseController {
     return Response::file($path, $file, 'application/octet-stream'); }
 
   public function tasks(): Response { return $this->json(['tasks' => T::tasks($this->user(), $this->request->int('project_id'))]); }
-  private function entryRules(): array { return ['date' => 'required|date', 'start_time' => 'required|time', 'end_time' => 'nullable|time', 'duration' => 'nullable|max:10', 'project_id' => 'nullable|integer', 'task_id' => 'nullable|integer', 'description' => 'nullable|max:500', 'billable' => 'boolean']; }
+  private function entryRules(): array { return T::entryRules(); }
 
   /** Add time for yourself, or (HR, attendance.manage) for a team member given by user_id. */
   public function storeEntry(): Response {
     $u = $this->user();
     $d = $this->validate($this->entryRules() + ['user_id' => 'nullable|integer']);
     $owner = $this->owner((int) ($d['user_id'] ?? 0));
-    return $this->act(static function () use ($u, $owner, $d): string {
-      $uid = (int) $owner['id']; $other = $uid !== (int) $u['id'];
-      $row = T::manualData($owner, $d);
-      self::checkOpen($uid, $row['started_at'], $other);
-      $day = substr($row['started_at'], 0, 10);
-      $status = $other ? 'approved' : ManualTime::status($uid, $day, (int) $row['duration_seconds']);
-      $id = DB::transaction(static function () use ($uid, $row, $status): int {
-        $id = DB::insert('time_entries', $row + ['user_id' => $uid, 'source' => 'manual', 'status' => $status, 'created_at' => date('Y-m-d H:i:s')]);
-        Timesheets::sync($uid, T::weekStart(substr($row['started_at'], 0, 10)));
-        \Modules\Attendance\Services\AttendanceService::resync($uid, substr($row['started_at'], 0, 10));
-        return $id; });
-      Audit::log('time.manual_create', 'time_entry', $id, ['duration' => $row['duration_seconds']] + ($other ? ['for' => $uid] : []) + ($status === 'pending' ? ['pending' => true] : []));
-      if ($status === 'pending') { ManualTime::ask($owner, $id, $row); return 'Time entry added ('.hours($row['duration_seconds']).') and sent for approval. '.ManualTime::note($uid, $day); }
-      if ($other) { \Core\Notify::user($uid, 'Time added by '.$u['name'], hours($row['duration_seconds']).' was added to your timesheet for '.fdate(substr($row['started_at'], 0, 10)).'.', '/time/daily?date='.substr($row['started_at'], 0, 10), false, 'clock'); }
-      return 'Time entry added ('.hours($row['duration_seconds']).')'.($other ? ' for '.$owner['name'] : '').'.'; }); }
+    return $this->act(static fn (): string => T::addManual($u, $owner, $d)['message']); }
 
   /** Whose time is logged: yourself, or a team member HR may manage (Timesheets::canManage). */
   private function owner(int $uid): array {
@@ -65,9 +51,7 @@ final class TimeController extends BaseController {
     return DB::first("SELECT * FROM users WHERE id=? AND status='active' LIMIT 1", [$uid]) ?? $this->abort(404, 'Person not found.'); }
 
   /** Time can be added to or moved into a week only while it is open for the owner; HR ($other) only outside a finalized payroll month. */
-  private static function checkOpen(int $uid, string $startedAt, bool $other = false): void {
-    $date = substr($startedAt, 0, 10);
-    if ($other ? Timesheets::payrollLocked($date) : !Timesheets::canEditDate($date)) { throw new \DomainException(Timesheets::payrollLocked($date) ? 'Payroll for that month is finalized, so its time can no longer change.' : 'That week is closed. You can log or edit time for the current and previous week.'); } }
+  private static function checkOpen(int $uid, string $startedAt, bool $other = false): void { T::checkOpen($uid, $startedAt, $other); }
 
   private function ownEditable(int $id): array {
     $e = DB::first('SELECT * FROM time_entries WHERE id=? LIMIT 1', [$id]) ?? $this->abort(404, 'Entry not found.');

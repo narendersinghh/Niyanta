@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Crm\Services;
-use Core\{DB, Gate, Request};
+use Core\{Audit, DB, Gate, Request, ValidationException, Validator};
 use Modules\Crm\Controllers\JourneyController;
 
 /**
@@ -9,6 +9,26 @@ use Modules\Crm\Controllers\JourneyController;
  */
 final class Journey {
   public const PER = 25;
+
+  /**
+   * Validated journey entry of a client (JourneyController::activityRules): the project must be one of the client's, an internal note
+   * stays internal. Shared by the client page and AI apps.
+   */
+  public static function data(int $clientId, array $in): array {
+    $d = Validator::make($in, ...JourneyController::activityRules());
+    if ($d['project_id'] && (!feature_on('projects') || !DB::value('SELECT 1 FROM projects WHERE id=? AND client_id=?', [$d['project_id'], $clientId]))) { throw new ValidationException(['project_id' => 'Pick a project that belongs to this client.']); }
+    if (!$d['project_id']) { $d['project_id'] = null; }
+    if ($d['type'] === 'note') { $d['is_internal'] = 1; }
+    return $d; }
+
+  /** Add ($activityId null) or edit a client's journey entry from data() as $uid. Audited. Returns the entry id. */
+  public static function save(int $clientId, ?int $activityId, array $d, int $uid): int {
+    if ($activityId) {
+      if (!$d['follow_up_at']) { $d['follow_up_done'] = 0; }
+      DB::update('client_activities', $d, 'id=? AND client_id=?', [$activityId, $clientId]); }
+    else { $activityId = DB::insert('client_activities', $d + ['client_id' => $clientId, 'user_id' => $uid, 'created_at' => date('Y-m-d H:i:s')]); }
+    Audit::log('crm.activity.save', 'client', $clientId, ['activity_id' => $activityId, 'type' => $d['type'], 'project_id' => $d['project_id']]);
+    return $activityId; }
 
   /** Journey tab data of a client: counts per type and project (one GROUP BY), the filtered page and, in the "All" view, entries grouped by project. */
   public static function clientData(int $clientId, array $projects, bool $projOn, Request $r): array {

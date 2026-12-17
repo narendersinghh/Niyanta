@@ -1,13 +1,13 @@
 <?php
 namespace Modules\Projects\Controllers;
-use Core\{Audit, Controller, DB, Notify, Response, Storage, ValidationException};
-use Modules\Projects\Services\{ProjectAccess as PA, ProjectBrief, ProjectService as PS, ServiceCatalog as SC};
+use Core\{Audit, Controller, DB, Response, Storage, ValidationException};
+use Modules\Projects\Services\{ProjectAccess as PA, ProjectBrief, ProjectService as PS, ProjectWrite as PW, ServiceCatalog as SC};
 
 /** Projects: list, create/edit, detail tabs (overview, brief, board, list, milestones, change requests, files). */
 final class ProjectController extends Controller {
   /** Load a project the current user may see, or 404 (never reveal projects outside scope). */
   private function visible(int $id): array {
-    $p = DB::first('SELECT p.*, c.name AS client_name, c.company AS client_company, c.status AS client_status, m.name AS manager_name, m.avatar AS manager_avatar, s.name AS service_name, s.color AS service_color FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id LEFT JOIN services s ON s.id=p.service_id WHERE p.id=?', [$id]);
+    $p = DB::first('SELECT p.*, c.name AS client_name, c.company AS client_company, c.status AS client_status, m.name AS manager_name, m.avatar AS manager_avatar FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE p.id=?', [$id]);
     if (!$p || !PA::canSee($this->user(), $id)) { $this->abort(404, 'Project not found.'); }
     return $p; }
 
@@ -27,20 +27,21 @@ final class ProjectController extends Controller {
     if (!isset(PS::STATUSES[$tab])) { $tab = 'active'; }
     $act = PS::activeSql('p'); $in = PS::inactiveSql('p');
     $cond = ['active' => "p.status='active' AND $act", 'on_hold' => "p.status='on_hold' AND $act", 'inactive' => "(p.status='inactive' OR (p.status<>'completed' AND $in))", 'completed' => "p.status='completed'"];
-    /* ?service=<id>|none narrows the list and the tab counts (services read once: filter, pills and the bulk dialog) */
+    /* ?service=<id> keeps projects linked to that service in any slot, none those without services; it narrows the list and the tab
+       counts (services read once: filter, pills and the bulk dialog) */
     $services = SC::all(); $svcIds = array_column($services, 'id');
     $service = $this->request->str('service');
     if ($service !== 'none' && !in_array((int) $service, array_map('intval', $svcIds), true)) { $service = ''; }
-    $w .= $service === 'none' ? ' AND p.service_id IS NULL' : ($service !== '' ? ' AND p.service_id='.(int) $service : '');
+    $w .= $service === 'none' ? ' AND NOT EXISTS (SELECT 1 FROM project_service_links sl WHERE sl.project_id=p.id)' : ($service !== '' ? ' AND EXISTS (SELECT 1 FROM project_service_links sl WHERE sl.project_id=p.id AND sl.service_id='.(int) $service.')' : '');
     $tw = $w.' AND '.$cond[$tab];
-    $sql = "SELECT p.id, p.name, p.code, p.status, p.priority, p.deadline, p.start_date, p.color, p.progress, p.budget, p.billing_type, p.hourly_rate, p.estimated_hours, p.client_id, p.service_id, c.name AS client_name, s.name AS service_name, s.color AS service_color, m.name AS manager_name, m.avatar AS manager_avatar FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN services s ON s.id=p.service_id LEFT JOIN users m ON m.id=p.manager_id WHERE $tw";
+    $sql = "SELECT p.id, p.name, p.code, p.status, p.priority, p.deadline, p.start_date, p.color, p.progress, p.budget, p.billing_type, p.hourly_rate, p.estimated_hours, p.client_id, p.service_id, c.name AS client_name, m.name AS manager_name, m.avatar AS manager_avatar FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE $tw";
     $p = $wp;
     if ($overdue) { $sql .= ' AND p.deadline<?'; $p[] = date('Y-m-d'); }
     if ($client) { $sql .= ' AND p.client_id=?'; $p[] = $client; }
     if ($q !== '') { $sql .= ' AND (p.name LIKE ? OR p.code LIKE ? OR c.name LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q)); }
     $page = DB::paginate($sql." ORDER BY FIELD(p.status,'active','on_hold','inactive','completed'), p.deadline IS NULL, p.deadline, p.id DESC", $p, per_page($view === 'table' ? 20 : 12, 'projects'));
     $ids = array_column($page['items'], 'id');
-    $members = []; $counts = []; $sec = PS::projectsSeconds($ids);
+    $members = []; $counts = []; $sec = PS::projectsSeconds($ids); $linked = $services ? SC::linked($ids) : [];
     if ($ids) {
       foreach (DB::all('SELECT pm.project_id, u.name, u.avatar FROM project_members pm JOIN users u ON u.id=pm.user_id WHERE pm.project_id IN '.DB::in($ids).' ORDER BY u.name', $ids) as $m) { $members[$m['project_id']][] = $m; }
       $counts = DB::all("SELECT project_id, COUNT(*) AS total, SUM(status='done') AS done FROM tasks WHERE parent_id IS NULL AND project_id IN ".DB::in($ids).' GROUP BY project_id', $ids);
@@ -52,21 +53,21 @@ final class ProjectController extends Controller {
     $clients = DB::pairs("SELECT DISTINCT c.id, c.name FROM clients c JOIN projects p ON p.client_id=c.id WHERE $tw ORDER BY c.name", $wp);
     $manage = $this->can('projects.manage');
     $bulk = $manage && feature_on('clients') && array_filter($services, static fn ($s) => $s['status'] === 'active');
-    return $this->view('projects::projects/index', ['title' => 'Projects', 'p' => $page, 'services' => $services, 'service' => $service, 'bulkClients' => $bulk ? SC::clients() : [], 'scripts' => ['js/projects.js'], 'members' => $members, 'counts' => $counts, 'stats' => $stats, 'overdue' => $overdueN, 'clients' => $clients, 'sec' => $sec, 'viewMode' => $view, 'tab' => $tab,
+    return $this->view('projects::projects/index', ['title' => 'Projects', 'p' => $page, 'services' => $services, 'service' => $service, 'linked' => $linked, 'bulkClients' => $bulk ? SC::clients() : [], 'scripts' => ['js/projects.js'], 'members' => $members, 'counts' => $counts, 'stats' => $stats, 'overdue' => $overdueN, 'clients' => $clients, 'sec' => $sec, 'viewMode' => $view, 'tab' => $tab,
       'tabCounts' => array_map('intval', array_intersect_key($tabs, $cond)), 'allTotal' => (int) $tabs['total'], 'overdueOnly' => $overdue, 'styles' => ['css/projects.css']]); }
 
-  /** Form lookups; an inactive client or archived service stays selectable on its own projects (saving must not detach them). */
-  private function lookups(?int $id, ?int $client = null, ?int $service = null): array {
+  /** Form lookups; an inactive client or archived services stay selectable on their own projects (saving must not detach them). */
+  private function lookups(?int $id, ?int $client = null, array $services = []): array {
     $cl = SC::clients($client);
-    return ['clients' => array_map(static fn ($c) => $c['label'], $cl), 'clientNames' => array_map(static fn ($c) => $c['name'], $cl), 'services' => SC::options($service), 'scripts' => ['js/projects.js'],
+    return ['clients' => array_map(static fn ($c) => $c['label'], $cl), 'clientNames' => array_map(static fn ($c) => $c['name'], $cl), 'services' => SC::options($services), 'scripts' => ['js/projects.js'],
       'users' => PS::users(), 'memberIds' => $id ? array_map('intval', DB::column('SELECT user_id FROM project_members WHERE project_id=?', [$id])) : [], 'styles' => ['css/projects.css']]; }
 
   /** New project; ?service_id=&client_id= (from a service or client page) fills the name "<Client> – <Service>", colour and description. */
   public function create(): Response {
     $cid = $this->request->int('client_id'); $sid = $this->request->int('service_id');
     $lk = $this->lookups(null);
-    $pr = ['id' => null, 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => PS::COLORS[random_int(0, 5)], 'manager_id' => $this->uid(), 'client_id' => $cid ?: null, 'service_id' => null, 'start_date' => date('Y-m-d')];
-    if ($s = $lk['services'][$sid] ?? null) { $pr = ['service_id' => $sid, 'color' => $s['color'], 'description' => $s['description'], 'name' => SC::uniqueNames([SC::projectName($lk['clientNames'][$cid] ?? null, $s['name'])])[0]] + $pr; }
+    $pr = ['id' => null, 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => PS::COLORS[random_int(0, 5)], 'manager_id' => $this->uid(), 'client_id' => $cid ?: null, 'service_ids' => [], 'start_date' => date('Y-m-d')];
+    if ($s = $lk['services'][$sid] ?? null) { $pr = ['service_ids' => [$sid], 'color' => $s['color'], 'description' => $s['description'], 'name' => SC::uniqueNames([SC::projectName($lk['clientNames'][$cid] ?? null, $s['name'])])[0]] + $pr; }
     return $this->view('projects::projects/form', ['title' => 'New project', 'pr' => $pr] + $lk); }
 
   /** One-click status change from the list (cards and table) or the project header. */
@@ -84,63 +85,24 @@ final class ProjectController extends Controller {
 
   public function edit(int $id): Response {
     $pr = $this->manageable($id);
-    return $this->view('projects::projects/form', ['title' => 'Edit '.$pr['name'], 'pr' => $pr] + $this->lookups($id, $pr['client_id'] ? (int) $pr['client_id'] : null, $pr['service_id'] ? (int) $pr['service_id'] : null)); }
+    $pr['service_ids'] = SC::linkedIds($id) ?: ($pr['service_id'] ? [(int) $pr['service_id']] : []);
+    return $this->view('projects::projects/form', ['title' => 'Edit '.$pr['name'], 'pr' => $pr] + $this->lookups($id, $pr['client_id'] ? (int) $pr['client_id'] : null, $pr['service_ids'])); }
 
-  /** Validated project fields. With a service the name may be left empty: it becomes "<Client> – <Service>" (numbered when taken). */
-  private function data(?int $id, ?array $old = null): array {
-    $d = $this->validate(['name' => ($this->request->int('service_id') ? 'nullable' : 'required').'|max:190', 'service_id' => 'nullable|integer', 'code' => 'nullable|max:30|regex:/^[A-Za-z0-9._-]+$/|unique:projects,code'.($id ? ",$id" : ''), 'client_id' => 'nullable|integer|exists:clients,id',
-      'description' => 'nullable|max:20000', 'scope' => 'nullable|max:20000', 'deliverables' => 'nullable|max:20000', 'status' => 'required|in:'.implode(',', array_keys(PS::STATUSES)), 'priority' => 'required|in:'.implode(',', array_keys(PS::PRIORITIES)),
-      'start_date' => 'nullable|date', 'deadline' => 'nullable|date', 'budget' => 'nullable|numeric|min:0|max:999999999999', 'billing_type' => 'required|in:'.implode(',', array_keys(PS::BILLING)), 'hourly_rate' => 'nullable|numeric|min:0|max:99999999',
-      'estimated_hours' => 'nullable|numeric|min:0|max:99999999', 'color' => 'required|in:'.implode(',', PS::COLORS), 'manager_id' => 'nullable|integer|exists:users,id'], ['client_id' => 'Client', 'manager_id' => 'Project manager']);
-    if ($d['start_date'] && $d['deadline'] && $d['deadline'] < $d['start_date']) { throw new ValidationException(['deadline' => 'Deadline must be on or after the start date.']); }
-    if ($d['code'] !== null) { $d['code'] = strtoupper($d['code']); }
-    if ($d['service_id']) {
-      $svc = DB::first('SELECT s.name, s.description, s.status, (SELECT c.name FROM clients c WHERE c.id=?) AS client_name FROM services s WHERE s.id=?', [(int) $d['client_id'], $d['service_id']]);
-      if (!$svc || ($svc['status'] !== 'active' && $d['service_id'] !== (int) ($old['service_id'] ?? 0))) { throw new ValidationException(['service_id' => 'Choose an active service.']); }
-      $auto = SC::projectName($svc['client_name'], $svc['name']);
-      if ($d['name'] === null || (!$id && $d['name'] === $auto)) { $d['name'] = $id ? $auto : SC::uniqueNames([$auto])[0]; }
-      if (!$id && $d['description'] === null) { $d['description'] = $svc['description']; } }
-    elseif ($d['name'] === null) { throw new ValidationException(['name' => 'Project name is required.']); }
-    return $d; }
-
-  /** Validated member ids (active users only). */
-  private function memberIds(): array {
-    $ids = array_values(array_unique(array_filter(array_map('intval', $this->request->arr('members')))));
-    return $ids ? array_map('intval', DB::column("SELECT id FROM users WHERE status='active' AND id IN ".DB::in($ids), $ids)) : []; }
+  /** Form input; service_ids[] lists the services (main first), a lone service_id (older links and forms) counts as the only one. */
+  private function input(): array {
+    $in = $this->request->all();
+    if (!$this->request->has('service_ids') && $this->request->has('service_id')) { $in['service_ids'] = [$this->request->int('service_id')]; }
+    return $in; }
 
   public function store(): Response {
-    $d = $this->data(null);
-    $members = $this->memberIds();
-    $now = date('Y-m-d H:i:s');
-    $id = DB::transaction(function () use ($d, $members, $now) {
-      $id = DB::insert('projects', $d + ['created_by' => $this->uid(), 'created_at' => $now, 'updated_at' => $now]);
-      DB::insertMany('project_members', array_map(static fn ($m) => ['project_id' => $id, 'user_id' => $m, 'role' => null], $members));
-      return $id; });
-    PA::flush();
-    Audit::log('projects.project.create', 'project', $id, ['name' => $d['name'], 'members' => count($members)] + ($d['service_id'] ? ['service' => $d['service_id']] : []));
-    $this->notifyAdded($id, $d['name'], array_unique([...$members, (int) $d['manager_id']]));
+    $id = PW::create($this->input(), $this->uid());
     $this->flash('Project created.');
     return $this->redirect('/projects/'.$id); }
 
   public function update(int $id): Response {
-    $old = $this->manageable($id);
-    $d = $this->data($id, $old);
-    $members = $this->memberIds();
-    $before = array_map('intval', DB::column('SELECT user_id FROM project_members WHERE project_id=?', [$id]));
-    DB::transaction(function () use ($id, $d, $members, $before) {
-      DB::update('projects', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
-      if ($gone = array_values(array_diff($before, $members))) { DB::query('DELETE FROM project_members WHERE project_id=? AND user_id IN '.DB::in($gone), [$id, ...$gone]); }
-      DB::insertMany('project_members', array_map(static fn ($m) => ['project_id' => $id, 'user_id' => $m, 'role' => null], array_values(array_diff($members, $before)))); });
-    PA::flush();
-    $added = array_diff($members, $before);
-    if ((int) $d['manager_id'] && (int) $d['manager_id'] !== (int) $old['manager_id']) { $added[] = (int) $d['manager_id']; }
-    $this->notifyAdded($id, $d['name'], array_unique($added));
-    Audit::log('projects.project.update', 'project', $id, ['changed' => array_keys(array_diff_assoc(array_map('strval', $d), array_map('strval', array_intersect_key($old, $d)))), 'members_added' => array_values(array_diff($members, $before)), 'members_removed' => array_values(array_diff($before, $members))]);
+    PW::update($this->manageable($id), $this->input(), $this->uid());
     $this->flash('Project updated.');
     return $this->redirect('/projects/'.$id); }
-
-  private function notifyAdded(int $id, string $name, array $uids): void {
-    foreach ($uids as $uid) { if ($uid && $uid !== $this->uid()) { Notify::user($uid, 'You were added to project '.$name, 'Open the project to see tasks and milestones.', '/projects/'.$id, false, 'folder'); } } }
 
   public function destroy(int $id): Response {
     $p = $this->visible($id);
@@ -175,7 +137,7 @@ final class ProjectController extends Controller {
     $nums = DB::first("SELECT (SELECT COUNT(*) FROM milestones WHERE project_id=?) AS ms, (SELECT COUNT(*) FROM milestones WHERE project_id=? AND status='completed') AS ms_done, (SELECT COUNT(*) FROM change_requests WHERE project_id=? AND status='pending') AS cr, (SELECT COUNT(*) FROM files WHERE module='projects' AND entity_type='project' AND entity_id=?) AS files", [$id, $id, $id, $id]);
     $nums['log'] = $logView ? \Modules\Crm\Services\ProjectLog::count($id) : 0;
     $isBrief = $tab === 'brief';
-    $data = ['title' => $pr['name'], 'pr' => $pr, 'tab' => $tab, 'team' => $team, 'sc' => $sc, 'nums' => array_map('intval', $nums), 'logView' => $logView, 'logWrite' => $logWrite,
+    $data = ['title' => $pr['name'], 'pr' => $pr, 'prServices' => SC::linked([$id])[$id] ?? [], 'tab' => $tab, 'team' => $team, 'sc' => $sc, 'nums' => array_map('intval', $nums), 'logView' => $logView, 'logWrite' => $logWrite,
       'styles' => ['css/projects.css', 'css/todos.css', ...($isBrief ? ['css/editor.css'] : []), ...($logView ? ['css/crm.css'] : []), ...($logWrite && feature_on('meetings') ? ['css/meetings.css'] : [])], 'scripts' => ['js/projects.js', 'js/taskdialog.js', ...($isBrief ? ['js/editor.js'] : []), ...($logWrite ? ['js/crm.js'] : []), ...($logWrite && feature_on('meetings') ? ['js/meetings.js'] : [])],
       'canManage' => PA::canManageProject($u, $id), 'canTasks' => PA::canManageTasks($u, $id), 'canCr' => $this->can('projects.change_requests.manage'), 'canDelete' => $this->can('projects.delete')];
     $data += match ($tab) {

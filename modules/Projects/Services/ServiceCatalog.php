@@ -1,8 +1,12 @@
 <?php
 namespace Modules\Projects\Services;
-use Core\{Audit, DB};
+use Core\{Audit, DB, ValidationException, Validator};
 
-/** Services the company sells (SEO, Website development...). A project is one service delivered to one client: "<Client> – <Service>". */
+/**
+ * Services the company sells (SEO, Website development...). A project is service work delivered to one client: "<Client> – <Service>".
+ * A project may carry several services (project_service_links); projects.service_id is the main one (the first linked, kept in sync, NULL
+ * without services), so older readers keep working. The optional default price is for reference only: it does not flow into quotations or invoices.
+ */
 final class ServiceCatalog {
   public const STATUSES = ['active' => 'Active', 'archived' => 'Archived'];
   /** Open work: a client + service pair with one of these projects is not created again by the bulk flow. */
@@ -10,10 +14,83 @@ final class ServiceCatalog {
   public const MAX_BULK = 200;
 
   /** Every service, active first then by name (one query; the list filter, pills and pickers all read from it). */
-  public static function all(): array { return DB::all("SELECT id, name, description, color, status FROM services ORDER BY status='archived', name"); }
+  public static function all(): array { return DB::all("SELECT id, name, description, price, color, status FROM services ORDER BY status='archived', name"); }
 
-  /** Active services, plus $keep (the project's current one even when archived): [id => row]. */
-  public static function options(?int $keep = null): array { return array_column(DB::all("SELECT id, name, description, color, status FROM services WHERE status='active' OR id=? ORDER BY name", [(int) $keep]), null, 'id'); }
+  /** Active services, plus the ids in $keep (a project's current ones, even when archived): [id => row]. */
+  public static function options(array $keep = []): array {
+    $keep = array_values(array_filter(array_map('intval', $keep)));
+    return array_column(DB::all("SELECT id, name, description, color, status FROM services WHERE status='active'".($keep ? ' OR id IN '.DB::in($keep) : '').' ORDER BY name', $keep), null, 'id'); }
+
+  /** Linked services of many projects, main service first then by name (one query): [project_id => [['id','name','color','status'], ...]]. */
+  public static function linked(array $projectIds): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', $projectIds))));
+    if (!$ids) { return []; }
+    $out = [];
+    foreach (DB::all('SELECT l.project_id, s.id, s.name, s.color, s.status FROM project_service_links l JOIN services s ON s.id=l.service_id JOIN projects p ON p.id=l.project_id WHERE l.project_id IN '.DB::in($ids).' ORDER BY l.project_id, l.service_id<>p.service_id, s.name', $ids) as $r) { $out[(int) $r['project_id']][] = ['id' => (int) $r['id'], 'name' => $r['name'], 'color' => $r['color'], 'status' => $r['status']]; }
+    return $out; }
+
+  /** Linked service ids of one project, main first. */
+  public static function linkedIds(int $projectId): array { return array_column(self::linked([$projectId])[$projectId] ?? [], 'id'); }
+
+  /**
+   * Link exactly $sids to the project, in order (the first is the main service); links not listed are removed. projects.service_id
+   * follows unless $sync is false (the caller writes the project row itself). Validation and access are the caller's.
+   */
+  public static function setLinks(int $projectId, array $sids, bool $sync = true): void {
+    $sids = array_values(array_unique(array_filter(array_map('intval', $sids))));
+    DB::query('DELETE FROM project_service_links WHERE project_id=?'.($sids ? ' AND service_id NOT IN '.DB::in($sids) : ''), [$projectId, ...$sids]);
+    $now = date('Y-m-d H:i:s');
+    if ($sids) { $v = []; foreach ($sids as $s) { array_push($v, $projectId, $s, $now); } DB::query('INSERT IGNORE INTO project_service_links (project_id, service_id, created_at) VALUES '.implode(',', array_fill(0, count($sids), '(?,?,?)')), $v); }
+    if ($sync) { DB::update('projects', ['service_id' => $sids[0] ?? null, 'updated_at' => $now], 'id=?', [$projectId]); } }
+
+  /**
+   * Validated, de-duplicated service ids for a project (order kept, the first is the main service). Archived services are refused
+   * unless already linked ($current), so saving a project never detaches them. Throws ValidationException (field service_ids).
+   */
+  public static function validIds(mixed $raw, array $current = []): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', array_filter((array) $raw, 'is_scalar')))));
+    if (!$ids) { return []; }
+    if (count($ids) > 30) { throw new ValidationException(['service_ids' => 'Link at most 30 services to a project.']); }
+    $rows = DB::pairs('SELECT id, status FROM services WHERE id IN '.DB::in($ids), $ids);
+    foreach ($ids as $i) {
+      if (!isset($rows[$i])) { throw new ValidationException(['service_ids' => 'Service #'.$i.' does not exist.']); }
+      if ($rows[$i] !== 'active' && !in_array($i, array_map('intval', $current), true)) { throw new ValidationException(['service_ids' => 'Choose active services (service #'.$i.' is archived).']); } }
+    return $ids; }
+
+  /** Linked, open (active / on hold) and per-client counts per service (services page, one query): [service_id => row]. */
+  public static function counts(): array { return array_column(DB::all('SELECT l.service_id, COUNT(*) AS total, SUM(p.status IN '.self::OPEN.') AS open, COUNT(DISTINCT p.client_id) AS clients FROM project_service_links l JOIN projects p ON p.id=l.project_id GROUP BY l.service_id'), null, 'service_id'); }
+
+  /** Services the client already has an open project for, in any slot (the client page marks them done in the bulk dialog). */
+  public static function openForClient(int $clientId): array { return array_map('intval', DB::column('SELECT DISTINCT l.service_id FROM project_service_links l JOIN projects p ON p.id=l.project_id WHERE p.client_id=? AND p.status IN '.self::OPEN, [$clientId])); }
+
+  /** Is the service used by any project (linked, or as a main service)? */
+  public static function used(int $id): bool { return (bool) DB::value('SELECT 1 FROM project_service_links WHERE service_id=? UNION ALL SELECT 1 FROM projects WHERE service_id=? LIMIT 1', [$id, $id]); }
+
+  /**
+   * Add ($old null) or edit a service from form-style input (name, description, price, color). Names are unique ignoring case: a clash
+   * names the existing service. Audited. Returns the service id.
+   */
+  public static function save(?array $old, array $in, int $uid): int {
+    $d = Validator::make($in, ['name' => 'required|max:120', 'description' => 'nullable|max:5000', 'price' => 'nullable|numeric|min:0|max:9999999999', 'color' => 'required|in:'.implode(',', ProjectService::COLORS)], ['name' => 'Service name', 'price' => 'Default price']);
+    $id = (int) ($old['id'] ?? 0);
+    if ($dup = DB::first('SELECT id, name FROM services WHERE LOWER(name)=LOWER(?) AND id<>? LIMIT 1', [$d['name'], $id])) { throw new ValidationException(['name' => 'A service called "'.$dup['name'].'" already exists (service #'.$dup['id'].').']); }
+    if ($d['price'] !== null) { $d['price'] = number_format((float) $d['price'], 2, '.', ''); }
+    $now = date('Y-m-d H:i:s');
+    if (!$old) {
+      $id = DB::insert('services', $d + ['status' => 'active', 'created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]);
+      Audit::log('projects.service.create', 'service', $id, ['name' => $d['name']]);
+      return $id; }
+    DB::update('services', $d + ['updated_at' => $now], 'id=?', [$id]);
+    Audit::log('projects.service.update', 'service', $id, ['changed' => array_keys(array_diff_assoc(array_map('strval', $d), array_map('strval', array_intersect_key($old, $d))))]);
+    return $id; }
+
+  /** Archive (hidden from pickers, projects keep it) or restore. Returns false when the status was already $to. */
+  public static function setStatus(array $s, string $to): bool {
+    if (!isset(self::STATUSES[$to])) { throw new ValidationException(['status' => 'Choose a valid status.']); }
+    if ($to === $s['status']) { return false; }
+    DB::update('services', ['status' => $to, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [(int) $s['id']]);
+    Audit::log('projects.service.status', 'service', (int) $s['id'], ['before' => $s['status'], 'after' => $to]);
+    return true; }
 
   /** Active clients for pickers: [id => ['name', 'label']] (label adds the company). */
   public static function clients(?int $keep = null): array {
@@ -39,8 +116,8 @@ final class ServiceCatalog {
     return $out; }
 
   /**
-   * One project per service × client combination, skipping pairs that already have an open project (active or on hold),
-   * archived services and inactive clients. Queries: services, clients, open pairs, names, then one insert per project.
+   * One project per service × client combination, skipping pairs that already have an open project (active or on hold) linked to the
+   * service in any slot, archived services and inactive clients. Queries: services, clients, open pairs, names, one insert per project, links.
    * @return array{created: int[], skipped: int}
    */
   public static function bulkCreate(array $serviceIds, array $clientIds, int $uid): array {
@@ -51,7 +128,7 @@ final class ServiceCatalog {
     if (!$svc || !$cli) { return ['created' => [], 'skipped' => count($sids) * count($cids)]; }
     $sk = array_keys($svc); $ck = array_keys($cli);
     $open = [];
-    foreach (DB::all('SELECT DISTINCT service_id, client_id FROM projects WHERE status IN '.self::OPEN.' AND service_id IN '.DB::in($sk).' AND client_id IN '.DB::in($ck), [...$sk, ...$ck]) as $r) { $open[$r['service_id'].':'.$r['client_id']] = true; }
+    foreach (DB::all('SELECT DISTINCT l.service_id, p.client_id FROM project_service_links l JOIN projects p ON p.id=l.project_id WHERE p.status IN '.self::OPEN.' AND l.service_id IN '.DB::in($sk).' AND p.client_id IN '.DB::in($ck), [...$sk, ...$ck]) as $r) { $open[$r['service_id'].':'.$r['client_id']] = true; }
     $todo = [];
     foreach ($svc as $s) { foreach ($cli as $cid => $cn) { if (!isset($open[$s['id'].':'.$cid])) { $todo[] = [$s, (int) $cid, self::projectName($cn, $s['name'])]; } } }
     $skipped = count($sids) * count($cids) - count($todo);
@@ -64,6 +141,7 @@ final class ServiceCatalog {
       foreach ($todo as $i => [$s, $cid]) {
         $ids[] = DB::insert('projects', ['client_id' => $cid, 'service_id' => (int) $s['id'], 'name' => $names[$i], 'description' => $s['description'], 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed',
           'color' => in_array($s['color'], ProjectService::COLORS, true) ? $s['color'] : 'lav', 'manager_id' => $uid, 'start_date' => $today, 'created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]); }
+      DB::insertMany('project_service_links', array_map(static fn ($i, $pid) => ['project_id' => $pid, 'service_id' => (int) $todo[$i][0]['id'], 'created_at' => $now], array_keys($ids), $ids));
       return $ids; });
     ProjectAccess::flush();
     Audit::log('projects.project.bulk_create', 'project', count($ids) === 1 ? $ids[0] : null, ['projects' => $ids, 'services' => $sk, 'clients' => $ck, 'skipped' => $skipped]);
