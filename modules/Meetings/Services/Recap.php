@@ -12,10 +12,11 @@ final class Recap {
     'fireflies' => ['Fireflies', ['fireflies.ai'], ['fireflies.ai', 'fireflies', 'fred from fireflies']],
     'otter' => ['Otter', ['otter.ai'], ['otter.ai', 'otter assistant', 'otterpilot']],
     'tldv' => ['tl;dv', ['tldv.io'], ['tl;dv', 'tldv.io']],
+    'fathom' => ['Fathom', ['fathom.video', 'fathom.ai'], ['fathom.video', 'fathom notetaker', 'fathom ai notetaker']],
     'tactiq' => ['Tactiq', ['tactiq.io'], ['tactiq']],
     'readai' => ['Read.ai', ['read.ai'], ['read ai', 'read.ai']],
   ];
-  public const SOURCES = ['upload' => 'File upload', 'paste' => 'Pasted notes', 'email' => 'Notes inbox', 'fireflies' => 'Fireflies', 'pipe' => 'Notes inbox'];
+  public const SOURCES = ['upload' => 'File upload', 'paste' => 'Pasted notes', 'email' => 'Notes inbox', 'fireflies' => 'Fireflies', 'fathom' => 'Fathom', 'tldv' => 'tl;dv', 'pipe' => 'Notes inbox'];
 
   public static function label(?string $tool, string $source = 'upload'): string { return $tool && isset(self::TOOLS[$tool]) ? self::TOOLS[$tool][0] : (self::SOURCES[$source] ?? 'Upload'); }
 

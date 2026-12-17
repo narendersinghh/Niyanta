@@ -1,13 +1,13 @@
 <?php
 use Modules\Meetings\Controllers\{MeetingController, PlanController};
-use Modules\Meetings\Services\{Fireflies, Inbox, MeetingAccess, MeetingService, Summarizer};
+use Modules\Meetings\Services\{Inbox, MeetingAccess, MeetingService, Notetakers, Summarizer};
 
 return [
   'key' => 'meetings', 'name' => 'Meeting notes & AI summaries', 'icon' => 'message', 'order' => 12, 'version' => '1.0.0', 'requires' => ['crm'],
-  'description' => 'Meeting transcripts and notes from any platform (upload, notes inbox, Fireflies) become client logs, summarised by Goraiya. Never records audio.',
+  'description' => 'Meeting transcripts and notes from any platform (upload, notes inbox, Fireflies, Fathom, tl;dv) become client logs, summarised by Goraiya. Never records audio.',
   'permissions' => [
     'meetings.use' => ['label' => 'Upload meeting transcripts, sort them and see meetings of their clients and projects', 'roles' => ['manager']],
-    'meetings.manage' => ['label' => 'See every meeting incl. the unmatched notes inbox, check the inbox, use the company Fireflies key', 'roles' => []],
+    'meetings.manage' => ['label' => 'See every meeting incl. the unmatched notes inbox, check the inbox, use the company note-taker keys', 'roles' => []],
   ],
   'nav' => [
     ['label' => 'Meetings', 'icon' => 'message', 'color' => '#7C5CFF', 'url' => '/meetings', 'perm' => 'meetings.use', 'feature' => 'meetings', 'section' => 'clients', 'order' => 2],
@@ -18,9 +18,13 @@ return [
     $r->post('/meetings/preview', [MeetingController::class, 'preview'], ['perm' => $u, 'throttle' => [60, 300]]);
     $r->post('/meetings/upload', [MeetingController::class, 'upload'], ['perm' => $u, 'throttle' => [30, 300]]);
     $r->get('/meetings/fireflies/recent', [MeetingController::class, 'fireflyRecent'], ['perm' => $u, 'throttle' => [20, 300]]);
-    $r->post('/meetings/connections/fireflies', [MeetingController::class, 'saveFireflies'], ['perm' => $u, 'throttle' => [10, 300]]);
-    $r->post('/meetings/connections/fireflies/delete', [MeetingController::class, 'deleteFireflies'], $u);
-    $r->post('/meetings/connections/fireflies/fetch', [MeetingController::class, 'fetchFireflies'], ['perm' => $u, 'throttle' => [6, 300]]);
+    /* note-takers (fireflies, fathom, tldv): connect an account, fetch / disconnect all of a provider; one account: test, fetch, disconnect */
+    $r->post('/meetings/connections/{provider}', [MeetingController::class, 'saveConnection'], ['perm' => $u, 'throttle' => [10, 300]]);
+    $r->post('/meetings/connections/{provider}/delete', [MeetingController::class, 'deleteProvider'], $u);
+    $r->post('/meetings/connections/{provider}/fetch', [MeetingController::class, 'fetchProvider'], ['perm' => $u, 'throttle' => [6, 300]]);
+    $r->post('/meetings/connection/{id}/test', [MeetingController::class, 'testConnection'], ['perm' => $u, 'throttle' => [10, 300]]);
+    $r->post('/meetings/connection/{id}/fetch', [MeetingController::class, 'fetchConnection'], ['perm' => $u, 'throttle' => [6, 300]]);
+    $r->post('/meetings/connection/{id}/delete', [MeetingController::class, 'deleteConnection'], $u);
     $r->post('/meetings/inbox/check', [MeetingController::class, 'checkInbox'], ['perm' => 'meetings.manage', 'throttle' => [6, 300]]);
     $r->post('/meetings/new', [PlanController::class, 'store'], ['perm' => $u, 'throttle' => [40, 300]]);
     /* attendees without meetings.use still open the meeting they were invited to (checked in the controller) */
@@ -49,7 +53,7 @@ return [
     return ['Meetings' => array_map(static fn ($r) => ['title' => $r['title'], 'meta' => fdate($r['meeting_at'] ?: $r['created_at']), 'url' => '/meetings/'.$r['id'], 'icon' => 'message'], $rows)]; },
   'cron' => [
     'inbox' => ['feature' => 'meetings', 'every' => 5, 'run' => static fn (): string => Inbox::configured() ? Inbox::run() : 'inbox not configured'],
-    'fireflies' => ['feature' => 'meetings', 'every' => 15, 'run' => static fn (): string => Fireflies::syncAll()],
+    'notetakers' => ['feature' => 'meetings', 'every' => 5, 'run' => static fn (): string => Notetakers::syncAll()],
     'summaries' => ['feature' => 'meetings', 'every' => 1, 'run' => static fn (): string => Summarizer::runQueue()],
     'retention' => ['feature' => 'meetings', 'daily' => '03:40', 'run' => static fn (): string => MeetingService::retention()],
   ],

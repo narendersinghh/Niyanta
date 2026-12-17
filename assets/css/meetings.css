@@ -109,3 +109,4 @@ dialog.mt-plan{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px
 .mt-up-n{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:.76rem;font-weight:650;color:var(--muted)}
 .mt-up-n .ic{width:13px;height:13px}
 @media (max-width:640px){.mt-plan .modal-body{max-height:calc(100dvh - 96px)}}
+.mt-conn{display:grid;gap:6px;border-top:1px solid var(--border);padding-top:10px;margin-top:10px}.mt-conn .kv{margin:0}.mt-conn.bad{border-top-color:var(--red)}.mt-conn-add{margin-top:10px}.mt-conn-add>summary{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:650;color:var(--primary)}
