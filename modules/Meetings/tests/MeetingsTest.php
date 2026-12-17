@@ -482,7 +482,7 @@ return [
     act_as($f['mgr']);
     assert_true(str_contains((string) http('GET', '/')->body(), 'href="'.url('/meetings').'"'), 'nav while on');
     assert_true(str_contains((string) http('GET', '/clients/'.$f['c'])->body(), 'Add transcript or notes'), 'dialog section while on');
-    assert_true(isset(Cron::jobs()['meetings.inbox'], Cron::jobs()['meetings.summaries'], Cron::jobs()['meetings.fireflies']), 'cron while on');
+    assert_true(isset(Cron::jobs()['meetings.inbox'], Cron::jobs()['meetings.summaries'], Cron::jobs()['meetings.notetakers']), 'cron while on');
     $check = static function (string $why) use ($f): void {
       act_as($f['mgr']);
       assert_eq(403, http('GET', '/meetings')->status(), "page blocked ($why)");

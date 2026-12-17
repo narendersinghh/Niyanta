@@ -13,7 +13,7 @@ use Modules\Projects\Services\ProjectAccess;
  */
 final class Detector {
   public const GENERIC = ['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'yahoo.co.uk', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com',
-    'zoho.com', 'zohomail.in', 'yandex.com', 'gmx.com', 'gmx.net', 'mail.com', 'rediffmail.com', 'fastmail.com', 'hey.com', 'qq.com', '163.com', 'web.de', 'google.com', 'zoom.us', 'fireflies.ai', 'otter.ai', 'tldv.io', 'tactiq.io', 'read.ai', 'microsoft.com'];
+    'zoho.com', 'zohomail.in', 'yandex.com', 'gmx.com', 'gmx.net', 'mail.com', 'rediffmail.com', 'fastmail.com', 'hey.com', 'qq.com', '163.com', 'web.de', 'google.com', 'zoom.us', 'fireflies.ai', 'otter.ai', 'tldv.io', 'tactiq.io', 'read.ai', 'fathom.video', 'fathom.ai', 'microsoft.com'];
   private const ACTIVE = ['active', 'on_hold'];
 
   public static function detect(array $ctx): array {

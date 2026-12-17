@@ -11,7 +11,7 @@ use Modules\Projects\Services\ProjectAccess;
  * tl;dv, Tactiq, Read.ai) are recognised and cleaned; transcript attachments (.txt .vtt .srt .docx .md .html .json) are parsed, PDFs skipped.
  */
 final class Inbox {
-  public const DOMAINS = ['google.com', 'zoom.us', 'fireflies.ai', 'otter.ai', 'tldv.io', 'tactiq.io', 'read.ai'];
+  public const DOMAINS = ['google.com', 'zoom.us', 'fireflies.ai', 'otter.ai', 'tldv.io', 'tactiq.io', 'read.ai', 'fathom.video'];
   public const MAX_PER_RUN = 20;
 
   public static function address(): ?string { $a = strtolower(trim((string) Settings::get('meetings.inbox_address', ''))); return filter_var($a, FILTER_VALIDATE_EMAIL) ? $a : null; }

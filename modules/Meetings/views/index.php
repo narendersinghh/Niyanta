@@ -69,7 +69,7 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
 <section class="card">
   <form class="filters" method="get" action="<?= e(url('/meetings')) ?>"><input type="hidden" name="tab" value="recent">
     <input type="search" name="q" value="<?= e($q) ?>" placeholder="Search meeting titles" aria-label="Search meetings">
-    <select name="source" data-autosubmit aria-label="Source"><option value="">All sources</option><?php foreach (['upload', 'paste', 'email', 'fireflies'] as $s): ?><option value="<?= $s ?>"<?= selected($s, $source) ?>><?= e(Recap::SOURCES[$s]) ?></option><?php endforeach ?></select>
+    <select name="source" data-autosubmit aria-label="Source"><option value="">All sources</option><?php foreach (['upload', 'paste', 'email', 'fireflies', 'fathom', 'tldv'] as $s): ?><option value="<?= $s ?>"<?= selected($s, $source) ?>><?= e(Recap::SOURCES[$s]) ?></option><?php endforeach ?></select>
     <button class="btn ghost"><?= icon('search', 'sm') ?> Filter</button>
   </form>
   <?php if (!$p['items']): ?><?= empty_state('No meetings yet', 'Upload a transcript, forward a recap to the notes address or connect Fireflies.', 'calendar-person', '<button type="button" class="btn primary" data-modal="mt-upload">'.icon('upload', 'sm').' Upload transcript</button>') ?><?php else: ?>
@@ -88,19 +88,26 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
 
 <?php else: ?>
 <div class="grid g2">
-  <section class="card">
-    <div class="card-head"><div class="flex"><span class="mt-ic"><?= icon('zap', 'sm') ?></span><h3>Fireflies</h3></div><?= $conn ? '<span class="pill pill-mint">Connected</span>' : '<span class="pill pill-gray">Not connected</span>' ?></div>
-    <p class="small muted">Fireflies' free plan includes an API. Connect your own key and new meetings arrive every 30 minutes (the free plan allows about 50 requests a day), matched to clients and projects like uploads.</p>
-    <?php if ($conn): ?>
-      <dl class="kv"><dt>Last sync</dt><dd><?= $conn['last_sync_at'] ? e(ago($conn['last_sync_at'])) : 'Not yet' ?></dd><dt>Status</dt><dd><?= e($conn['last_status'] ?: 'Waiting for the first sync') ?></dd><?php if ($conn['backoff_until'] && strtotime($conn['backoff_until']) > time()): ?><dt>Paused until</dt><dd><?= e(fdatetime($conn['backoff_until'])) ?> (rate limited)</dd><?php endif ?></dl>
-      <div class="flex wrap mt"><form method="post" action="<?= e(url('/meetings/connections/fireflies/fetch')) ?>"><?= csrf_field() ?><button class="btn sm primary"><?= icon('refresh', 'sm') ?> Fetch now</button></form><form method="post" action="<?= e(url('/meetings/connections/fireflies/delete')) ?>" data-confirm="Disconnect Fireflies? Meetings already imported stay."><?= csrf_field() ?><button class="btn sm ghost"><?= icon('x', 'sm') ?> Disconnect</button></form></div>
-    <?php endif ?>
-    <form method="post" action="<?= e(url('/meetings/connections/fireflies')) ?>" class="form mt"><?= csrf_field() ?>
-      <div class="field"><label for="ff-key"><?= $conn ? 'Replace API key' : 'API key' ?></label><input id="ff-key" type="password" name="api_key" autocomplete="new-password" placeholder="Fireflies › Integrations › Fireflies API" required><?= error_for('api_key') ?><div class="hint">Stored encrypted. Only used to read your transcripts.</div></div>
-      <button class="btn sm soft"><?= icon('link', 'sm') ?> <?= $conn ? 'Save new key' : 'Connect Fireflies' ?></button>
-    </form>
-    <?php if ($manager): ?><p class="xs muted mt mb0"><?= icon('building', 'sm') ?> Company key: <?= $company ? 'set'.(!empty($company['last_status']) ? ', '.e($company['last_status']) : '') : 'not set' ?><?= \Core\Auth::isSuperAdmin() ? ' · <a href="'.e(url('/admin/settings/meetings')).'">Settings › Meeting notes</a>' : '' ?></p><?php endif ?>
+  <?php foreach ($providers as $pk => $pm): $list = $conns[$pk] ?? []; $err = errors()['api_key_'.$pk] ?? null; ?>
+  <section class="card" id="nt-<?= e($pk) ?>">
+    <div class="card-head"><div class="flex"><span class="mt-ic<?= $list ? ' ok' : '' ?>"><?= icon($pm['icon'] ?? 'zap', 'sm') ?></span><h3><?= e($pm['label']) ?></h3></div><?= $list ? '<span class="pill pill-mint">'.(count($list) > 1 ? count($list).' accounts' : 'Connected').'</span>' : '<span class="pill pill-gray">Not connected</span>' ?></div>
+    <p class="small muted"><?= e($pm['blurb']) ?> Matched to clients and projects like uploads; only you manage your connections.</p>
+    <?php foreach ($list as $c): $bad = in_array($c['state'], ['auth', 'error', 'server', 'network'], true); $paused = $c['backoff_until'] && strtotime($c['backoff_until']) > time(); ?>
+    <div class="mt-conn<?= $bad ? ' bad' : '' ?>">
+      <div class="flex between"><b class="small"><?= e($c['label'] ?: $pm['label'].' account') ?></b><?= $bad ? '<span class="pill pill-red">'.($c['state'] === 'auth' ? 'Key rejected' : 'Error').'</span>' : ($c['state'] === 'ok' ? '<span class="pill pill-mint">OK</span>' : '') ?></div>
+      <dl class="kv"><dt>Last synced</dt><dd><?= $c['last_sync_at'] ? e(ago($c['last_sync_at'])) : 'Not yet' ?></dd><dt>Status</dt><dd><?= e($c['last_status'] ?: 'Waiting for the first sync') ?></dd><?php if ($paused): ?><dt>Paused until</dt><dd><?= e(fdatetime($c['backoff_until'])) ?></dd><?php endif ?></dl>
+      <div class="flex wrap"><form method="post" action="<?= e(url('/meetings/connection/'.$c['id'].'/fetch')) ?>"><?= csrf_field() ?><button class="btn sm primary"><?= icon('refresh', 'sm') ?> Fetch now</button></form><form method="post" action="<?= e(url('/meetings/connection/'.$c['id'].'/test')) ?>"><?= csrf_field() ?><button class="btn sm soft"><?= icon('check', 'sm') ?> Test</button></form><form method="post" action="<?= e(url('/meetings/connection/'.$c['id'].'/delete')) ?>" data-confirm="Disconnect this <?= e($pm['label']) ?> account? Meetings already imported stay."><?= csrf_field() ?><button class="btn sm ghost"><?= icon('x', 'sm') ?> Disconnect</button></form></div>
+    </div>
+    <?php endforeach ?>
+    <details class="mt-conn-add"<?= !$list || $err ? ' open' : '' ?>><summary class="small"><?= icon('plus', 'sm') ?> <?= $list ? 'Add another '.e($pm['label']).' account or replace a key' : 'Connect '.e($pm['label']) ?></summary>
+    <form method="post" action="<?= e(url('/meetings/connections/'.$pk)) ?>" class="form mt"><?= csrf_field() ?>
+      <div class="field"><label for="nt-key-<?= e($pk) ?>">API key</label><input id="nt-key-<?= e($pk) ?>" type="password" name="api_key" autocomplete="new-password" placeholder="Sent as <?= e($pm['header']) ?>" required><?= error_for('api_key_'.$pk) ?><div class="hint"><?= e($pm['hint']) ?> Stored encrypted, only used to read your meetings.</div></div>
+      <div class="field"><label for="nt-label-<?= e($pk) ?>">Account name <span class="muted">(optional)</span></label><input id="nt-label-<?= e($pk) ?>" type="text" name="label" maxlength="100" placeholder="e.g. Work account"></div>
+      <button class="btn sm soft"><?= icon('link', 'sm') ?> Test &amp; connect</button>
+    </form></details>
+    <?php if ($manager): ?><p class="xs muted mt mb0"><?= icon('building', 'sm') ?> Company key: <?= isset($company[$pk]) ? 'set'.(!empty($company[$pk]['last_status']) ? ', '.e($company[$pk]['last_status']) : '') : 'not set' ?><?= \Core\Auth::isSuperAdmin() ? ' · <a href="'.e(url('/admin/settings/meetings')).'">Settings › Meeting notes</a>' : '' ?></p><?php endif ?>
   </section>
+  <?php endforeach ?>
   <section class="card">
     <div class="card-head"><div class="flex"><span class="mt-ic"><?= icon('mail', 'sm') ?></span><h3>Notes inbox</h3></div><?= $inboxOn ? '<span class="pill pill-mint">On</span>' : '<span class="pill pill-gray">Not set up</span>' ?></div>
     <?php if ($inbox): ?>
@@ -121,8 +128,8 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
       <li><b>Google Meet + Gemini notes:</b> turn on "Take notes for me"; Gemini e-mails the notes to the organiser. Forward them (or a filter rule) to the notes address, or upload the Doc as .docx.</li>
       <li><b>Zoom AI Companion:</b> share the meeting summary e-mail with the notes address, or upload the .vtt transcript.</li>
       <li><b>Microsoft Teams:</b> download the transcript (.vtt or .docx) and upload it, or forward the recap.</li>
-      <li><b>Otter, tl;dv, Tactiq, Read.ai:</b> no free API, so share or forward their recap e-mails to the notes address (their senders are allowed by default), or upload an export.</li>
-      <li><b>Fireflies:</b> connect a key above, or invite the notes address so its recap e-mails arrive too (duplicates are merged).</li>
+      <li><b>Otter, Tactiq, Read.ai:</b> no public API to read meetings, so share or forward their recap e-mails to the notes address (their senders are allowed by default), or upload an export.</li>
+      <li><b>Fireflies, Fathom, tl;dv:</b> connect your API key above, or invite the notes address so their recap e-mails arrive too (duplicates are merged).</li>
     </ul>
   </section>
   <section class="card">
