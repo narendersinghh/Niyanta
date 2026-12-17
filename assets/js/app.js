@@ -7,6 +7,8 @@ if(b&&!(b instanceof FormData)&&typeof b==="object"){h["Content-Type"]="applicat
 else if(b instanceof FormData&&!b.has("_token")){b.append("_token",N.csrf)}
 const r=await fetch(p.startsWith("http")?p:N.url(p),{method:o.method||(b?"POST":"GET"),headers:h,body:b,credentials:"same-origin"});let j={};try{j=await r.json()}catch(e){}
 if(!r.ok){throw Object.assign(new Error(j.error||"Request failed ("+r.status+")"),{status:r.status,data:j})}return j},
+/* shared GET for polls: callers on one page share the request in flight and an answer younger than age ms */
+poll(p,age=15e3){const c=N._pc||(N._pc={}),x=c[p];if(x&&(x.w||Date.now()-x.t<age))return x.w||Promise.resolve(x.j);const e=c[p]={t:0};e.w=N.req(p).then(j=>{e.t=Date.now();e.j=j;e.w=null;return j},er=>{delete c[p];throw er});return e.w},
 toast(m,t="ok"){const w=$("[data-toasts]");if(!w)return;const el=d.createElement("div");el.className="toast"+(t==="error"?" error":"");el.innerHTML='<span class="t-ic">'+(t==="error"?"!":"✓")+"</span>";el.append(m);w.append(el);setTimeout(()=>el.remove(),4500)},
 esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))},
 fmtMoney(v){return(Number(v)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}};

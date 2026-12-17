@@ -25,6 +25,8 @@ final class ScreenshotController extends BaseController {
     if (!Monitoring::canView($u, (int) $s['user_id'])) { Audit::logLimited('access.denied', 'screenshot', $id); $this->abort(403, 'You cannot view this screenshot.'); }
     /* free the session lock: a day of thumbnails loads in parallel and must not queue behind each other (shared hosting limits concurrent PHP) */
     if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
+    /* no more queries: making a thumbnail and sending the image must not hold one of the host's few MySQL connections */
+    \Core\App::releaseDb();
     $path = Storage::path($s['disk_path']);
     if ($this->request->query('s') === 't' && ($t = Monitoring::thumb($path))) { $path = $t; }
     $res = Response::file($path, 'screenshot-'.date('Ymd-His', strtotime($s['taken_at'])).'.'.pathinfo($path, PATHINFO_EXTENSION), null, true);

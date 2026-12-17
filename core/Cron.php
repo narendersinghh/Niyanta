@@ -30,7 +30,8 @@ final class Cron {
       DB::query('INSERT INTO cron_jobs (name, last_run_at, last_status, last_output) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE last_run_at=VALUES(last_run_at), last_status=VALUES(last_status), last_output=VALUES(last_output)', [$name, date('Y-m-d H:i:s', $now), $status, mb_substr($out, 0, 1000)]);
       DB::insert('cron_logs', ['job' => $name, 'status' => $status, 'output' => mb_substr($out, 0, 2000), 'duration_ms' => $ms, 'ran_at' => date('Y-m-d H:i:s')]);
       $results[$name] = $status; }
-    Settings::set('cron.last_heartbeat', date('Y-m-d H:i:s'));
+    /* at most every 5 minutes: each settings write empties the settings cache that every request reads */
+    if (time() - (int) strtotime((string) Settings::get('cron.last_heartbeat', '')) >= 300) { Settings::set('cron.last_heartbeat', date('Y-m-d H:i:s')); }
     @touch(NY_ROOT.'/storage/cache/cron.tick');
     flock($lock, LOCK_UN);
     fclose($lock);

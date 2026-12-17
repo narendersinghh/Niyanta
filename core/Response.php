@@ -98,6 +98,7 @@ final class Response {
       header_remove('X-Powered-By');
       foreach ($this->headers + self::securityHeaders() + ['Content-Type' => 'text/html; charset=utf-8'] as $k => $v) { header($k.': '.$v); }
       if (App::config('debug') || App::config('profile')) { header('Server-Timing: '.self::timing()); } }
-    if ($this->file) { while (ob_get_level()) { ob_end_clean(); } readfile($this->file); return; }
-    if ($this->stream) { $out = fopen('php://output', 'w'); ($this->stream)($out); fclose($out); return; }
+    /* a file can take minutes to reach a slow client (installers, backups): free the session lock and the database connection first; a stream keeps its connection (DB::cursor) */
+    if ($this->file) { Session::release(); App::releaseDb(); while (ob_get_level()) { ob_end_clean(); } readfile($this->file); return; }
+    if ($this->stream) { Session::release(); $out = fopen('php://output', 'w'); ($this->stream)($out); fclose($out); return; }
     echo $this->body; } }

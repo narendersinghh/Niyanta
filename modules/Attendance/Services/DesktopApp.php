@@ -157,6 +157,7 @@ final class DesktopApp {
       if (!$rel['assets']) { throw new \RuntimeException('Release '.$rel['tag'].' has no installers attached yet.'); }
       if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) { throw new \RuntimeException('Cannot create storage/desktop/'.$rel['version']); }
       @set_time_limit(0);
+      \Core\App::releaseDb(); /* downloads take minutes: do not hold a MySQL connection (or let it time out) meanwhile; the next query reconnects */
       $names = array_keys($rel['assets']);
       usort($names, static fn ($a, $b) => [!in_array($a, self::UPDATE_FILES, true), $a] <=> [!in_array($b, self::UPDATE_FILES, true), $b]);
       $sums = []; $files = $have['files'] ?? [];
