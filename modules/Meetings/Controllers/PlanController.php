@@ -14,16 +14,7 @@ final class PlanController extends Controller {
   private function editable(int $id): array { $a = $this->meeting($id); if (!Schedule::canEdit($this->user(), $a)) { $this->abort(403, 'You cannot change this meeting.'); } return $a; }
 
   /** Validated [client id, project id]: the project decides the client; both visible and writable for the user. */
-  private function target(): array {
-    $cid = $this->request->int('client_id') ?: null; $pid = $this->request->int('project_id') ?: null;
-    if ($pid) {
-      $pr = feature_on('projects') ? DB::first('SELECT id, client_id FROM projects WHERE id=?', [$pid]) : null;
-      if (!$pr) { throw new ValidationException(['project_id' => 'Pick one of your projects.']); }
-      if ($cid && (int) $pr['client_id'] !== $cid) { throw new ValidationException(['project_id' => 'That project does not belong to the chosen client.']); }
-      $cid = $pr['client_id'] ? (int) $pr['client_id'] : null; }
-    if (!$cid && !$pid) { throw new ValidationException(['client_id' => 'Pick the client, the project, or both.']); }
-    if (!MA::canTarget($this->user(), $cid, $pid)) { throw new ValidationException(['client_id' => 'Choose one of your clients or projects.']); }
-    return [$cid, $pid]; }
+  private function target(): array { return MA::target($this->user(), $this->request->int('client_id') ?: null, $this->request->int('project_id') ?: null, true, 'Pick the client, the project, or both.'); }
 
   private function input(): array {
     [$cid, $pid] = $this->target();

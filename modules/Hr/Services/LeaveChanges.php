@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Hr\Services;
-use Core\{Audit, DB, Gate, Notify, ValidationException};
+use Core\{Audit, DB, Gate, Notify, ValidationException, Validator};
 
 /**
  * Corrections to leave requests after they were made, with a visible history (leave_request_events) and exact balance math:
@@ -202,6 +202,42 @@ final class LeaveChanges {
     Audit::log('hr.leave.on_behalf', 'leave_request', $id, ['user_id' => $userId, 'type' => $type['code'], 'days' => (float) $lr['days'], 'from' => $from, 'to' => $to]);
     Notify::user($userId, 'Leave booked for you', $type['name'].' · '.self::range($from, $to, $half).' · '.LeaveService::num($lr['days']).' day(s), booked by '.$actor['name'].($note !== '' ? "\nNote: ".$note : ''), self::url($id), true, 'plane');
     return $id; }
+
+  /**
+   * Own leave request of $u (web form and MCP): dates, policy (notice, half day, max in a row, eligibility), overlaps and balance (under a lock).
+   * Types without approval are booked right away; approvers are notified. $in: leave_type_id, start_date, end_date, half_day, reason.
+   * Returns [id, days, auto, type, start_date, end_date].
+   */
+  public static function apply(array $u, array $in): array {
+    $d = Validator::make($in, ['leave_type_id' => 'required|integer', 'start_date' => 'required|date', 'end_date' => 'nullable|date', 'half_day' => 'boolean', 'reason' => 'nullable|max:1000'], ['leave_type_id' => 'Leave type', 'start_date' => 'From date', 'end_date' => 'To date']);
+    $d['end_date'] ??= $d['start_date'];
+    $type = DB::first('SELECT * FROM leave_types WHERE id=? AND active=1', [$d['leave_type_id']]) ?? throw new ValidationException(['leave_type_id' => 'This leave type is not available.']);
+    if ($d['end_date'] < $d['start_date']) { throw new ValidationException(['end_date' => 'To date must be on or after the from date.']); }
+    if (substr($d['start_date'], 0, 4) !== substr($d['end_date'], 0, 4)) { throw new ValidationException(['end_date' => 'Requests cannot span two calendar years. Please split them.']); }
+    if ((strtotime($d['end_date']) - strtotime($d['start_date'])) / 86400 > 92) { throw new ValidationException(['end_date' => 'A single request can cover at most 3 months.']); }
+    if ($d['half_day'] && $d['start_date'] !== $d['end_date']) { throw new ValidationException(['half_day' => 'A half day must start and end on the same date.']); }
+    if ($d['start_date'] < date('Y-m-d', strtotime('-60 days'))) { throw new ValidationException(['start_date' => 'Leave older than 60 days cannot be requested. Contact HR.']); }
+    $uid = (int) $u['id']; $year = (int) substr($d['start_date'], 0, 4);
+    $days = LeaveService::requestDaysFor($uid, $d['start_date'], $d['end_date'], (bool) $d['half_day']);
+    if ($days <= 0) { throw new ValidationException(['start_date' => 'The selected dates fall on your weekly off days or fixed holidays, no working days to request.']); }
+    if ($pe = LeaveService::validateRequest($uid, $type, $d['start_date'], $d['end_date'], (bool) $d['half_day'], $days)) { throw new ValidationException($pe); }
+    $auto = !(int) $type['needs_approval'];
+    $id = DB::transaction(static function () use ($d, $type, $days, $uid, $year, $auto): int {
+      DB::value('SELECT id FROM users WHERE id=? FOR UPDATE', [$uid]);
+      $clash = DB::first("SELECT start_date, end_date, status FROM leave_requests WHERE user_id=? AND status IN ('pending','approved') AND start_date<=? AND end_date>=? LIMIT 1", [$uid, $d['end_date'], $d['start_date']]);
+      if ($clash) { throw new ValidationException(['start_date' => 'Overlaps your '.$clash['status'].' leave from '.fdate($clash['start_date']).' to '.fdate($clash['end_date']).'.']); }
+      if ($err = LeaveService::balanceError($uid, $type, $year, $days)) { throw new ValidationException(['leave_type_id' => $err]); }
+      $now = date('Y-m-d H:i:s');
+      $row = ['user_id' => $uid, 'leave_type_id' => $type['id'], 'start_date' => $d['start_date'], 'end_date' => $d['end_date'], 'half_day' => $d['half_day'], 'days' => $days, 'reason' => $d['reason'], 'status' => $auto ? 'approved' : 'pending', 'created_at' => $now];
+      if ($auto) { $row += ['reviewed_at' => $now, 'review_note' => 'Booked without approval (leave type policy)']; }
+      $id = DB::insert('leave_requests', $row);
+      if ($auto) { LeaveService::recordUsage(['id' => $id] + $row, $uid); }
+      return $id; });
+    Audit::log('hr.leave.request', 'leave_request', $id, ['type' => $type['code'], 'days' => $days, 'from' => $d['start_date'], 'to' => $d['end_date']]);
+    $range = self::range($d['start_date'], $d['end_date'], (bool) $d['half_day']);
+    foreach (self::approvers(['user_id' => $uid, 'manager_id' => $u['manager_id'] ?? null], $uid) as $to) {
+      Notify::user($to, ($auto ? 'Leave booked by ' : 'Leave request from ').$u['name'], $type['name']." · $range · ".LeaveService::num($days).' day(s)'.($d['reason'] ? "\nReason: ".$d['reason'] : '').($auto ? '' : "\nOpen it to approve or reject."), self::url($id), true, 'plane'); }
+    return ['id' => $id, 'days' => $days, 'auto' => $auto, 'type' => $type, 'start_date' => $d['start_date'], 'end_date' => $d['end_date']]; }
 
   /** JSON the leave dialogs (leave.js) fill themselves from: ids, dates, reasons and a one-line summary. $balance: optional "12 left, 9 after approval". */
   public static function dialogData(array $r, string $balance = ''): string {

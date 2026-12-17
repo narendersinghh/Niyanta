@@ -27,15 +27,7 @@ final class MeetingController extends Controller {
     return ['clientOptions' => $clients, 'projectRows' => array_values(array_filter($projects, static fn ($r) => !$r['client_id'] || isset($clients[$r['client_id']])))]; }
 
   /** Validated [client id, project id]: the project decides the client; both must be visible and writable for the user. */
-  private function target(?int $cid, ?int $pid, bool $required): array {
-    if ($pid) {
-      $pr = feature_on('projects') ? DB::first('SELECT id, client_id FROM projects WHERE id=?', [$pid]) : null;
-      if (!$pr) { throw new ValidationException(['project_id' => 'Pick one of your projects.']); }
-      if ($cid && (int) $pr['client_id'] !== $cid) { throw new ValidationException(['project_id' => 'That project does not belong to the chosen client.']); }
-      $cid = $pr['client_id'] ? (int) $pr['client_id'] : null; }
-    if (!$cid && !$pid) { if ($required) { throw new ValidationException(['client_id' => 'Pick a client, a project, or both.']); } return [null, null]; }
-    if (!MA::canTarget($this->user(), $cid, $pid)) { throw new ValidationException(['client_id' => 'Choose one of your clients or projects.']); }
-    return [$cid, $pid]; }
+  private function target(?int $cid, ?int $pid, bool $required): array { return MA::target($this->user(), $cid, $pid, $required); }
 
   public function index(): Response {
     $u = $this->user();
@@ -110,13 +102,8 @@ final class MeetingController extends Controller {
   public function upload(): Response {
     $u = $this->user();
     $doc = Attach::fromRequest($this->request, $u) ?? throw new ValidationException(['mt_text' => 'Paste notes, choose a file or pick a Fireflies meeting.']);
-    $d = $this->validate(['title' => 'nullable|max:190', 'occurred_at' => 'nullable|datetime', 'client_id' => 'nullable|integer', 'project_id' => 'nullable|integer'], ['occurred_at' => 'Date & time']);
-    [$cid, $pid] = $this->target($d['client_id'] ?: null, $d['project_id'] ?: null, false);
-    if ($d['title']) { $doc['title'] = $d['title']; }
-    if ($d['occurred_at']) { $doc['meeting_at'] = date('Y-m-d H:i:s', strtotime($d['occurred_at'])); }
-    $dup = Attach::duplicateLog($doc, $u);
-    if ($dup) { $this->flash('This meeting is already logged as "'.$dup['title'].'".', 'error'); return $this->redirect('/meetings/'.$dup['transcript_id']); }
-    $r = MeetingService::ingest($doc, ['source' => $doc['source'], 'owner_id' => (int) $u['id'], 'user' => $u, 'client_id' => $cid, 'project_id' => $pid, 'confirmed' => (bool) ($cid || $pid), 'explicit_reason' => 'Chosen when uploading']);
+    $r = MeetingService::upload($u, $doc, $this->request->all());
+    if (isset($r['logged'])) { $this->flash('This meeting is already logged as "'.$r['logged']['title'].'".', 'error'); return $this->redirect('/meetings/'.$r['logged']['transcript_id']); }
     $this->flash($r['duplicate'] ? 'Merged with the copy of this meeting that arrived earlier.' : ($r['created_log'] ? 'Meeting logged.' : 'Saved to To sort: pick the client and project.'));
     return $this->redirect('/meetings/'.$r['id']); }
 

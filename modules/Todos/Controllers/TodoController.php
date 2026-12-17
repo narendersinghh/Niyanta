@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Todos\Controllers;
-use Core\{Audit, Controller, DB, Notify, Response, ValidationException, View};
+use Core\{Audit, Controller, DB, Response, ValidationException, View};
 use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
 use Modules\Todos\Services\Todos as T;
 
@@ -105,52 +105,6 @@ final class TodoController extends Controller {
     unset($r);
     return ['who' => $who, 'people' => $people, 'person' => $person, 'status' => $status, 'counts' => array_map('intval', $c), 'page' => $page, 'projRows' => $proj]; }
 
-  /**
-   * Validated input of the task form (same fields everywhere). $mode: new (once or repeat), todo (one-time edit), series (routine edit).
-   * $pid: project of a project routine (assignee must be on its team, milestone of the project), 0 for to-dos (assignee from Todos::assignable).
-   */
-  private function input(string $mode, ?int $keepAssignee = null, int $pid = 0): array {
-    $d = $this->validate(['title' => 'required|max:255', 'description' => 'nullable|max:'.($pid ? 20000 : 5000), 'priority' => 'required|in:'.implode(',', array_keys(T::PRIORITIES)), 'status' => 'nullable|in:'.implode(',', array_keys(PS::TASK_STATUSES)), 'assignee_id' => 'nullable|integer',
-      'repeat' => $mode === 'todo' ? 'nullable' : 'required|in:'.($mode === 'new' ? 'once,' : '').'daily,weekly,monthly', 'due_date' => 'nullable|date', 'workdays_only' => 'boolean', 'month_day' => 'nullable|integer|min:1|max:31',
-      'start_date' => 'nullable|date', 'end_date' => 'nullable|date', 'estimated_hours' => 'nullable|numeric|min:0|max:99999', 'milestone_id' => 'nullable|integer', 'billable' => 'boolean'],
-      ['assignee_id' => 'Assign to', 'month_day' => 'Day of month', 'estimated_hours' => 'Estimate', 'milestone_id' => 'Milestone']);
-    if ($pid) {
-      $d['assignee_id'] = $d['assignee_id'] ?: null;
-      if ($d['assignee_id'] && $d['assignee_id'] !== $keepAssignee && !isset(PS::team($pid)[$d['assignee_id']])) { throw new ValidationException(['assignee_id' => 'Assignee must be a member of this project.']); }
-      if ($d['milestone_id'] && !DB::value('SELECT 1 FROM milestones WHERE id=? AND project_id=?', [$d['milestone_id'], $pid])) { throw new ValidationException(['milestone_id' => 'Milestone is invalid.']); } }
-    else {
-      $d['assignee_id'] = (int) ($d['assignee_id'] ?: $this->uid());
-      if ($d['assignee_id'] !== $keepAssignee && !isset(T::assignable($this->user())[$d['assignee_id']])) { throw new ValidationException(['assignee_id' => 'You cannot assign tasks to this person.']); } }
-    $base = ['title' => $d['title'], 'description' => $d['description'], 'priority' => $d['priority'], 'assignee_id' => $d['assignee_id'], 'status' => $d['status'] ?: 'todo', 'estimate_hours' => $d['estimated_hours'] === null || $d['estimated_hours'] === '' ? null : round((float) $d['estimated_hours'], 2)];
-    $rep = $mode === 'todo' ? 'once' : $d['repeat'];
-    if ($rep === 'once') {
-      if ($d['start_date'] && $d['due_date'] && $d['due_date'] < $d['start_date']) { throw new ValidationException(['due_date' => 'Due date must be on or after the start date.']); }
-      return $base + ['repeat' => 'once', 'start_date' => $d['start_date'], 'due_date' => $d['due_date']]; }
-    if ($base['status'] === 'done') { throw new ValidationException(['status' => 'A repeating task starts as To do, In progress or In review.']); }
-    $s = $base + ['repeat' => $rep, 'frequency' => $rep, 'workdays_only' => $rep === 'daily' ? $d['workdays_only'] : 0, 'weekdays' => null, 'month_day' => null, 'start_date' => $d['start_date'] ?: date('Y-m-d'), 'end_date' => $d['end_date'],
-      'project_id' => $pid ?: null, 'milestone_id' => $pid ? ($d['milestone_id'] ?: null) : null, 'billable' => $pid ? $d['billable'] : 0];
-    if ($rep === 'weekly') {
-      $days = T::days($this->request->arr('weekdays'));
-      if (!$days) { throw new ValidationException(['weekdays' => 'Pick at least one weekday.']); }
-      $s['weekdays'] = implode(',', $days); }
-    if ($rep === 'monthly') {
-      if (!$d['month_day']) { throw new ValidationException(['month_day' => 'Day of month is required.']); }
-      $s['month_day'] = $d['month_day']; }
-    if ($s['end_date'] && $s['end_date'] < $s['start_date']) { throw new ValidationException(['end_date' => 'End date must be on or after the start date.']); }
-    return $s; }
-
-  /** Columns of a one-time to-do from the form: Status To do / In progress / In review keeps it open (stage), Done completes it. */
-  private function todoCols(array $d, ?array $old = null): array {
-    $done = $d['status'] === 'done';
-    $c = ['title' => $d['title'], 'description' => $d['description'], 'priority' => $d['priority'], 'assignee_id' => $d['assignee_id'], 'start_date' => $d['start_date'], 'due_date' => $d['due_date'], 'estimate_hours' => $d['estimate_hours'],
-      'status' => $done ? 'done' : 'open', 'stage' => $done ? ($old['stage'] ?? null) : $d['status']];
-    $c['completed_at'] = $done ? ($old && $old['status'] === 'done' ? $old['completed_at'] : date('Y-m-d H:i:s')) : null;
-    return $c; }
-
-  private function notifyAssigned(?int $assignee, string $title, string $body, bool $routine, string $url = '/todos'): void {
-    if (!$assignee || $assignee === $this->uid()) { return; }
-    Notify::user($assignee, ($routine ? 'New routine from ' : 'New task from ').$this->user()['name'].': '.$title, $body, $url, false, $routine ? 'refresh' : 'check-square'); }
-
   /** Project of a project routine the user may add tasks to (404 otherwise); finished projects take no new routines. */
   private function routineProject(int $pid, bool $new): array {
     if (!feature_on('projects') || !PA::canManageTasks($this->user(), $pid)) { $this->abort(404, 'Project not found.'); }
@@ -169,41 +123,33 @@ final class TodoController extends Controller {
     if ($pid && !feature_on('projects')) { $this->abort(404, 'Project not found.'); }
     if ($pid && !isset(T::FREQ[$this->request->str('repeat')])) { return (new \Modules\Projects\Controllers\TaskController($this->request))->store($pid); }
     $pr = $pid ? $this->routineProject($pid, true) : null;
-    $d = $this->input('new', null, $pid);
+    $d = T::input($this->user(), $this->request->all(), 'new', null, $pid);
     $now = date('Y-m-d H:i:s'); $uid = $this->uid();
     if ($d['repeat'] === 'once') {
-      $id = DB::insert('todos', $this->todoCols($d) + ['created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]);
-      $this->notifyAssigned($d['assignee_id'], $d['title'], $d['due_date'] ? 'Due '.fdate($d['due_date']).'.' : '', false);
-      Audit::log('todos.create', 'todo', $id, ['assignee_id' => $d['assignee_id']]);
+      T::createOnce($this->user(), $d);
       $this->flash('Task added.');
       return $this->to(); }
     unset($d['repeat'], $d['due_date']);
     $id = DB::insert('todo_series', $d + ['created_by' => $uid, 'active' => 1, 'created_at' => $now, 'updated_at' => $now]);
     $n = T::sync($id);
-    $this->notifyAssigned($d['assignee_id'], $d['title'], T::repeatLabel($d).($pr ? ' in '.$pr['name'] : '').', starting '.fdate($d['start_date']).'.', true, $pr ? '/tasks' : '/todos');
+    T::notifyAssigned($this->user(), $d['assignee_id'], $d['title'], T::repeatLabel($d).($pr ? ' in '.$pr['name'] : '').', starting '.fdate($d['start_date']).'.', true, $pr ? '/tasks' : '/todos');
     Audit::log('todos.routine.create', 'todo_series', $id, ['assignee_id' => $d['assignee_id'], 'frequency' => $d['frequency'], 'project_id' => $pid ?: null]);
     $this->flash('Routine created'.($n ? ', today\'s task is '.($pr ? 'on the project board.' : 'on the list.') : '. Next one: '.(($nx = T::nextOccurrence($d + ['id' => $id])) ? fdate($nx) : 'none').'.'));
     return $this->to(); }
 
   public function update(int $id): Response {
     $t = $this->managed($id);
-    $d = $this->input('todo', (int) $t['assignee_id']);
-    $c = $this->todoCols($d, $t);
+    $d = T::input($this->user(), $this->request->all(), 'todo', (int) $t['assignee_id']);
+    $c = T::cols($d, $t);
     if ($t['series_id'] || $t['occurrence']) { unset($c['due_date']); }
     DB::update('todos', $c + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
-    if ($d['assignee_id'] !== (int) $t['assignee_id']) { $this->notifyAssigned($d['assignee_id'], $d['title'], !empty($d['due_date']) ? 'Due '.fdate($d['due_date']).'.' : '', false); }
+    if ($d['assignee_id'] !== (int) $t['assignee_id']) { T::notifyAssigned($this->user(), $d['assignee_id'], $d['title'], !empty($d['due_date']) ? 'Due '.fdate($d['due_date']).'.' : '', false); }
     Audit::log('todos.update', 'todo', $id, ['assignee_id' => $d['assignee_id'], 'status' => $c['status']]);
     $this->flash('Task updated.');
     return $this->to(); }
 
   public function complete(int $id): Response {
-    $t = $this->visible($id);
-    if ($t['status'] !== 'done') {
-      $now = date('Y-m-d H:i:s');
-      DB::update('todos', ['status' => 'done', 'completed_at' => $now, 'updated_at' => $now], 'id=?', [$id]);
-      if ((int) $t['assignee_id'] === $this->uid() && (int) $t['created_by'] !== $this->uid() && !$t['occurrence']) { Notify::user((int) $t['created_by'], $this->user()['name'].' completed: '.$t['title'], 'Task you assigned is done.', '/todos?view=assigned&status=done', false, 'check-circle'); }
-      $t = ['status' => 'done', 'completed_at' => $now] + $t; }
-    return $this->done('Task completed.', $t, $this->request->str('mode', 'my')); }
+    return $this->done('Task completed.', T::complete($this->user(), $this->visible($id)), $this->request->str('mode', 'my')); }
 
   public function reopen(int $id): Response {
     $t = $this->visible($id);
@@ -224,11 +170,11 @@ final class TodoController extends Controller {
     $s = $this->series($id);
     $pid = (int) $s['project_id'];
     if ($pid) { $this->routineProject($pid, false); }
-    $d = $this->input('series', $s['assignee_id'] === null ? null : (int) $s['assignee_id'], $pid);
+    $d = T::input($this->user(), $this->request->all(), 'series', $s['assignee_id'] === null ? null : (int) $s['assignee_id'], $pid);
     unset($d['repeat'], $d['due_date']);
     DB::update('todo_series', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     T::sync($id);
-    if ($d['assignee_id'] !== ($s['assignee_id'] === null ? null : (int) $s['assignee_id'])) { $this->notifyAssigned($d['assignee_id'], $d['title'], T::repeatLabel($d).'.', true, $pid ? '/tasks' : '/todos'); }
+    if ($d['assignee_id'] !== ($s['assignee_id'] === null ? null : (int) $s['assignee_id'])) { T::notifyAssigned($this->user(), $d['assignee_id'], $d['title'], T::repeatLabel($d).'.', true, $pid ? '/tasks' : '/todos'); }
     Audit::log('todos.routine.update', 'todo_series', $id, ['assignee_id' => $d['assignee_id'], 'frequency' => $d['frequency']]);
     $this->flash('Routine updated. Changes apply to upcoming tasks.');
     return $this->to('/todos?view=routines'); }

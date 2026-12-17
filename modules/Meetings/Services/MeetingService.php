@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Meetings\Services;
-use Core\{Audit, DB, Notify, Settings};
+use Core\{Audit, DB, Notify, Settings, Validator};
 
 /**
  * ONE ingestion pipeline for every source (manual upload / paste, notes inbox, Fireflies / Fathom / tl;dv):
@@ -48,6 +48,18 @@ final class MeetingService {
     Audit::log('meetings.transcript.ingest', 'meeting', $id, ['source' => $row['source'], 'tool' => $row['tool'], 'confidence' => $det['confidence'], 'status' => $t['status'], 'log' => $t['activity_id']], $meta['owner_id'] ?? null);
     if (!empty($meta['auto'])) { self::notify($t, $created); }
     return ['id' => $id, 'duplicate' => false, 'activity_id' => $t['activity_id'] ? (int) $t['activity_id'] : null, 'status' => $t['status'], 'confidence' => $det['confidence'], 'created_log' => $created, 'client_id' => $t['client_id'], 'project_id' => $t['project_id']]; }
+
+  /**
+   * Standalone upload (Meetings page, MCP add_meeting) of parsed $doc by $u. $in: title, occurred_at, client_id, project_id (optional target, checked with
+   * MeetingAccess::target). Logged now when a target is given, else kept in To sort. Returns ingest()'s result, or ['logged' => Attach::duplicateLog()] when already logged.
+   */
+  public static function upload(array $u, array $doc, array $in): array {
+    $d = Validator::make($in, ['title' => 'nullable|max:190', 'occurred_at' => 'nullable|datetime', 'client_id' => 'nullable|integer', 'project_id' => 'nullable|integer'], ['occurred_at' => 'Date & time']);
+    [$cid, $pid] = MeetingAccess::target($u, $d['client_id'] ?: null, $d['project_id'] ?: null, false);
+    if ($d['title']) { $doc['title'] = $d['title']; }
+    if ($d['occurred_at']) { $doc['meeting_at'] = date('Y-m-d H:i:s', strtotime($d['occurred_at'])); }
+    if ($dup = Attach::duplicateLog($doc, $u)) { return ['logged' => $dup]; }
+    return self::ingest($doc, ['source' => $doc['source'] ?? 'upload', 'owner_id' => (int) $u['id'], 'user' => $u, 'client_id' => $cid, 'project_id' => $pid, 'confirmed' => (bool) ($cid || $pid), 'explicit_reason' => 'Chosen when uploading']); }
 
   /** An existing transcript of the same meeting, or null. */
   public static function duplicate(?string $ext, ?string $hash, string $title, ?string $at, string $text): ?array {
