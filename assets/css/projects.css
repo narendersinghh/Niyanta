@@ -382,3 +382,4 @@ span.tick{cursor:default}
 .pj-st .dd-menu:not(.dd-float){left:0;right:auto}.pcard:has(details.dd[open]){overflow:visible;z-index:6}
 .pc-pills .pj-st{position:relative;z-index:2}.pcard:has(details.dd[open]) .pj-st{z-index:7}
 .pj-st .dd-menu.dd-float{z-index:80}
+.svc-pill{text-decoration:none}.svc-pill .ic{width:12px;height:12px}.svc-name{display:flex;align-items:flex-start;gap:.6rem}.svc-name .svc-dot{margin-top:6px}.svc-table td{vertical-align:middle}

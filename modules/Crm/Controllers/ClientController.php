@@ -114,7 +114,7 @@ final class ClientController extends CrmController {
     $data['tags'] = DB::all('SELECT t.id, t.name, t.color FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=? ORDER BY t.name', [$id]);
     $data['managers'] = DB::all('SELECT u.id, u.name, u.avatar, u.email, u.designation FROM client_managers cm JOIN users u ON u.id=cm.user_id WHERE cm.client_id=? ORDER BY u.name', [$id]);
     $data['contacts'] = DB::all('SELECT * FROM client_contacts WHERE client_id=? ORDER BY is_primary DESC, name', [$id]);
-    $data['projects'] = $projOn ? DB::all('SELECT id, name, code, status, progress, deadline, budget FROM projects WHERE client_id=? ORDER BY FIELD(status,\'active\',\'on_hold\',\'inactive\',\'completed\'), id DESC LIMIT 50', [$id]) : [];
+    $data['projects'] = $projOn ? DB::all('SELECT id, name, code, status, progress, deadline, budget, service_id FROM projects WHERE client_id=? ORDER BY FIELD(status,\'active\',\'on_hold\',\'inactive\',\'completed\'), id DESC LIMIT 50', [$id]) : [];
     $data += Journey::clientData($id, $data['projects'], $projOn, $this->request);
     $data['followUps'] = DB::all('SELECT id, title, follow_up_at, type FROM client_activities WHERE client_id=? AND follow_up_at IS NOT NULL AND follow_up_done=0 ORDER BY follow_up_at LIMIT 10', [$id]);
     $data['docs'] = DB::all("SELECT f.id, f.original_name, f.mime, f.size, f.created_at, u.name AS uploader FROM files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.module='crm' AND f.entity_type='client' AND f.entity_id=? ORDER BY f.id DESC", [$id]);
@@ -126,6 +126,9 @@ final class ClientController extends CrmController {
       $data['invoices'] = DB::all('SELECT id, number, title, issue_date, due_date, status, total, amount_paid FROM invoices WHERE client_id=? ORDER BY id DESC LIMIT 50', [$id]);
       $data['payments'] = DB::all('SELECT py.*, i.number FROM payments py JOIN invoices i ON i.id=py.invoice_id WHERE py.client_id=? ORDER BY py.paid_on DESC, py.id DESC LIMIT 50', [$id]); }
     $data['projectOptions'] = array_column($data['projects'], 'name', 'id');
+    /* Create projects from services for this client (Projects module): active services, those with an open project marked done */
+    $data['svcBulk'] = $projOn && $c['status'] !== 'inactive' && $this->can('projects.manage') && class_exists(\Modules\Projects\Services\ServiceCatalog::class) ? DB::all("SELECT id, name, color FROM services WHERE status='active' ORDER BY name") : [];
+    $data['svcOpen'] = array_values(array_unique(array_column(array_filter($data['projects'], static fn ($r) => $r['service_id'] && in_array($r['status'], ['active', 'on_hold'], true)), 'service_id')));
     $data['open'] = count(array_filter($data['projects'], static fn ($r) => !in_array($r['status'], ['completed', 'inactive'], true)));
     return $this->view('crm::clients/show', $data); }
 
