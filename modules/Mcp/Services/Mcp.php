@@ -13,6 +13,8 @@ final class Mcp {
   public static function enabled(): bool { return Modules::enabled('mcp') && Settings::bool('mcp.enabled', true); }
   /** Read + write (default) or read-only for the whole workspace. */
   public static function writable(): bool { return Settings::get('mcp.mode', 'write') !== 'read'; }
+  /** Changes AI apps may make per person per hour (Settings › AI apps). */
+  public static function perHour(): int { return max(10, min(5000, (int) Settings::get('mcp.writes_per_hour', '300'))); }
   public static function url(): string { return absolute_url('/mcp'); }
   /** OAuth issuer: the site's base URL without a trailing slash. */
   public static function issuer(): string { return rtrim(absolute_url('/'), '/'); }

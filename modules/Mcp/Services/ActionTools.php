@@ -16,7 +16,6 @@ use Modules\Todos\Services\Todos;
  * an mcp.write audit row with source "mcp", ids and absolute links in the result.
  */
 final class ActionTools {
-  public const PER_HOUR = 60;
   /** Two-step tools: without confirm=true they only preview (no limit hit, no audit row). */
   private const CONFIRM = ['send_quotation', 'send_invoice', 'decide_leave'];
   private const CLIENT_STATUSES = ['lead', 'active', 'on_hold', 'inactive'];
@@ -79,7 +78,7 @@ final class ActionTools {
     $d = self::defs()[$name] ?? null;
     $preview = in_array($name, self::CONFIRM, true) && !self::confirmed($args);
     if (!$d || !$d[4]($u)) { $r = ['error' => 'Not permitted: your role cannot use '.$name.'.']; }
-    elseif (!$preview && !RateLimiter::hit('mcp-write:'.$u['id'], self::PER_HOUR, 3600)) { $r = ['error' => 'Limit reached: AI apps may make '.self::PER_HOUR.' changes per hour for you. Try again later.']; }
+    elseif (!$preview && !RateLimiter::hit('mcp-write:'.$u['id'], Mcp::perHour(), 3600)) { $r = ['error' => 'Limit reached: AI apps may make '.Mcp::perHour().' changes per hour for you. Try again later.']; }
     else {
       $m = 'a_'.$name;
       try { $r = self::$m($u, array_intersect_key($args, $d[2])); }

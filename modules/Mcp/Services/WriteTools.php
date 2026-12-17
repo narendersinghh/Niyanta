@@ -11,10 +11,9 @@ use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS, Projec
  * TimeService::addManual, Journey), as the signed-in token's user, so validation, record-level access, notifications, audit and limits
  * (manual time approval, closed weeks, task dependencies) are exactly those of the browser, and the saved record's id comes back from the
  * call itself. Deletes, payroll, HR records, settings and user management are not offered.
- * Every call: permission check, per-user limit (PER_HOUR), an mcp.write audit row with source "mcp", links to the record.
+ * Every call: permission check, per-user limit (Mcp::perHour), an mcp.write audit row with source "mcp", links to the record.
  */
 final class WriteTools {
-  public const PER_HOUR = 60;
   public const MAX_BULK = 100;
   private const NOTE_TYPES = ['note', 'call', 'email', 'discussion', 'requirement', 'follow_up', 'other'];
 
@@ -56,7 +55,7 @@ final class WriteTools {
   public static function run(array $u, string $name, array $args): array {
     $d = self::defs()[$name] ?? null;
     if (!$d || !$d[4]($u)) { $r = ['error' => 'Not permitted: your role cannot use '.$name.'.']; }
-    elseif (!RateLimiter::hit('mcp-write:'.$u['id'], self::PER_HOUR, 3600)) { $r = ['error' => 'Limit reached: AI apps may make '.self::PER_HOUR.' changes per hour for you. Try again later.']; }
+    elseif (!RateLimiter::hit('mcp-write:'.$u['id'], Mcp::perHour(), 3600)) { $r = ['error' => 'Limit reached: AI apps may make '.Mcp::perHour().' changes per hour for you. Try again later.']; }
     else {
       $m = 'w_'.$name;
       try { $r = self::$m($u, array_intersect_key($args, $d[2])); }
