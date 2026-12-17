@@ -15,12 +15,14 @@ function mcp_fx(): array {
   DB::insert('project_members', ['project_id' => $project, 'user_id' => $emp]);
   $task = DB::insert('tasks', ['project_id' => $project, 'title' => 'Mcp homepage', 'status' => 'todo', 'priority' => 'medium', 'assignee_id' => $emp, 'created_by' => $mgr, 'created_at' => $now, 'updated_at' => $now]);
   $service = DB::insert('services', ['name' => 'Mcp SEO', 'color' => 'mint', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
-  return $f = compact('mgr', 'emp', 'out', 'client', 'project', 'task', 'service'); }
+  $adm = (int) $GLOBALS['ADMIN_ID'];
+  return $f = compact('adm', 'mgr', 'emp', 'out', 'client', 'project', 'task', 'service'); }
 
-/** A personal token for $uid and the user it resolves to (acting as that user, as the endpoint does). */
+/** A personal token for $uid and the user it resolves to (acting as that user, as the endpoint does). Only Super Admin tokens work on /mcp;
+    for other people the account itself is used so the tool tests can still check that results follow each person's permissions. */
 function mcp_as(int $uid): array {
   [$plain] = Tokens::createPat($uid, 'test', 30);
-  $u = Tokens::user($plain, '127.0.0.1');
+  $u = Tokens::user($plain, '127.0.0.1') ?? Tokens::account($uid) + ['mcp_token_id' => 0, 'mcp_kind' => 'pat', 'mcp_client' => 'test'];
   Auth::actAs($u);
   return [$plain, $u]; }
 
@@ -58,11 +60,17 @@ function mcp_code(int $uid, string $redirect = 'https://claude.ai/api/mcp/auth_c
   return [$c['client_id'], $redirect, $v, $back['code']]; }
 
 return [
-  'migration: tables, module on, mcp.use for every role' => function () {
+  'migration: tables, module on; Super Admins only' => function () {
     foreach (['mcp_clients', 'mcp_grants', 'mcp_tokens'] as $t) { assert_true((bool) DB::first("SHOW TABLES LIKE '$t'"), $t); }
     assert_true(Core\Modules::enabled('mcp'), 'module enabled');
     $f = mcp_fx();
-    foreach ([$f['mgr'], $f['emp']] as $uid) { assert_true(Core\Gate::allows('mcp.use', Tokens::account($uid)), 'mcp.use granted'); } },
+    assert_true(Modules\Mcp\Services\Mcp::allowed(Tokens::account($f['adm'])), 'super admin allowed');
+    foreach ([$f['mgr'], $f['emp']] as $uid) {
+      assert_true(!Modules\Mcp\Services\Mcp::allowed(Tokens::account($uid)), 'other roles refused');
+      [$plain] = Tokens::createPat($uid, 'x', 30);
+      assert_eq(null, Tokens::user($plain, '127.0.0.1'), 'non-admin token refused');
+      assert_eq(401, mcp_http($plain, json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']))->status(), 'non-admin token refused on /mcp');
+      act_as($uid); assert_eq(403, http('GET', '/account/ai-apps')->status(), 'token page for super admins only'); act_as(null); } },
 
   'initialize: version negotiation, server info, tools capability' => function () {
     [, $u] = mcp_as(mcp_fx()['emp']);
@@ -80,7 +88,7 @@ return [
     assert_true(str_contains($r->headers()['WWW-Authenticate'] ?? '', 'resource_metadata="'.absolute_url('/.well-known/oauth-protected-resource').'"'), 'resource metadata pointer');
     $bad = mcp_http('nym_'.str_repeat('0', 48), '{}');
     assert_eq(401, $bad->status()); assert_true(str_contains($bad->headers()['WWW-Authenticate'], 'invalid_token'), 'invalid_token');
-    [$tok] = mcp_as(mcp_fx()['emp']); act_as(null);
+    [$tok] = mcp_as(mcp_fx()['adm']); act_as(null);
     $ok = mcp_http($tok, json_encode(['jsonrpc' => '2.0', 'id' => 7, 'method' => 'ping']));
     assert_eq(200, $ok->status()); assert_eq(['jsonrpc' => '2.0', 'id' => 7, 'result' => []], json_decode($ok->body(), true));
     assert_eq(202, mcp_http($tok, json_encode(['jsonrpc' => '2.0', 'method' => 'notifications/initialized']))->status(), '202 for notifications');
@@ -178,17 +186,17 @@ return [
     assert_eq(400, OAuth::register(['redirect_uris' => ['http://evil.example/cb']], '127.0.0.1')[0], 'http only on localhost');
     assert_eq(201, OAuth::register(['redirect_uris' => ['http://127.0.0.1:33418/callback']], '127.0.0.1')[0], 'loopback allowed');
     $f = mcp_fx();
-    [$cid, $uri, $v, $code] = mcp_code($f['emp']);
+    [$cid, $uri, $v, $code] = mcp_code($f['adm']);
     assert_eq('invalid_grant', OAuth::token(['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $cid, 'redirect_uri' => $uri, 'code_verifier' => str_repeat('a', 43)])[1]['error'], 'wrong verifier');
     [$st, $tok] = OAuth::token(['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $cid, 'redirect_uri' => $uri, 'code_verifier' => $v]);
     assert_eq(200, $st, json_encode($tok)); assert_eq('Bearer', $tok['token_type']); assert_eq(Tokens::ACCESS_TTL, $tok['expires_in']);
     $u = Tokens::user($tok['access_token'], '127.0.0.1');
-    assert_eq($f['emp'], (int) $u['id'], 'access token acts as the person'); assert_eq('Claude', $u['mcp_client']);
+    assert_eq($f['adm'], (int) $u['id'], 'access token acts as the person'); assert_eq('Claude', $u['mcp_client']);
     assert_eq(200, mcp_http($tok['access_token'], json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']))->status(), 'access token on /mcp');
     assert_eq('invalid_grant', OAuth::token(['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $cid, 'redirect_uri' => $uri, 'code_verifier' => $v])[1]['error'], 'code reuse refused');
     assert_eq(null, Tokens::user($tok['access_token'], '127.0.0.1'), 'code replay revokes the grant');
-    [$cid2, , , ] = mcp_code($f['emp']);
-    act_as($f['emp']);
+    [$cid2, , , ] = mcp_code($f['adm']);
+    act_as($f['adm']);
     $deny = http('POST', '/oauth/authorize', ['response_type' => 'code', 'client_id' => $cid2, 'redirect_uri' => 'https://claude.ai/api/mcp/auth_callback', 'code_challenge' => OAuth::challenge(str_repeat('b', 43)), 'code_challenge_method' => 'S256', 'state' => 's', 'decision' => 'deny']);
     assert_true(str_contains((string) $deny->headers()['Location'], 'error=access_denied'), 'deny');
     $nopkce = http('GET', '/oauth/authorize?'.http_build_query(['response_type' => 'code', 'client_id' => $cid2, 'redirect_uri' => 'https://claude.ai/api/mcp/auth_callback', 'state' => 's']));
@@ -198,7 +206,7 @@ return [
 
   'OAuth: refresh rotation, replay detection, revoke app' => function () {
     $f = mcp_fx();
-    [$cid, $uri, $v, $code] = mcp_code($f['mgr'], 'http://localhost:4567/callback');
+    [$cid, $uri, $v, $code] = mcp_code($f['adm'], 'http://localhost:4567/callback');
     [, $t1] = OAuth::token(['grant_type' => 'authorization_code', 'code' => $code, 'client_id' => $cid, 'redirect_uri' => $uri, 'code_verifier' => $v]);
     [$st, $t2] = OAuth::token(['grant_type' => 'refresh_token', 'refresh_token' => $t1['refresh_token'], 'client_id' => $cid]);
     assert_eq(200, $st, json_encode($t2));
@@ -207,28 +215,29 @@ return [
     assert_eq('invalid_grant', OAuth::token(['grant_type' => 'refresh_token', 'refresh_token' => $t2['refresh_token'], 'client_id' => 'nymcl_'.str_repeat('0', 32)])[1]['error'], 'other client');
     assert_eq('invalid_grant', OAuth::token(['grant_type' => 'refresh_token', 'refresh_token' => $t1['refresh_token'], 'client_id' => $cid])[1]['error'], 'old refresh token refused');
     assert_eq(null, Tokens::user($t2['access_token'], '127.0.0.1'), 'replay revoked the whole grant');
-    [$cid3, $uri3, $v3, $code3] = mcp_code($f['mgr']);
+    [$cid3, $uri3, $v3, $code3] = mcp_code($f['adm']);
     [, $t3] = OAuth::token(['grant_type' => 'authorization_code', 'code' => $code3, 'client_id' => $cid3, 'redirect_uri' => $uri3, 'code_verifier' => $v3]);
     $gid = (int) DB::value("SELECT grant_id FROM mcp_tokens WHERE token_hash=?", [Tokens::hash($t3['access_token'])]);
-    act_as($f['mgr']);
+    act_as($f['adm']);
     assert_eq(302, http('POST', '/account/ai-apps/apps/'.$gid.'/revoke')->status(), 'disconnect from the page');
     assert_eq(null, Tokens::user($t3['access_token'], '127.0.0.1'), 'disconnected app refused');
     assert_eq('invalid_grant', OAuth::token(['grant_type' => 'refresh_token', 'refresh_token' => $t3['refresh_token'], 'client_id' => $cid3])[1]['error'], 'refresh after disconnect'); },
 
   'pages: token page creates a token shown once; admin sees and revokes everyone\'s; server switch' => function () {
     $f = mcp_fx();
-    act_as($f['emp']);
+    act_as($f['emp']); assert_eq(403, http('GET', '/account/ai-apps')->status(), 'members cannot open it');
+    act_as($f['adm']);
     assert_eq(200, http('GET', '/account/ai-apps')->status());
-    $n = (int) DB::value("SELECT COUNT(*) FROM mcp_tokens WHERE user_id=? AND kind='pat'", [$f['emp']]);
+    $n = (int) DB::value("SELECT COUNT(*) FROM mcp_tokens WHERE user_id=? AND kind='pat'", [$f['adm']]);
     http('POST', '/account/ai-apps/tokens', ['name' => 'Claude Code', 'days' => '90']);
-    assert_eq($n + 1, (int) DB::value("SELECT COUNT(*) FROM mcp_tokens WHERE user_id=? AND kind='pat'", [$f['emp']]), 'created');
-    $id = (int) DB::value("SELECT id FROM mcp_tokens WHERE user_id=? AND name='Claude Code'", [$f['emp']]);
-    assert_eq(403, http('GET', '/admin/ai-apps')->status(), 'admin page for super admins only');
-    act_as($GLOBALS['ADMIN_ID']);
+    assert_eq($n + 1, (int) DB::value("SELECT COUNT(*) FROM mcp_tokens WHERE user_id=? AND kind='pat'", [$f['adm']]), 'created');
+    $id = (int) DB::value("SELECT id FROM mcp_tokens WHERE user_id=? AND name='Claude Code'", [$f['adm']]);
+    act_as($f['emp']); assert_eq(403, http('GET', '/admin/ai-apps')->status(), 'admin page for super admins only');
+    act_as($f['adm']);
     assert_true(str_contains(http('GET', '/admin/ai-apps')->body(), 'Claude Code'), 'admin list');
     http('POST', '/admin/ai-apps/tokens/'.$id.'/revoke');
     assert_true((bool) DB::value('SELECT revoked_at FROM mcp_tokens WHERE id=?', [$id]), 'admin revoked');
-    [$tok] = mcp_as($f['emp']); act_as(null);
+    [$tok] = mcp_as($f['adm']); act_as(null);
     Settings::set('mcp.enabled', '0');
     try { assert_eq(403, mcp_http($tok, json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']))->status(), 'server switched off'); assert_eq(404, http('GET', '/.well-known/oauth-authorization-server')->status()); }
     finally { Settings::set('mcp.enabled', '1'); } },

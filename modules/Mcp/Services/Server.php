@@ -42,21 +42,23 @@ final class Server {
     return ['protocolVersion' => in_array($v, Mcp::PROTOCOLS, true) ? $v : Mcp::PROTOCOLS[0], 'capabilities' => ['tools' => ['listChanged' => false]],
       'serverInfo' => ['name' => 'Niyanta', 'title' => 'Niyanta', 'version' => defined('NY_VERSION') ? NY_VERSION : '1.0.0'],
       'instructions' => 'Niyanta is the work management app of '.company_name().'. You act as '.$u['name'].' ('.$u['role_name'].') with exactly their permissions: records they cannot see do not exist for you. Today is '.date('Y-m-d (l)').', timezone '.date_default_timezone_get().'. '
-        .(Mcp::writable() ? 'Write tools change real data and notify colleagues: confirm with the user before creating or changing anything. ' : 'This workspace allows reading only. ').'Results link to the Niyanta pages; share those links.']; }
+        .(Mcp::writable() ? 'Write tools change real data and notify colleagues: confirm with the user before creating or changing anything. ' : 'This workspace allows reading only. ').'Salary, payslips, bank details and tax or ID numbers are never available here. Results link to the Niyanta pages; share those links.']; }
 
   /** Tool definitions for $u: read tools, then write tools when the workspace allows writing. */
   public static function tools(array $u): array {
     $out = [];
     foreach (Tools::forUser($u) as $t) {
+      if (Redact::tool($t['name'])) { continue; }
       $title = Tools::label($t['name']);
       $out[] = ['name' => $t['name'], 'title' => $title, 'description' => $t['description'], 'inputSchema' => $t['schema'], 'annotations' => ['title' => $title, 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]]; }
-    return Mcp::writable() ? [...$out, ...WriteTools::forUser($u)] : $out; }
+    return Mcp::writable() ? [...$out, ...array_values(array_filter(WriteTools::forUser($u), static fn ($t) => !Redact::tool($t['name'])))] : $out; }
 
   private static function call(array $p, array $u): array {
     $name = $p['name'] ?? null; $args = $p['arguments'] ?? [];
     if (!is_string($name) || !preg_match('/^[a-z_]{1,64}$/', $name)) { return ['_error' => [-32602, 'Invalid params: name']]; }
     if (!is_array($args) || ($args !== [] && array_is_list($args))) { return ['_error' => [-32602, 'Invalid params: arguments must be an object']]; }
+    if (Redact::tool($name)) { return ['_error' => [-32602, 'Unknown tool: '.$name]]; }
     if (WriteTools::exists($name)) { [$text, $err] = Mcp::writable() ? WriteTools::run($u, $name, $args) : [json_encode(['error' => 'AI apps may only read in this workspace (an administrator chose read-only).']), true]; }
     elseif (method_exists(Tools::class, 't_'.$name)) { $text = Tools::run($u, $name, $args); $j = json_decode($text, true); $err = is_array($j) && isset($j['error']); }
     else { return ['_error' => [-32602, 'Unknown tool: '.$name]]; }
-    return ['content' => [['type' => 'text', 'text' => $text]], 'isError' => $err]; } }
+    return ['content' => [['type' => 'text', 'text' => Redact::json($text)]], 'isError' => $err]; } }
