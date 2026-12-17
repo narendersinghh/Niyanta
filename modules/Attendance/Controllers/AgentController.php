@@ -61,7 +61,7 @@ final class AgentController extends Controller {
   public static function settings(): array {
     return ['heartbeat_seconds' => max(15, min(60, (int) Settings::get('attendance.heartbeat_seconds', 60))), 'idle_minutes' => max(1, (int) Settings::get('attendance.idle_minutes', 5)), 'idle_auto_pause_minutes' => self::idleAutoPause(), 'auto_pause_on_lock' => Settings::bool('attendance.auto_pause_lock', true),
       'screenshots_enabled' => Monitoring::enabled(), 'screenshot_interval_seconds' => Monitoring::intervalSeconds(), 'screenshot_notify' => Monitoring::notifyDefault(), 'screenshot_notify_user_can_disable' => Monitoring::notifyOptional(),
-      'retention_days' => Monitoring::retention(), 'stale_minutes' => intdiv(T::STALE_SECONDS, 60), 'offline_minutes' => intdiv(T::offlineCap(), 60), 'projects_enabled' => feature_on('projects')]; }
+      'retention_days' => Monitoring::retention(), 'stale_minutes' => intdiv(T::STALE_SECONDS, 60), 'offline_minutes' => intdiv(T::offlineCap('network'), 60), 'server_down_minutes' => intdiv(T::offlineCap('server'), 60), 'projects_enabled' => feature_on('projects')]; }
 
   /** Everything the app needs after sign-in or on start-up. */
   private function payload(array $u): array {
@@ -171,7 +171,7 @@ final class AgentController extends Controller {
   public function heartbeat(): Response {
     return $this->run(function (int $uid): array {
       $in = $this->input();
-      $r = T::heartbeat($uid, min(86400, max(0, (int) ($in['active_seconds'] ?? 0))), min(86400, max(0, (int) ($in['idle_seconds'] ?? 0))), Tracker::at($uid, $this->at()), $this->tok());
+      $r = T::heartbeat($uid, min(86400, max(0, (int) ($in['active_seconds'] ?? 0))), min(86400, max(0, (int) ($in['idle_seconds'] ?? 0))), Tracker::at($uid, $this->at()), $this->tok(), in_array($in['offline'] ?? null, ['server', 'network'], true) ? $in['offline'] : null);
       if (is_array($in['idle_spans'] ?? null) && $in['idle_spans']) { T::idleSpans($uid, array_values($in['idle_spans']), 'auto', $this->tok()); }
       $st = Tracker::state($uid, $this->tok());
       return ['running' => (bool) $r, 'running_here' => (bool) $r, 'entry' => $r, 'state' => $st]; }); }
@@ -242,7 +242,9 @@ final class AgentController extends Controller {
   public static function noise(string $msg, array $ctx): bool {
     if (preg_match('/^(queue|signin|updater|connect|sync): (Cannot reach your workspace|The server did not answer in time|The connection was interrupted|net::ERR_(QUIC_PROTOCOL_ERROR|NETWORK_CHANGED|INTERNET_DISCONNECTED|CONNECTION_(RESET|CLOSED|TIMED_OUT|REFUSED|ABORTED)|NAME_NOT_RESOLVED|TIMED_OUT|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED|SSL_PROTOCOL_ERROR|HTTP2_PROTOCOL_ERROR))/i', $msg)) { return true; }
     if (preg_match('/^(process|renderer): \w+ process gone: (killed|crashed)$/i', $msg) && (str_ends_with($msg, 'killed') || in_array((int) ($ctx['exitCode'] ?? 0), [1073807364, -1073741205, 3221226091], true))) { return true; } /* 0x40010004, 0xC000026B: Windows shutting down or signing out */
-    return (int) ($ctx['status'] ?? 0) === 503; }
+    /* the server or its gateway was briefly busy (database blips, proxy timeouts): older apps report these after 5 retries */
+    if (preg_match('/^(queue|sync|signin|connect): (The server is busy|Unexpected answer from the server \(HTTP 50[234]\))/i', $msg)) { return true; }
+    return in_array((int) ($ctx['status'] ?? 0), [502, 503, 504], true); }
 
   /** Latest tracker version for the app's update check (the server's mirror of the newest release, see DesktopApp). */
   public function version(): Response {

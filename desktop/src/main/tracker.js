@@ -130,7 +130,7 @@ class Tracker extends EventEmitter {
     this.queue.on('done', (job, res) => { if (this.signedIn && (job.type === 'action' || job.type === 'heartbeat' || job.type === 'idle') && res && res.state && !this.inflight && !this.queue.jobs.some(j => j.type === 'action')) { this.setSnap(res.state); this.reconcile(); } });
     this.queue.on('rejected', (job, err) => this.onRejected(job, err));
     /* only a server that keeps failing is worth a report: no network or a timeout just waits (the data stays queued on disk) */
-    this.queue.on('stuck', (job, err) => { if (err.status >= 500 && err.status !== 503) this.report('queue', err, { job: job.type, path: job.path, tries: job.tries, status: err.status }, 'warning'); });
+    this.queue.on('stuck', (job, err) => { if (err.status >= 500 && ![502, 503, 504].includes(err.status)) this.report('queue', err, { job: job.type, path: job.path, tries: job.tries, status: err.status }, 'warning'); });
     this.queue.on('dropped', (job, why) => this.report('queue', new Error(`Queued ${job.type} dropped (${why})`), { path: job.path }, 'warning')); }
 
   /* ---------- session ---------- */
@@ -635,14 +635,16 @@ class Tracker extends EventEmitter {
     this.sendHeartbeat(json, queued); }
 
   sendHeartbeat(json, queued = false) {
+    /* queued while offline: say why, so the server applies the right allowance (no internet, or the workspace not answering) */
+    if (this.offline) json.offline = this.netUp ? 'server' : 'network';
     if (this.queue.size || queued) { this.queue.add({ type: 'heartbeat', path: 'heartbeat', json }); return; }
     const sentAt = this.actionSeq;
     this.api.post('heartbeat', json, { timeout: 15000 }).then(r => {
       this.reached(); this.lastBeatAt = Date.now();
       if (r.state && this.fresh(sentAt) && !this.queue.jobs.some(j => j.type === 'action')) { this.setSnap(r.state); this.reconcile(); } }).catch(e => {
       if (e.status === 401) return this.signedOutRemotely();
-      if (e.retryable) this.queue.add({ type: 'heartbeat', path: 'heartbeat', json });
       this.failed(e);
+      if (e.retryable) { json.offline = e.offline && !this.netUp ? 'network' : 'server'; this.queue.add({ type: 'heartbeat', path: 'heartbeat', json }); }
       this.changed(); }); }
 
   /* ---------- idle: saved automatically, automatic pause after the maximum ---------- */
@@ -746,8 +748,9 @@ class Tracker extends EventEmitter {
       this.captureStale = process.platform === 'darwin' && this.permission === 'granted';
       this.permFix.failed(this.permission);
       /* empty frames with the permission granted (Windows/Linux): the display was off, the secure desktop (UAC, Ctrl+Alt+Del) or a
-         full-screen protected video was on screen. Nothing is wrong with the app: logged here only, the next capture works */
-      const passing = /empty images/.test(String(e && e.message)) && this.permission === 'granted' && process.platform !== 'darwin';
+         full-screen protected video was on screen; Windows also answers "Failed to get sources" while the screen is locked or switching.
+         Nothing is wrong with the app: logged here only, the next capture works */
+      const passing = /empty images|Failed to get sources/.test(String(e && e.message)) && this.permission === 'granted' && process.platform !== 'darwin';
       if (passing) errors.log('capture: empty frames (display off or secure desktop), skipped');
       else if (Date.now() - this.lastCaptureError > 10 * 60000) { this.lastCaptureError = Date.now(); this.report('capture', e, { permission: this.permission, displays: require('electron').screen.getAllDisplays().length }); }
       this.changed();

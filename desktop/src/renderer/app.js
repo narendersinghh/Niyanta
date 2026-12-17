@@ -111,9 +111,9 @@
     sync.classList.toggle('off', !!ui.offline); sync.classList.toggle('busy', !ui.offline && !!ui.pending);
     $('sync-text').textContent = `v${ui.version} · ` + (ui.offline ? `${ui.noServer ? 'Workspace not reachable' : 'Offline'}, ${ui.pending} waiting to sync` : (ui.pending ? `Syncing ${ui.pending}...` : 'All changes synced')); }
 
-  /** How much offline time the workspace counts (settings.offline_minutes, at least 10). */
+  /** How much offline time the workspace counts: no internet (settings.offline_minutes) or the workspace not answering (server_down_minutes). */
   function offlineNote() {
-    const m = Math.max(10, +(ui.settings && ui.settings.offline_minutes) || 10);
+    const s = ui.settings || {}; const m = Math.max(10, +(ui.noServer ? s.server_down_minutes || 30 : s.offline_minutes || 15));
     const t = m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} minutes`;
     return `Up to ${t} offline is counted when you are back online; after that, time is not counted.`; }
 

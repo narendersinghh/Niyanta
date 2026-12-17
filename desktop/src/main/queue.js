@@ -81,7 +81,10 @@ class Queue extends EventEmitter {
       last.json.active_seconds += job.json.active_seconds;
       last.json.idle_seconds += job.json.idle_seconds;
       if (job.json.at) last.json.at = job.json.at;
-      if (job.json.idle_spans) last.json.idle_spans = (last.json.idle_spans || []).concat(job.json.idle_spans); }
+      if (job.json.idle_spans) last.json.idle_spans = (last.json.idle_spans || []).concat(job.json.idle_spans);
+      /* why it was queued: no internet in any part wins (the smaller allowance); a live beat adds no reason */
+      const why = [last.json.offline, job.json.offline];
+      if (why.includes('network')) last.json.offline = 'network'; else if (why.includes('server')) last.json.offline = 'server'; }
     else if (job.type === 'activity' && last && last.type === 'activity' && (!this.running || this.jobs.length > 1) && last.json.slots.length + job.json.slots.length <= MAX_SLOTS) last.json.slots = last.json.slots.concat(job.json.slots);
     else this.jobs.push(job);
     this.trim();
