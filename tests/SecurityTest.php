@@ -51,7 +51,11 @@ return [
     $_SERVER['HTTP_ORIGIN'] = 'http://localhost';
     assert_eq(200, http('POST', '/account/theme', ['theme' => 'dark'])->status(), 'same origin');
     unset($_SERVER['HTTP_ORIGIN']); $_POST = [];
-    assert_true(!Csrf::verify(Request::capture()), 'missing token fails'); },
+    assert_true(!Csrf::verify(Request::capture()), 'missing token fails');
+    $_GET = ['_token' => 'test-token']; assert_true(!Csrf::verify(Request::capture()), 'query-string token is not accepted'); $_GET = []; },
+  'SSRF: publicAddrs refuses local and private hosts, keeps public literal IPs' => function () {
+    foreach (['127.0.0.1', '10.0.0.1', '192.168.1.5', '169.254.169.254', 'localhost', '[::1]', 'nonexistent.invalid'] as $h) { assert_eq([], Http::publicAddrs($h), $h); }
+    assert_eq(['8.8.8.8'], Http::publicAddrs('8.8.8.8')); },
   'rate limits: forgot-password route answers 429 after its quota, login route is throttled' => function () {
     DB::delete('rate_limits', '1=1');
     for ($i = 0; $i < 5; $i++) { assert_eq(302, http('POST', '/forgot-password', ['email' => 'nobody'])->status()); }

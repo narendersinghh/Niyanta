@@ -22,7 +22,7 @@ final class ScreenshotController extends BaseController {
   public function image(int $id): Response {
     $u = $this->user();
     $s = DB::first('SELECT id, user_id, disk_path, taken_at FROM screenshots WHERE id=? LIMIT 1', [$id]) ?? $this->abort(404, 'Screenshot not found.');
-    if (!Monitoring::canView($u, (int) $s['user_id'])) { Audit::log('access.denied', 'screenshot', $id); $this->abort(403, 'You cannot view this screenshot.'); }
+    if (!Monitoring::canView($u, (int) $s['user_id'])) { Audit::logLimited('access.denied', 'screenshot', $id); $this->abort(403, 'You cannot view this screenshot.'); }
     /* free the session lock: a day of thumbnails loads in parallel and must not queue behind each other (shared hosting limits concurrent PHP) */
     if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
     $path = Storage::path($s['disk_path']);
