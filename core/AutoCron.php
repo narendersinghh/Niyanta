@@ -36,4 +36,5 @@ final class AutoCron {
     if (!self::canFinishRequest() || !self::due()) { return; }
     if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); }
     else { litespeed_finish_request(); }
+    DB::release();
     self::run(); } }

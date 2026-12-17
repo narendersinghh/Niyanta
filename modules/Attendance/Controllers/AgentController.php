@@ -61,7 +61,7 @@ final class AgentController extends Controller {
   public static function settings(): array {
     return ['heartbeat_seconds' => max(15, min(60, (int) Settings::get('attendance.heartbeat_seconds', 60))), 'idle_minutes' => max(1, (int) Settings::get('attendance.idle_minutes', 5)), 'idle_auto_pause_minutes' => self::idleAutoPause(), 'auto_pause_on_lock' => Settings::bool('attendance.auto_pause_lock', true),
       'screenshots_enabled' => Monitoring::enabled(), 'screenshot_interval_seconds' => Monitoring::intervalSeconds(), 'screenshot_notify' => Monitoring::notifyDefault(), 'screenshot_notify_user_can_disable' => Monitoring::notifyOptional(),
-      'retention_days' => Monitoring::retention(), 'stale_minutes' => intdiv(T::STALE_SECONDS, 60), 'offline_minutes' => intdiv(T::offlineCap('network'), 60), 'server_down_minutes' => intdiv(T::offlineCap('server'), 60), 'projects_enabled' => feature_on('projects')]; }
+      'retention_days' => Monitoring::retention(), 'stale_minutes' => intdiv(T::STALE_SECONDS, 60), 'offline_minutes' => intdiv(T::offlineCap('network'), 60), 'server_down_minutes' => intdiv(T::offlineCap('server'), 60), 'projects_enabled' => feature_on('projects'), 'heartbeat_slots' => true]; }
 
   /** Everything the app needs after sign-in or on start-up. */
   private function payload(array $u): array {
@@ -173,8 +173,10 @@ final class AgentController extends Controller {
       $in = $this->input();
       $r = T::heartbeat($uid, min(86400, max(0, (int) ($in['active_seconds'] ?? 0))), min(86400, max(0, (int) ($in['idle_seconds'] ?? 0))), Tracker::at($uid, $this->at()), $this->tok(), in_array($in['offline'] ?? null, ['server', 'network'], true) ? $in['offline'] : null);
       if (is_array($in['idle_spans'] ?? null) && $in['idle_spans']) { T::idleSpans($uid, array_values($in['idle_spans']), 'auto', $this->tok()); }
+      /* activity slots ride along with the beat (apps from 1.4.15, settings.heartbeat_slots) instead of a separate POST /activity */
+      $act = is_array($in['slots'] ?? null) && $in['slots'] ? T::activitySlots($uid, $in['slots'], $this->tok()) : null;
       $st = Tracker::state($uid, $this->tok());
-      return ['running' => (bool) $r, 'running_here' => (bool) $r, 'entry' => $r, 'state' => $st]; }); }
+      return ['running' => (bool) $r, 'running_here' => (bool) $r, 'entry' => $r, 'state' => $st] + ($act !== null ? ['activity' => $act] : []); }); }
 
   /**
    * Legacy (apps up to 1.0.2 asked "keep or discard?"): idle time is now always kept, so both answers only record the spans

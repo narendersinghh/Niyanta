@@ -54,6 +54,9 @@ final class Monitoring {
    */
   public static function store(int $uid, array $file, string $source, ?int $activity, ?int $display = null, ?string $capturedAt = null, ?int $tokenId = null, bool $meeting = false): ?int {
     if (!self::enabled()) { throw new \DomainException('Screenshot monitoring is turned off.'); }
+    /* the file is checked before the tracking queries, so a bad upload costs no further database time */
+    $info = @getimagesize($file['tmp_name'] ?? '');
+    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true) || $info[0] > 4096 || $info[1] > 4096) { throw new \DomainException('The screenshot must be a JPEG, PNG or WebP image up to 4096px.'); }
     if (!self::consent($uid)) { throw new \DomainException('Monitoring consent is required before capturing.'); }
     $now = time();
     $at = $capturedAt !== null && ($t = strtotime($capturedAt)) !== false && $t <= $now + 60 && $t >= $now - 86400 * 2 ? min($t, $now) : $now;
@@ -63,8 +66,6 @@ final class Monitoring {
     if (!$e) { throw new \DomainException('Screenshots are only accepted while you are tracking time.'); }
     $gap = max(5, min(20, intdiv(self::intervalSeconds(), 2)));
     if (DB::value('SELECT 1 FROM screenshots WHERE user_id=? AND COALESCE(display_index,0)=? AND taken_at>? AND taken_at<? LIMIT 1', [$uid, (int) $display, date('Y-m-d H:i:s', $at - $gap), date('Y-m-d H:i:s', $at + $gap)])) { throw new \DomainException('Screenshots are arriving too quickly.'); }
-    $info = @getimagesize($file['tmp_name'] ?? '');
-    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true) || $info[0] > 4096 || $info[1] > 4096) { throw new \DomainException('The screenshot must be a JPEG, PNG or WebP image up to 4096px.'); }
     try { $s = Storage::store($file, 'screenshots/u'.$uid, ['jpg', 'jpeg', 'png', 'webp'], self::MAX_BYTES); }
     catch (\Core\ValidationException $ex) { throw new \DomainException((string) (array_values($ex->errors)[0] ?? 'Upload failed.')); }
     $id = DB::insert('screenshots', ['user_id' => $uid, 'time_entry_id' => $e['id'], 'disk_path' => $s['path'], 'taken_at' => $taken, 'source' => $source, 'activity_pct' => $activity === null ? null : max(0, min(100, $activity)), 'display_index' => $display === null ? null : max(0, min(15, $display)), 'agent_token_id' => $tokenId,

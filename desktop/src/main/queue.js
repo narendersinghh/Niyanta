@@ -82,6 +82,8 @@ class Queue extends EventEmitter {
       last.json.idle_seconds += job.json.idle_seconds;
       if (job.json.at) last.json.at = job.json.at;
       if (job.json.idle_spans) last.json.idle_spans = (last.json.idle_spans || []).concat(job.json.idle_spans);
+      /* activity slots carried by the beats: past MAX_SLOTS the earlier ones go on as their own activity report */
+      if (job.json.slots) { const sl = (last.json.slots || []).concat(job.json.slots); if (sl.length > MAX_SLOTS) { this.jobs.push(Object.assign({}, job, { id: crypto.randomBytes(6).toString('hex'), type: 'activity', path: 'activity', json: { slots: last.json.slots } })); last.json.slots = job.json.slots; } else last.json.slots = sl; }
       /* why it was queued: no internet in any part wins (the smaller allowance); a live beat adds no reason */
       const why = [last.json.offline, job.json.offline];
       if (why.includes('network')) last.json.offline = 'network'; else if (why.includes('server')) last.json.offline = 'server'; }
@@ -169,10 +171,13 @@ class Queue extends EventEmitter {
 
   /** The network or the server is back (another request got an answer, the network came up, the computer woke): send now
       instead of waiting out a backoff of up to 5 minutes. */
-  nudge() { if (this.jobs.length && !this.running && !this.paused && (this.failures || !this.online)) { this.failures = 0; this.kick(0); } }
+  /* after the server itself failed (busy, too many connections) every app hears it is back at about the same moment, so
+     each waits a random 0-30 s first (after a network outage: at once) instead of all retrying in the same second */
+  nudge() { if (this.jobs.length && !this.running && !this.paused && (this.failures || !this.online)) { const busy = this.busy; this.failures = 0; this.kick(busy && !this.flushing ? Math.random() * 30000 : 0); } }
 
-  /** Current retry delay: 3 s doubling up to 5 min, with 20% jitter so many clients do not retry in step; 2 s while flushing. */
-  backoff() { return this.flushing ? 2000 : Math.min(300000, 3000 * Math.pow(2, Math.min(this.failures, 7))) * (0.8 + Math.random() * 0.4); }
+  /** Current retry delay: 3 s doubling up to 5 min (from 15 s when the server answered busy / 5xx), spread over 50-150% so many
+      clients do not retry in step; 2 s while flushing. */
+  backoff() { return this.flushing ? 2000 : Math.min(300000, Math.max(this.busy ? 15000 : 0, 3000 * Math.pow(2, Math.min(this.failures, 7)))) * (0.5 + Math.random()); }
 
   async run() {
     if (this.running || this.paused || !this.jobs.length) return;
@@ -185,7 +190,7 @@ class Queue extends EventEmitter {
           const res = await this.send(job);
           drop();
           rmQuiet(job.filePath);
-          this.failures = 0;
+          this.failures = 0; this.busy = false;
           this.setOnline(true);
           this.persist();
           this.emit('done', job, res);
@@ -195,6 +200,7 @@ class Queue extends EventEmitter {
           if (err.retryable) {
             job.tries++;
             this.failures++;
+            this.busy = !err.offline;
             this.setOnline(!err.offline);
             this.persist();
             if (job.tries === 5) this.emit('stuck', job, err);
