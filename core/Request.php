@@ -21,6 +21,8 @@ final class Request {
     return '/'.ltrim($p, '/'); }
   public function input(string $k, mixed $d = null): mixed { return $this->post[$k] ?? $this->get[$k] ?? $d; }
   public function query(string $k, mixed $d = null): mixed { return $this->get[$k] ?? $d; }
+  /** A field of the request body only (never the query string). */
+  public function body(string $k, mixed $d = null): mixed { return $this->post[$k] ?? $d; }
   public function str(string $k, string $d = ''): string { $v = $this->input($k, $d); return is_string($v) ? trim($v) : $d; }
   public function int(string $k, int $d = 0): int { $v = $this->input($k); return is_numeric($v) ? (int) $v : $d; }
   public function arr(string $k): array { $v = $this->input($k, []); return is_array($v) ? $v : []; }

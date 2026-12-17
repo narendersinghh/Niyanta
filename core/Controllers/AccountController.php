@@ -20,9 +20,10 @@ final class AccountController extends Controller {
     if ($p !== $this->request->input('password_confirmation')) { $this->flash('Passwords do not match.', 'error'); return $this->back(); }
     DB::update('users', ['password_hash' => Auth::hash($p)], 'id=?', [$this->uid()]);
     Auth::bumpSessions($this->uid());
+    $dev = Auth::revokeDevices($this->uid());
     Auth::login($this->uid(), (int) DB::value('SELECT session_version FROM users WHERE id=?', [$this->uid()]));
-    Audit::log('account.password_changed', 'user', $this->uid());
-    $this->flash('Password changed. Other sessions were signed out.');
+    Audit::log('account.password_changed', 'user', $this->uid(), $dev ? ['devices' => $dev] : []);
+    $this->flash('Password changed. Other sessions were signed out'.($dev ? ' and the desktop tracker has to sign in again.' : '.'));
     return $this->redirect('/account'); }
 
   public function theme(): Response {

@@ -46,6 +46,7 @@ final class AuthController extends Controller {
     if ($p !== $this->request->input('password_confirmation')) { $this->flash('Passwords do not match.', 'error'); return $this->back(); }
     DB::update('users', ['password_hash' => Auth::hash($p), 'failed_logins' => 0, 'locked_until' => null], 'id=?', [$row['user_id']]);
     Auth::bumpSessions((int) $row['user_id']);
+    Auth::revokeDevices((int) $row['user_id']);
     DB::delete('password_resets', 'user_id=?', [$row['user_id']]);
     Audit::log('auth.password_reset', 'user', (int) $row['user_id'], [], (int) $row['user_id']);
     $this->flash('Password updated. You can now sign in.');

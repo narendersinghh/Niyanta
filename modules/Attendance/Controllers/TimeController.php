@@ -61,7 +61,7 @@ final class TimeController extends BaseController {
   private function owner(int $uid): array {
     $u = $this->user();
     if (!$uid || $uid === (int) $u['id']) { return $u; }
-    if (!Timesheets::canManage($u, $uid)) { Audit::log('access.denied', 'user', $uid, ['area' => 'time.manual']); $this->abort(403, 'You cannot add time for this person.'); }
+    if (!Timesheets::canManage($u, $uid)) { Audit::logLimited('access.denied', 'user', $uid, ['area' => 'time.manual']); $this->abort(403, 'You cannot add time for this person.'); }
     return DB::first("SELECT * FROM users WHERE id=? AND status='active' LIMIT 1", [$uid]) ?? $this->abort(404, 'Person not found.'); }
 
   /** Time can be added to or moved into a week only while it is open for the owner; HR ($other) only outside a finalized payroll month. */
