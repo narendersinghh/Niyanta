@@ -32,7 +32,10 @@ final class Installer {
       ['storage/ writable', $w('storage'), true],
       ['assets/uploads/ writable', $w('assets/uploads'), true]]; }
 
-  private function guard(): void { if (App::installed()) { throw new HttpException(404, 'Already installed.'); } }
+  /* an existing config/config.php without storage/installed.lock (a restore, a lost lock file) must not let anyone re-run the installer and overwrite it with their own database */
+  private function guard(): void {
+    if (App::installed()) { throw new HttpException(404, 'Already installed.'); }
+    if (is_file(NY_ROOT.'/config/config.php')) { throw new HttpException(403, 'config/config.php already exists. To finish a restore, create storage/installed.lock; to install again, delete config/config.php first.'); } }
 
   public function requirementsPage(): Response {
     $this->guard();

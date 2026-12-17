@@ -96,6 +96,15 @@ final class Auth {
   /** Invalidate all sessions of a user (password change, deactivation). */
   public static function bumpSessions(int $uid): void { DB::query('UPDATE users SET session_version=session_version+1 WHERE id=?', [$uid]); }
 
+  /** Disconnect every desktop tracker of a user (password reset or change, "sign out everywhere"): device tokens do not follow the web session. A running entry of the device is paused by the Attendance service. Returns the count. */
+  public static function revokeDevices(int $uid): int {
+    try {
+      $n = 0;
+      foreach (DB::column('SELECT id FROM agent_tokens WHERE user_id=? AND revoked_at IS NULL', [$uid]) as $tid) {
+        if (class_exists(\Modules\Attendance\Services\Monitoring::class) ? \Modules\Attendance\Services\Monitoring::revokeToken($uid, (int) $tid) : DB::update('agent_tokens', ['revoked_at' => date('Y-m-d H:i:s')], 'id=? AND revoked_at IS NULL', [(int) $tid]) > 0) { $n++; } }
+      return $n; }
+    catch (\Throwable $e) { error_log('Auth::revokeDevices: '.$e->getMessage()); return 0; } }
+
   /** Argon2id when PHP was built with it (most hosts), otherwise bcrypt at cost 12. Old hashes are upgraded on the next successful sign-in. */
   public static function algo(): string { return defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT; }
   public static function algoOptions(): array { return defined('PASSWORD_ARGON2ID') ? ['memory_cost' => 65536, 'time_cost' => 3, 'threads' => 1] : ['cost' => 12]; }

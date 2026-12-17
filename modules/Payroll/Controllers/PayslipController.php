@@ -17,7 +17,7 @@ final class PayslipController extends Controller {
   private function visible(int $id): array {
     $s = DB::first('SELECT s.*, r.period_month, r.status AS run_status, u.name, u.email, u.employee_code, u.designation, u.department, u.avatar, u.joined_on, ep.bank_name, ep.bank_ifsc FROM payslips s JOIN payroll_runs r ON r.id=s.run_id JOIN users u ON u.id=s.user_id LEFT JOIN employee_profiles ep ON ep.user_id=s.user_id WHERE s.id=?', [$id]);
     if ($this->can('payroll.manage')) { return $s ?? $this->abort(404, 'Payslip not found.'); }
-    if (!$s || (int) $s['user_id'] !== $this->uid()) { \Core\Audit::log('payroll.payslip.denied', 'payslip', $id); $this->abort(403, 'You can only view your own payslips.'); }
+    if (!$s || (int) $s['user_id'] !== $this->uid()) { \Core\Audit::logLimited('payroll.payslip.denied', 'payslip', $id); $this->abort(403, 'You can only view your own payslips.'); }
     if ($s['run_status'] === 'draft') { $this->abort(404, 'This payslip has not been published yet.'); }
     return $s; }
 
