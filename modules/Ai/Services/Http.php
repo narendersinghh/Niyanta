@@ -42,6 +42,21 @@ final class Http {
     $j = json_decode((string) $raw, true);
     return ['code' => $code, 'json' => is_array($j) ? $j : null, 'raw' => (string) $raw]; }
 
+  /** JSON GET (HTTPS only, no redirects) for read-only APIs such as meeting note-takers; same return shape as post(). */
+  public static function get(string $url, array $headers, int $timeout = 30): array {
+    if (!self::allowedUrl($url, false)) { throw new AiException('The address is not allowed. Use https://.', 'Blocked URL'); }
+    if (!function_exists('curl_init')) { throw new AiException('The server cannot reach external APIs (PHP cURL extension is missing).', 'curl missing'); }
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_HTTPGET => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => array_merge(['Accept: application/json'], $headers), CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => max(5, $timeout),
+      CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_FOLLOWLOCATION => false, CURLOPT_USERAGENT => 'Niyanta/2.0']);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    if ($raw === false || ($raw === '' && $code === 0)) { throw new AiException('Could not reach the service. Please try again later.', 'Network error: '.$err); }
+    $j = json_decode((string) $raw, true);
+    return ['code' => $code, 'json' => is_array($j) ? $j : null, 'raw' => (string) $raw]; }
+
   public static function friendly(int $code): string {
     return match (true) {
       $code === 401, $code === 403 => 'The AI provider rejected the API key. Ask an administrator to check Settings › AI assistant.',

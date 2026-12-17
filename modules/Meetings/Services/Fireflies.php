@@ -1,14 +1,15 @@
 <?php
 namespace Modules\Meetings\Services;
-use Core\{Audit, Cache, Crypto, DB, Settings};
+use Core\Cache;
 use Modules\Ai\Services\{AiException, Http};
 
 /**
  * Fireflies.ai GraphQL API (the free plan includes it): per-user keys (Meetings › Connections) and an optional company-wide key (Settings › Meetings),
  * stored encrypted. Sync lists transcripts since the last sync with their sentences and summary; external id "fireflies:<id>" dedupes against
  * uploads and recap e-mails. The free plan allows about 50 requests a day, so each connection is checked at most every 30 minutes and backs off on 429.
+ * Connections, sync and back-off are shared with the other note-takers (Notetakers); the methods below keep the Fireflies-only entry points working.
  */
-final class Fireflies {
+final class Fireflies implements Notetaker {
   public const URL = 'https://api.fireflies.ai/graphql';
   public const MIN_INTERVAL = 30;
   public const BACKOFF = 60;
@@ -25,6 +26,7 @@ final class Fireflies {
     $code = strtolower((string) ($err['extensions']['code'] ?? ''));
     if ($r['code'] === 429 || str_contains($code, 'too_many') || str_contains(strtolower((string) ($err['message'] ?? '')), 'rate limit')) { throw new FirefliesError('Fireflies is rate limiting requests (the free plan allows about 50 a day).', 'rate'); }
     if ($r['code'] === 401 || $r['code'] === 403 || str_contains($code, 'auth') || str_contains($code, 'invalid_api_key')) { throw new FirefliesError('Fireflies rejected the API key. Check it under Meetings › Connections.', 'auth'); }
+    if ($r['code'] >= 500) { throw new FirefliesError('Fireflies is temporarily unavailable (HTTP '.$r['code'].'). Niyanta tries again later.', 'server'); }
     if ($r['code'] >= 400 || $err || !is_array($r['json']['data'] ?? null)) { throw new FirefliesError('Fireflies returned an error'.($err ? ': '.mb_substr((string) ($err['message'] ?? ''), 0, 160) : ' (HTTP '.$r['code'].')').'.', 'error'); }
     return $r['json']['data']; }
 
@@ -64,57 +66,32 @@ final class Fireflies {
       'participants' => Parser::people('', $people), 'text' => implode("\n", array_map(static fn ($l) => ($l[0] !== null ? $l[0].': ' : '').$l[1], $lines)), 'summary' => $parts ? implode("\n\n", $parts) : null,
       'external_id' => !empty($t['id']) ? 'fireflies:'.$t['id'] : null, 'tool' => 'fireflies', 'format' => 'fireflies', 'file_name' => null]; }
 
-  /* ---------- connections ---------- */
+  /* ---------- Notetaker ---------- */
 
-  public static function userKey(int $uid): ?string { $enc = DB::value("SELECT api_key_enc FROM meeting_connections WHERE user_id=? AND provider='fireflies'", [$uid]); return $enc ? Crypto::decrypt((string) $enc) : null; }
-  public static function companyKey(): ?string { $k = (string) Settings::get('meetings.fireflies_key', ''); return $k !== '' ? $k : null; }
+  public static function meta(): array {
+    return ['key' => 'fireflies', 'label' => 'Fireflies', 'header' => 'Authorization: Bearer', 'icon' => 'zap', 'interval' => self::MIN_INTERVAL, 'backoff' => self::BACKOFF, 'max' => 20,
+      'hint' => 'In Fireflies open Integrations › Fireflies API (app.fireflies.ai › Settings › Developer settings) and copy the API key.', 'docs' => 'https://docs.fireflies.ai',
+      'blurb' => 'Fireflies\' free plan includes an API. New meetings arrive every 30 minutes (the free plan allows about 50 requests a day).']; }
+
+  public static function test(string $key): string { $u = self::request($key, 'query { user { email name } }')['user'] ?? []; return (string) ($u['email'] ?? $u['name'] ?? ''); }
+
+  public static function since(string $key, string $since): array {
+    return Notetakers::oldestFirst(array_values(array_filter(array_map(static fn ($t) => !empty($t['id']) ? ['id' => 'fireflies:'.$t['id'], 'at' => Parser::when($t['date'] ?? null), 'raw' => $t] : null, self::list($key, $since, 20))))); }
+
+  public static function doc(string $key, array $item): ?array { return self::toDoc($item['raw']); }
+
+  /* ---------- connections (kept for existing callers) ---------- */
+
+  public static function userKey(int $uid): ?string { return Notetakers::userKey($uid, 'fireflies'); }
+  public static function companyKey(): ?string { return Notetakers::companyKey('fireflies'); }
 
   /** Key the user may fetch with in the picker: their own, else the company key for meetings managers. */
   public static function keyFor(array $u): ?string { return self::userKey((int) $u['id']) ?? (MeetingAccess::manager($u) ? self::companyKey() : null); }
 
-  public static function saveKey(int $uid, string $key): void {
-    $now = date('Y-m-d H:i:s');
-    DB::query("INSERT INTO meeting_connections (user_id, provider, api_key_enc, created_at, updated_at) VALUES (?, 'fireflies', ?, ?, ?) ON DUPLICATE KEY UPDATE api_key_enc=VALUES(api_key_enc), last_status=NULL, backoff_until=NULL, updated_at=VALUES(updated_at)", [$uid, Crypto::encrypt($key), $now, $now]); }
+  public static function saveKey(int $uid, string $key): void { Notetakers::save($uid, 'fireflies', $key); }
 
-  /** Cron (every 15 minutes): each per-user connection and the company key. */
-  public static function syncAll(bool $force = false): string {
-    $out = [];
-    foreach (DB::all("SELECT c.*, u.status AS user_status FROM meeting_connections c JOIN users u ON u.id=c.user_id WHERE c.provider='fireflies'") as $c) {
-      if ($c['user_status'] !== 'active') { continue; }
-      $out[] = self::sync($c, $force); }
-    if (self::companyKey()) { $out[] = self::sync(null, $force); }
-    return $out ? implode('; ', $out) : 'no Fireflies connections'; }
+  /** Every Fireflies connection and the company key (the shared note-taker cron runs all providers). */
+  public static function syncAll(bool $force = false): string { return Notetakers::syncAll($force, 'fireflies'); }
 
-  /**
-   * Sync one connection (a meeting_connections row, or null for the company key). Respects the minimum interval (unless forced) and the 429 back-off.
-   * Returns a short status line (also stored as the connection's last status).
-   */
-  public static function sync(?array $c, bool $force = false): string {
-    $state = $c ?? Settings::json('meetings.fireflies_company_state');
-    $who = $c ? 'user '.$c['user_id'] : 'company key';
-    if (!empty($state['backoff_until']) && strtotime($state['backoff_until']) > time()) { return "$who: waiting after rate limit"; }
-    if (!$force && !empty($state['last_sync_at']) && strtotime($state['last_sync_at']) > time() - self::MIN_INTERVAL * 60 + 30) { return "$who: synced recently"; }
-    $key = $c ? Crypto::decrypt((string) $c['api_key_enc']) : self::companyKey();
-    if (!$key) { return "$who: no key"; }
-    $user = $c ? DB::first('SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [(int) $c['user_id']]) : null;
-    $since = $state['last_sync_at'] ?? null;
-    $new = 0; $dup = 0; $logs = 0;
-    try {
-      foreach (self::list($key, $since ? date('Y-m-d H:i:s', strtotime($since) - 86400) : date('Y-m-d H:i:s', strtotime('-14 days')), 10) as $t) {
-        $doc = self::toDoc($t);
-        if (trim($doc['text']) === '' && trim((string) $doc['summary']) === '') { continue; }
-        $r = MeetingService::ingest($doc, ['source' => 'fireflies', 'owner_id' => $c ? (int) $c['user_id'] : null, 'user' => $user, 'auto' => true]);
-        $r['duplicate'] ? $dup++ : $new++; $logs += (int) $r['created_log']; }
-      $status = 'OK, '.$new.' new'.($dup ? ", $dup already here" : '').($logs ? ", $logs logged" : '');
-      self::state($c, ['last_sync_at' => date('Y-m-d H:i:s'), 'last_status' => $status, 'backoff_until' => null]);
-      return "$who: $status"; }
-    catch (FirefliesError $e) {
-      $back = $e->kind === 'rate' ? date('Y-m-d H:i:s', time() + self::BACKOFF * 60) : null;
-      self::state($c, ['last_status' => mb_substr($e->getMessage(), 0, 250), 'backoff_until' => $back]);
-      if ($e->kind === 'auth' && $c) { Audit::log('meetings.fireflies.auth_failed', 'user', (int) $c['user_id'], [], null); }
-      return "$who: ".$e->getMessage(); } }
-
-  private static function state(?array $c, array $set): void {
-    if ($c) { DB::update('meeting_connections', $set + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$c['id']]); return; }
-    Settings::set('meetings.fireflies_company_state', array_filter($set + Settings::json('meetings.fireflies_company_state'), static fn ($v) => $v !== null)); } }
-
+  /** Sync one connection (a meeting_connections row, or null for the company key). */
+  public static function sync(?array $c, bool $force = false): string { return Notetakers::sync('fireflies', $c, $force); } }
