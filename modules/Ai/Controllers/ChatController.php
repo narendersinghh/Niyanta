@@ -26,6 +26,7 @@ final class ChatController extends Controller {
   public function chat(): Response {
     $text = (string) $this->request->input('message', '');
     if (mb_strlen($text) > 2000) { return $this->json(['error' => 'Please keep your message under 2000 characters.'], 422); }
+    \Core\Session::release(); /* the answer can take a minute: the person's other tabs and polls must not wait on the session lock */
     try { $r = Assistant::send($this->user(), $this->request->int('conversation_id') ?: null, $text); }
     catch (AiException $e) { return $this->json(['error' => $e->getMessage()], match ($e->status) { 'blocked' => 429, 'disabled' => 503, 'invalid' => 422, default => 502 }); }
     return $this->json(['conversation' => ['id' => (int) $r['conversation']['id'], 'title' => $r['conversation']['title']], 'message' => ['id' => (int) $r['message']['id'], 'role' => 'assistant', 'content' => $r['message']['content'], 'tools' => self::labels($r['tools']), 'at' => fdatetime($r['message']['created_at'])]]); }
