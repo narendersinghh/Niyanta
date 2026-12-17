@@ -21,6 +21,9 @@ final class Auth {
     unset($u['password_hash']);
     return self::$user = $u; }
 
+  /** Act as $u for the rest of this request without a session (bearer-token APIs such as the MCP server): Gate, Audit and services then see this user. */
+  public static function actAs(array $u): void { unset($u['password_hash']); self::$user = $u; self::$loaded = true; }
+
   /** Reset the per-request user cache (used by tests and after login). */
   public static function forget(): void { self::$user = null; self::$loaded = false; }
 
