@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Todos\Services;
-use Core\{DB, Gate, Settings, View};
+use Core\{Audit, DB, Gate, Notify, Settings, ValidationException, Validator, View};
 use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
 
 /**
@@ -171,6 +171,72 @@ final class Todos {
     if (!$all && !Gate::allows('todos.assign', $u)) { return $me; }
     $sql = "SELECT u.id, u.name FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.permission='todos.use' WHERE u.status='active' AND u.id<>? AND (r.slug='super_admin' OR rp.permission IS NOT NULL)".($all ? '' : ' AND u.manager_id=?').' ORDER BY u.name';
     return $me + DB::pairs($sql, $all ? [$id] : [$id, $id]); }
+
+  /* ---------- writes (web form and MCP) ---------- */
+
+  /**
+   * Validated input of the task form (same fields everywhere). $mode: new (once or repeat), todo (one-time edit), series (routine edit).
+   * $pid: project of a project routine (assignee must be on its team, milestone of the project), 0 for to-dos (assignee from Todos::assignable).
+   */
+  public static function input(array $u, array $in, string $mode, ?int $keepAssignee = null, int $pid = 0): array {
+    $d = Validator::make($in, ['title' => 'required|max:255', 'description' => 'nullable|max:'.($pid ? 20000 : 5000), 'priority' => 'required|in:'.implode(',', array_keys(self::PRIORITIES)), 'status' => 'nullable|in:'.implode(',', array_keys(PS::TASK_STATUSES)), 'assignee_id' => 'nullable|integer',
+      'repeat' => $mode === 'todo' ? 'nullable' : 'required|in:'.($mode === 'new' ? 'once,' : '').'daily,weekly,monthly', 'due_date' => 'nullable|date', 'workdays_only' => 'boolean', 'month_day' => 'nullable|integer|min:1|max:31',
+      'start_date' => 'nullable|date', 'end_date' => 'nullable|date', 'estimated_hours' => 'nullable|numeric|min:0|max:99999', 'milestone_id' => 'nullable|integer', 'billable' => 'boolean'],
+      ['assignee_id' => 'Assign to', 'month_day' => 'Day of month', 'estimated_hours' => 'Estimate', 'milestone_id' => 'Milestone']);
+    if ($pid) {
+      $d['assignee_id'] = $d['assignee_id'] ?: null;
+      if ($d['assignee_id'] && $d['assignee_id'] !== $keepAssignee && !isset(PS::team($pid)[$d['assignee_id']])) { throw new ValidationException(['assignee_id' => 'Assignee must be a member of this project.']); }
+      if ($d['milestone_id'] && !DB::value('SELECT 1 FROM milestones WHERE id=? AND project_id=?', [$d['milestone_id'], $pid])) { throw new ValidationException(['milestone_id' => 'Milestone is invalid.']); } }
+    else {
+      $d['assignee_id'] = (int) ($d['assignee_id'] ?: $u['id']);
+      if ($d['assignee_id'] !== $keepAssignee && !isset(self::assignable($u)[$d['assignee_id']])) { throw new ValidationException(['assignee_id' => 'You cannot assign tasks to this person.']); } }
+    $base = ['title' => $d['title'], 'description' => $d['description'], 'priority' => $d['priority'], 'assignee_id' => $d['assignee_id'], 'status' => $d['status'] ?: 'todo', 'estimate_hours' => $d['estimated_hours'] === null || $d['estimated_hours'] === '' ? null : round((float) $d['estimated_hours'], 2)];
+    $rep = $mode === 'todo' ? 'once' : $d['repeat'];
+    if ($rep === 'once') {
+      if ($d['start_date'] && $d['due_date'] && $d['due_date'] < $d['start_date']) { throw new ValidationException(['due_date' => 'Due date must be on or after the start date.']); }
+      return $base + ['repeat' => 'once', 'start_date' => $d['start_date'], 'due_date' => $d['due_date']]; }
+    if ($base['status'] === 'done') { throw new ValidationException(['status' => 'A repeating task starts as To do, In progress or In review.']); }
+    $s = $base + ['repeat' => $rep, 'frequency' => $rep, 'workdays_only' => $rep === 'daily' ? $d['workdays_only'] : 0, 'weekdays' => null, 'month_day' => null, 'start_date' => $d['start_date'] ?: date('Y-m-d'), 'end_date' => $d['end_date'],
+      'project_id' => $pid ?: null, 'milestone_id' => $pid ? ($d['milestone_id'] ?: null) : null, 'billable' => $pid ? $d['billable'] : 0];
+    if ($rep === 'weekly') {
+      $days = self::days(is_array($in['weekdays'] ?? null) ? $in['weekdays'] : []);
+      if (!$days) { throw new ValidationException(['weekdays' => 'Pick at least one weekday.']); }
+      $s['weekdays'] = implode(',', $days); }
+    if ($rep === 'monthly') {
+      if (!$d['month_day']) { throw new ValidationException(['month_day' => 'Day of month is required.']); }
+      $s['month_day'] = $d['month_day']; }
+    if ($s['end_date'] && $s['end_date'] < $s['start_date']) { throw new ValidationException(['end_date' => 'End date must be on or after the start date.']); }
+    return $s; }
+
+  /** Columns of a one-time to-do from the form: Status To do / In progress / In review keeps it open (stage), Done completes it. */
+  public static function cols(array $d, ?array $old = null): array {
+    $done = $d['status'] === 'done';
+    $c = ['title' => $d['title'], 'description' => $d['description'], 'priority' => $d['priority'], 'assignee_id' => $d['assignee_id'], 'start_date' => $d['start_date'], 'due_date' => $d['due_date'], 'estimate_hours' => $d['estimate_hours'],
+      'status' => $done ? 'done' : 'open', 'stage' => $done ? ($old['stage'] ?? null) : $d['status']];
+    $c['completed_at'] = $done ? ($old && $old['status'] === 'done' ? $old['completed_at'] : date('Y-m-d H:i:s')) : null;
+    return $c; }
+
+  /** Tell the assignee about a task or routine $u gave them (not when they assigned it to themselves). */
+  public static function notifyAssigned(array $u, ?int $assignee, string $title, string $body, bool $routine, string $url = '/todos'): void {
+    if (!$assignee || $assignee === (int) $u['id']) { return; }
+    Notify::user($assignee, ($routine ? 'New routine from ' : 'New task from ').$u['name'].': '.$title, $body, $url, false, $routine ? 'refresh' : 'check-square'); }
+
+
+  /** One-time to-do from input() output ($d['repeat'] === 'once'); notifies the assignee. Returns its id. */
+  public static function createOnce(array $u, array $d): int {
+    $now = date('Y-m-d H:i:s');
+    $id = DB::insert('todos', self::cols($d) + ['created_by' => (int) $u['id'], 'created_at' => $now, 'updated_at' => $now]);
+    self::notifyAssigned($u, $d['assignee_id'], $d['title'], $d['due_date'] ? 'Due '.fdate($d['due_date']).'.' : '', false);
+    Audit::log('todos.create', 'todo', $id, ['assignee_id' => $d['assignee_id']]);
+    return $id; }
+
+  /** Tick a visible to-do (ROW_SQL row) as done; the assigner hears when the assignee finished it. Returns the updated row. */
+  public static function complete(array $u, array $t): array {
+    if ($t['status'] === 'done') { return $t; }
+    $now = date('Y-m-d H:i:s'); $uid = (int) $u['id'];
+    DB::update('todos', ['status' => 'done', 'completed_at' => $now, 'updated_at' => $now], 'id=?', [(int) $t['id']]);
+    if ((int) $t['assignee_id'] === $uid && (int) $t['created_by'] !== $uid && !$t['occurrence']) { Notify::user((int) $t['created_by'], $u['name'].' completed: '.$t['title'], 'Task you assigned is done.', '/todos?view=assigned&status=done', false, 'check-circle'); }
+    return ['status' => 'done', 'completed_at' => $now] + $t; }
 
   /* ---------- presentation helpers ---------- */
 

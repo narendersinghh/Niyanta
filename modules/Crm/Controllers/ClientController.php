@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Crm\Controllers;
-use Core\{Audit, DB, Modules, Notify, Response, Storage, ValidationException};
-use Modules\Crm\Services\{ClientAccess, Finance, Journey};
+use Core\{Audit, DB, Response, Storage, ValidationException};
+use Modules\Crm\Services\{ClientAccess, Clients, Finance, Journey};
 
 /** Clients: list with KPIs & filters, create/edit (managers, tags), profile with journey/documents/finance, delete. */
 final class ClientController extends CrmController {
@@ -36,40 +36,25 @@ final class ClientController extends CrmController {
       [$w4, $p4] = $this->scope('py.client_id');
       $k['collected'] = (float) DB::value("SELECT COALESCE(SUM(py.amount),0) FROM payments py WHERE py.paid_on>=? AND $w4", [date('Y-m-01'), ...$p4]); }
     return $this->view('crm::clients/index', ['title' => 'Clients', 'p' => $page, 'tags' => $tags, 'managers' => $managers, 'due' => $due, 'k' => $k, 'view' => $view, 'tab' => $tab, 'open' => $this->openProjects($ids),
-      'tagOptions' => DB::pairs('SELECT t.id, t.name FROM tags t WHERE EXISTS (SELECT 1 FROM client_tags ct WHERE ct.tag_id=t.id) ORDER BY t.name'), 'managerOptions' => $this->managerCandidates(), 'styles' => ['css/crm.css'], 'scripts' => ['js/crm.js']]); }
+      'tagOptions' => DB::pairs('SELECT t.id, t.name FROM tags t WHERE EXISTS (SELECT 1 FROM client_tags ct WHERE ct.tag_id=t.id) ORDER BY t.name'), 'managerOptions' => Clients::managerCandidates(), 'styles' => ['css/crm.css'], 'scripts' => ['js/crm.js']]); }
 
   public function create(): Response {
     $c = ['id' => null, 'status' => 'lead', 'country' => '', 'currency' => setting('general.currency_code', 'INR')];
-    return $this->view('crm::clients/form', ['title' => 'New client', 'c' => $c, 'tagStr' => '', 'selected' => [$this->uid()], 'candidates' => $this->managerCandidates(), 'styles' => ['css/crm.css'], 'scripts' => ['js/crm.js']]); }
+    return $this->view('crm::clients/form', ['title' => 'New client', 'c' => $c, 'tagStr' => '', 'selected' => [$this->uid()], 'candidates' => Clients::managerCandidates(), 'styles' => ['css/crm.css'], 'scripts' => ['js/crm.js']]); }
 
   public function edit(int $id): Response {
     $c = $this->client($id);
     $tagStr = implode(', ', DB::column('SELECT t.name FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=? ORDER BY t.name', [$id]));
     $sel = array_map('intval', DB::column('SELECT user_id FROM client_managers WHERE client_id=?', [$id]));
-    return $this->view('crm::clients/form', ['title' => 'Edit '.$c['name'], 'c' => $c, 'tagStr' => $tagStr, 'selected' => $sel, 'candidates' => $this->managerCandidates(), 'styles' => ['css/crm.css'], 'scripts' => ['js/crm.js']]); }
+    return $this->view('crm::clients/form', ['title' => 'Edit '.$c['name'], 'c' => $c, 'tagStr' => $tagStr, 'selected' => $sel, 'candidates' => Clients::managerCandidates(), 'styles' => ['css/crm.css'], 'scripts' => ['js/crm.js']]); }
 
   public function store(): Response {
-    [$d, $tags, $mgrs] = $this->input();
-    $id = DB::transaction(function () use ($d, $tags, $mgrs) {
-      $id = DB::insert('clients', $d + ['created_by' => $this->uid(), 'created_at' => $this->now(), 'updated_at' => $this->now()]);
-      $this->syncTags($id, $tags);
-      $this->syncManagers($id, $mgrs, []);
-      return $id; });
-    ClientAccess::flush();
-    Audit::log('crm.client.create', 'client', $id, ['name' => $d['name']]);
+    $id = Clients::create($this->user(), $this->request->all());
     $this->flash('Client created.');
     return $this->redirect('/clients/'.$id); }
 
   public function update(int $id): Response {
-    $old = $this->client($id);
-    [$d, $tags, $mgrs] = $this->input();
-    $before = array_map('intval', DB::column('SELECT user_id FROM client_managers WHERE client_id=?', [$id]));
-    DB::transaction(function () use ($id, $d, $tags, $mgrs, $before) {
-      DB::update('clients', $d + ['updated_at' => $this->now()], 'id=?', [$id]);
-      $this->syncTags($id, $tags);
-      $this->syncManagers($id, $mgrs, $before); });
-    ClientAccess::flush();
-    Audit::log('crm.client.update', 'client', $id, ['changed' => array_keys(array_diff_assoc(array_map('strval', $d), array_map('strval', array_intersect_key($old, $d))))]);
+    Clients::update($this->user(), $this->client($id), $this->request->all());
     $this->flash('Client updated.');
     return $this->redirect('/clients/'.$id); }
 
@@ -130,51 +115,4 @@ final class ClientController extends CrmController {
     $data['svcBulk'] = $projOn && $c['status'] !== 'inactive' && $this->can('projects.manage') && class_exists(\Modules\Projects\Services\ServiceCatalog::class) ? DB::all("SELECT id, name, color FROM services WHERE status='active' ORDER BY name") : [];
     $data['svcOpen'] = array_values(array_unique(array_column(array_filter($data['projects'], static fn ($r) => $r['service_id'] && in_array($r['status'], ['active', 'on_hold'], true)), 'service_id')));
     $data['open'] = count(array_filter($data['projects'], static fn ($r) => !in_array($r['status'], ['completed', 'inactive'], true)));
-    return $this->view('crm::clients/show', $data); }
-
-  /** Active users who may be account managers: manager / super admin roles or anyone holding crm.clients.manage. */
-  private function managerCandidates(): array {
-    return DB::pairs("SELECT u.id, u.name FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.permission='crm.clients.manage' WHERE u.status='active' AND (r.slug IN ('super_admin','manager') OR rp.permission IS NOT NULL) GROUP BY u.id, u.name ORDER BY u.name"); }
-
-  private function input(): array {
-    $d = $this->validate(['name' => 'required|max:150', 'company' => 'nullable|max:190', 'email' => 'nullable|email|max:190', 'phone' => 'nullable|phone', 'whatsapp' => 'nullable|phone', 'website' => 'nullable|max:255', 'industry' => 'nullable|max:120',
-      'address' => 'nullable|max:1000', 'city' => 'nullable|max:100', 'state' => 'nullable|max:100', 'country' => 'nullable|max:100', 'postal_code' => 'nullable|max:20', 'tax_id' => 'nullable|max:60', 'status' => 'required|in:lead,active,on_hold,inactive',
-      'source' => 'nullable|max:100', 'notes' => 'nullable|max:5000', 'currency' => 'nullable|regex:/^[A-Za-z]{3}$/'], ['tax_id' => 'Tax ID', 'whatsapp' => 'WhatsApp']);
-    if ($d['website']) {
-      if (!preg_match('#^https?://#i', $d['website'])) { $d['website'] = 'https://'.$d['website']; }
-      if (!filter_var($d['website'], FILTER_VALIDATE_URL)) { throw new ValidationException(['website' => 'Website must be a valid URL.']); } }
-    if ($d['currency']) { $d['currency'] = strtoupper($d['currency']); }
-    $tags = [];
-    foreach (explode(',', $this->request->str('tags')) as $t) {
-      $t = trim(preg_replace('/\s+/', ' ', $t));
-      if ($t === '') { continue; }
-      if (mb_strlen($t) > 60) { throw new ValidationException(['tags' => 'Tags may not exceed 60 characters each.']); }
-      $tags[mb_strtolower($t)] = $t; }
-    if (count($tags) > 15) { throw new ValidationException(['tags' => 'Use at most 15 tags.']); }
-    $allowed = array_map('intval', array_keys($this->managerCandidates()));
-    $mgrs = array_values(array_intersect(array_unique(array_map('intval', $this->request->arr('managers'))), $allowed));
-    // A user who only sees assigned clients must stay assigned, otherwise they would lose access to what they just saved.
-    if (!ClientAccess::unrestricted($this->user()) && !in_array($this->uid(), $mgrs, true)) { $mgrs[] = $this->uid(); }
-    return [$d, array_values($tags), $mgrs]; }
-
-  private function syncTags(int $id, array $names): void {
-    DB::delete('client_tags', 'client_id=?', [$id]);
-    if (!$names) { return; }
-    $colors = ['lav', 'mint', 'lemon', 'peach', 'sky', 'pink'];
-    foreach ($names as $n) { DB::query('INSERT IGNORE INTO tags (name, color) VALUES (?,?)', [$n, $colors[crc32(mb_strtolower($n)) % 6]]); }
-    $tagIds = DB::column('SELECT id FROM tags WHERE name IN '.DB::in($names), $names);
-    DB::insertMany('client_tags', array_map(static fn ($t) => ['client_id' => $id, 'tag_id' => (int) $t], array_unique($tagIds))); }
-
-  private function syncManagers(int $id, array $new, array $before): void {
-    DB::delete('client_managers', 'client_id=?', [$id]);
-    DB::insertMany('client_managers', array_map(static fn ($u) => ['client_id' => $id, 'user_id' => $u], $new));
-    $added = array_values(array_diff($new, $before));
-    $removed = array_values(array_diff($before, $new));
-    if (!$added && !$removed) { return; }
-    $names = DB::pairs('SELECT id, name FROM users WHERE id IN '.DB::in([...$added, ...$removed]), [...$added, ...$removed]);
-    $client = DB::value("SELECT COALESCE(NULLIF(company,''), name) FROM clients WHERE id=?", [$id]);
-    $parts = [];
-    if ($added) { $parts[] = 'Assigned: '.implode(', ', array_map(static fn ($u) => $names[$u] ?? '#'.$u, $added)); }
-    if ($removed) { $parts[] = 'Unassigned: '.implode(', ', array_map(static fn ($u) => $names[$u] ?? '#'.$u, $removed)); }
-    DB::insert('client_activities', ['client_id' => $id, 'type' => 'assignment', 'title' => 'Account team updated', 'body' => implode("\n", $parts), 'is_internal' => 1, 'occurred_at' => $this->now(), 'user_id' => $this->uid(), 'created_at' => $this->now()]);
-    foreach ($added as $u) { if ($u !== $this->uid()) { Notify::user($u, 'You were assigned to '.$client, 'You are now an account manager for this client.', '/clients/'.$id, false, 'briefcase'); } } } }
+    return $this->view('crm::clients/show', $data); } }

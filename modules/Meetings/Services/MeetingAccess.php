@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Meetings\Services;
-use Core\Gate;
+use Core\{DB, Gate, ValidationException};
 use Modules\Crm\Services\ClientAccess;
 use Modules\Projects\Services\ProjectAccess;
 
@@ -32,4 +32,14 @@ final class MeetingAccess {
   public static function canTarget(array $u, ?int $clientId, ?int $projectId): bool {
     if (!Gate::allows('crm.clients.manage', $u) || (!$clientId && !$projectId)) { return false; }
     if ($clientId && !ClientAccess::canSee($u, $clientId)) { return false; }
-    return !$projectId || (feature_on('projects') && ProjectAccess::canSee($u, $projectId)); } }
+    return !$projectId || (feature_on('projects') && ProjectAccess::canSee($u, $projectId)); }
+  /** Validated [client id, project id] for a new log / upload: the project decides the client; both must be visible and writable for $u. */
+  public static function target(array $u, ?int $cid, ?int $pid, bool $required, string $missing = 'Pick a client, a project, or both.'): array {
+    if ($pid) {
+      $pr = feature_on('projects') ? DB::first('SELECT id, client_id FROM projects WHERE id=?', [$pid]) : null;
+      if (!$pr) { throw new ValidationException(['project_id' => 'Pick one of your projects.']); }
+      if ($cid && (int) $pr['client_id'] !== $cid) { throw new ValidationException(['project_id' => 'That project does not belong to the chosen client.']); }
+      $cid = $pr['client_id'] ? (int) $pr['client_id'] : null; }
+    if (!$cid && !$pid) { if ($required) { throw new ValidationException(['client_id' => $missing]); } return [null, null]; }
+    if (!self::canTarget($u, $cid, $pid)) { throw new ValidationException(['client_id' => 'Choose one of your clients or projects.']); }
+    return [$cid, $pid]; } }

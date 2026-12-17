@@ -50,13 +50,14 @@ final class Server {
     foreach (Tools::forUser($u) as $t) {
       $title = Tools::label($t['name']);
       $out[] = ['name' => $t['name'], 'title' => $title, 'description' => $t['description'], 'inputSchema' => $t['schema'], 'annotations' => ['title' => $title, 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]]; }
-    return Mcp::writable() ? [...$out, ...WriteTools::forUser($u)] : $out; }
+    return Mcp::writable() ? [...$out, ...WriteTools::forUser($u), ...ActionTools::forUser($u)] : $out; }
 
   private static function call(array $p, array $u): array {
     $name = $p['name'] ?? null; $args = $p['arguments'] ?? [];
     if (!is_string($name) || !preg_match('/^[a-z_]{1,64}$/', $name)) { return ['_error' => [-32602, 'Invalid params: name']]; }
     if (!is_array($args) || ($args !== [] && array_is_list($args))) { return ['_error' => [-32602, 'Invalid params: arguments must be an object']]; }
     if (WriteTools::exists($name)) { [$text, $err] = Mcp::writable() ? WriteTools::run($u, $name, $args) : [json_encode(['error' => 'AI apps may only read in this workspace (an administrator chose read-only).']), true]; }
+    elseif (ActionTools::exists($name)) { [$text, $err] = Mcp::writable() ? ActionTools::run($u, $name, $args) : [json_encode(['error' => 'AI apps may only read in this workspace (an administrator chose read-only).']), true]; }
     elseif (method_exists(Tools::class, 't_'.$name)) { $text = Tools::run($u, $name, $args); $j = json_decode($text, true); $err = is_array($j) && isset($j['error']); }
     else { return ['_error' => [-32602, 'Unknown tool: '.$name]]; }
     return ['content' => [['type' => 'text', 'text' => $text]], 'isError' => $err]; } }

@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Crm\Controllers;
 use Core\{Audit, DB, Response};
-use Modules\Crm\Services\{DocumentPdf, Finance};
+use Modules\Crm\Services\{DocumentPdf, Documents, Finance};
 
 /** Quotations: list, create/edit with line items, status changes, convert to invoice, PDF. Scoped to visible clients. */
 final class QuotationController extends CrmController {
@@ -24,12 +24,7 @@ final class QuotationController extends CrmController {
     return $this->view('crm::quotations/form', ['title' => 'New quotation', 'doc' => $doc, 'items' => []] + $this->formLookups()); }
 
   public function store(): Response {
-    [$d, $items] = $this->docInput('quotation');
-    $id = Finance::numbered(function () use ($d, $items) {
-      $id = DB::insert('quotations', $d + ['number' => Finance::nextNumber('quotations', Finance::prefix('quotation')), 'status' => 'draft', 'created_by' => $this->uid(), 'created_at' => $this->now(), 'updated_at' => $this->now()]);
-      Finance::saveItems('quotation_items', 'quotation_id', $id, $items);
-      return $id; });
-    Audit::log('crm.quotation.create', 'quotation', $id, ['client_id' => $d['client_id'], 'total' => $d['total']]);
+    $id = Documents::create($this->user(), 'quotation', $this->request->all());
     $this->flash('Quotation created.');
     return $this->redirect('/quotations/'.$id); }
 
@@ -50,11 +45,7 @@ final class QuotationController extends CrmController {
   public function update(int $id): Response {
     $doc = $this->doc('quotations', $id);
     if ($doc['invoice_id']) { $this->abort(422, 'Converted quotations cannot be edited.'); }
-    [$d, $items] = $this->docInput('quotation');
-    DB::transaction(function () use ($id, $d, $items) {
-      DB::update('quotations', $d + ['updated_at' => $this->now()], 'id=?', [$id]);
-      Finance::saveItems('quotation_items', 'quotation_id', $id, $items); });
-    Audit::log('crm.quotation.update', 'quotation', $id, ['total' => $d['total']]);
+    Documents::update($this->user(), 'quotation', $doc, $this->request->all());
     $this->flash('Quotation updated.');
     return $this->redirect('/quotations/'.$id); }
 
@@ -63,8 +54,7 @@ final class QuotationController extends CrmController {
     $s = $this->request->str('status');
     if (!in_array($s, Finance::QUOTE_STATUSES, true)) { $this->abort(422, 'Invalid status.'); }
     if ($doc['invoice_id']) { $this->flash('This quotation has already been converted to an invoice.', 'error'); return $this->redirect('/quotations/'.$id); }
-    DB::update('quotations', ['status' => $s, 'updated_at' => $this->now()], 'id=?', [$id]);
-    Audit::log('crm.quotation.status', 'quotation', $id, ['from' => $doc['status'], 'to' => $s]);
+    Documents::quoteStatus($doc, $s);
     $this->flash('Quotation marked '.str_replace('_', ' ', $s).'.');
     return $this->redirect('/quotations/'.$id); }
 

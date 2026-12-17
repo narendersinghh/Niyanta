@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Crm\Controllers;
-use Core\{Audit, DB, Mailer, Modules, Response, ValidationException};
-use Modules\Crm\Services\{DocumentPdf, Finance};
+use Core\{Audit, DB, Response, ValidationException};
+use Modules\Crm\Services\{DocumentPdf, Documents, Finance};
 
 /** Invoices: status tabs, create/edit with line items, payments (partial), send/cancel, branded PDF and e-mail link. */
 final class InvoiceController extends CrmController {
@@ -30,12 +30,7 @@ final class InvoiceController extends CrmController {
     return $this->view('crm::invoices/form', ['title' => 'New invoice', 'doc' => $doc, 'items' => []] + $this->formLookups()); }
 
   public function store(): Response {
-    [$d, $items] = $this->docInput('invoice');
-    $id = Finance::numbered(function () use ($d, $items) {
-      $id = DB::insert('invoices', $d + ['number' => Finance::nextNumber('invoices', Finance::prefix('invoice')), 'status' => 'draft', 'amount_paid' => 0, 'created_by' => $this->uid(), 'created_at' => $this->now(), 'updated_at' => $this->now()]);
-      Finance::saveItems('invoice_items', 'invoice_id', $id, $items);
-      return $id; });
-    Audit::log('crm.invoice.create', 'invoice', $id, ['client_id' => $d['client_id'], 'total' => $d['total']]);
+    $id = Documents::create($this->user(), 'invoice', $this->request->all());
     $this->flash('Invoice created as draft.');
     return $this->redirect('/invoices/'.$id); }
 
@@ -58,29 +53,13 @@ final class InvoiceController extends CrmController {
   public function update(int $id): Response {
     $doc = $this->doc('invoices', $id);
     if (in_array($doc['status'], ['paid', 'cancelled'], true)) { $this->abort(422, 'This invoice can no longer be edited.'); }
-    [$d, $items] = $this->docInput('invoice');
-    if ((float) $doc['amount_paid'] > 0 && (int) $d['client_id'] !== (int) $doc['client_id']) { throw new ValidationException(['client_id' => 'The client cannot be changed after payments were recorded.']); }
-    DB::transaction(function () use ($id, $d, $items) {
-      $paid = (float) DB::value('SELECT amount_paid FROM invoices WHERE id=? FOR UPDATE', [$id]);
-      if ($d['total'] + 0.004 < $paid) { throw new ValidationException(['items' => 'The new total ('.money($d['total']).') is lower than the amount already paid ('.money($paid).').']); }
-      DB::update('invoices', $d + ['updated_at' => $this->now()], 'id=?', [$id]);
-      DB::update('payments', ['client_id' => $d['client_id']], 'invoice_id=?', [$id]);
-      Finance::saveItems('invoice_items', 'invoice_id', $id, $items);
-      Finance::refreshInvoice($id); });
-    Audit::log('crm.invoice.update', 'invoice', $id, ['total' => $d['total']]);
+    Documents::update($this->user(), 'invoice', $doc, $this->request->all());
     $this->flash('Invoice updated.');
     return $this->redirect('/invoices/'.$id); }
 
   public function markSent(int $id): Response {
     $this->doc('invoices', $id);
-    $st = DB::transaction(static function () use ($id) {
-      $inv = DB::first('SELECT * FROM invoices WHERE id=? FOR UPDATE', [$id]);
-      if ($inv['status'] !== 'draft') { return null; }
-      $s = Finance::statusFor('sent', (float) $inv['total'], (float) $inv['amount_paid'], $inv['due_date']);
-      DB::update('invoices', ['status' => $s, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
-      return $s; });
-    if ($st === null) { $this->flash('Only draft invoices can be marked as sent.', 'error'); return $this->redirect('/invoices/'.$id); }
-    Audit::log('crm.invoice.sent', 'invoice', $id, ['status' => $st]);
+    if (Documents::markSent($id) === null) { $this->flash('Only draft invoices can be marked as sent.', 'error'); return $this->redirect('/invoices/'.$id); }
     $this->flash('Invoice marked as sent.');
     return $this->redirect('/invoices/'.$id); }
 
@@ -138,18 +117,8 @@ final class InvoiceController extends CrmController {
   public function email(int $id): Response {
     $doc = $this->doc('invoices', $id);
     if ($doc['status'] === 'cancelled') { $this->flash('Cancelled invoices cannot be e-mailed.', 'error'); return $this->redirect('/invoices/'.$id); }
-    $d = $this->validate(['to' => 'required|email|max:190', 'message' => 'nullable|max:2000'], ['to' => 'Recipient']);
-    $app = company_name();
-    $link = absolute_url('/shared/invoice/'.$id.'/'.Finance::shareToken($doc));
-    $bal = max(0, (float) $doc['total'] - (float) $doc['amount_paid']);
-    $body = '<p>Hello '.e($doc['client_company'] ?: $doc['client_name']).',</p>'.($d['message'] ? '<p>'.nl2br(e($d['message'])).'</p>' : '<p>Please find your invoice <b>'.e($doc['number']).'</b> below.</p>')
-      .'<table style="border-collapse:collapse;margin:12px 0"><tr><td style="padding:4px 16px 4px 0;color:#777">Invoice</td><td><b>'.e($doc['number']).'</b></td></tr><tr><td style="padding:4px 16px 4px 0;color:#777">Total</td><td>'.e(money($doc['total'])).'</td></tr><tr><td style="padding:4px 16px 4px 0;color:#777">Balance due</td><td><b>'.e(money($bal)).'</b></td></tr><tr><td style="padding:4px 16px 4px 0;color:#777">Due date</td><td>'.e(fdate($doc['due_date'])).'</td></tr></table>';
-    Mailer::queue($d['to'], 'Invoice '.$doc['number'].' from '.$app, Mailer::template('Invoice '.$doc['number'], $body, $link, 'Download invoice (PDF)'), $doc['client_company'] ?: $doc['client_name']);
-    DB::transaction(function () use ($id, $doc, $d) {
-      if ($doc['status'] === 'draft') { $inv = DB::first('SELECT * FROM invoices WHERE id=? FOR UPDATE', [$id]); DB::update('invoices', ['status' => Finance::statusFor('sent', (float) $inv['total'], (float) $inv['amount_paid'], $inv['due_date']), 'updated_at' => $this->now()], 'id=?', [$id]); }
-      DB::insert('client_activities', ['client_id' => $doc['client_id'], 'project_id' => $doc['project_id'], 'type' => 'email', 'title' => 'Invoice '.$doc['number'].' e-mailed', 'body' => 'Sent to '.$d['to'], 'is_internal' => 0, 'occurred_at' => $this->now(), 'user_id' => $this->uid(), 'created_at' => $this->now()]); });
-    Audit::log('crm.invoice.email', 'invoice', $id, ['to' => $d['to']]);
-    $this->flash('Invoice e-mail queued to '.$d['to'].'.');
+    $to = Documents::emailInvoice($this->user(), $doc, $this->request->all());
+    $this->flash('Invoice e-mail queued to '.$to.'.');
     return $this->redirect('/invoices/'.$id); }
 
   public function pdf(int $id): Response {
