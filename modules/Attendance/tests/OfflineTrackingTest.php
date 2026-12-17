@@ -27,13 +27,17 @@ return [
     assert_true((bool) DB::value("SELECT 1 FROM audit_logs WHERE action='time.offline_resume' AND entity_id=?", [$id]), 'audited');
     T::stop($u); },
 
-  'offline tracking: the default (10 minutes) never reopens; a longer stretch counts up to the limit and stops there' => function () {
+  'offline tracking: defaults 15 min without internet, 30 min when the workspace does not answer; a longer stretch counts up to the limit' => function () {
     $u = make_user('employee', 'off2@otunit.test');
-    Settings::set('attendance.offline_minutes', null);
-    assert_eq(600, T::offlineCap(), 'default 10 minutes');
+    Settings::set('attendance.offline_minutes', null); Settings::set('attendance.server_down_minutes', null);
+    assert_eq(900, T::offlineCap(), 'no internet: 15 minutes'); assert_eq(900, T::offlineCap('network')); assert_eq(1800, T::offlineCap('server'), 'server not answering: 30 minutes');
     $id = ot_entry($u, 3 * 3600, 2 * 3600);
     T::staleTimers();
-    assert_true(T::heartbeat($u, 3600, 0, date('c', time() - 3600)) === null && !ot_row($id)['is_running'], 'not reopened with the default');
+    assert_true(T::heartbeat($u, 3600, 0, date('c', time() - 3600), null, 'network') === null && !ot_row($id)['is_running'], 'an hour without internet is not reopened');
+    $s = ot_entry($u, 1800, 1500);
+    T::staleTimers();
+    assert_true(T::heartbeat($u, 1200, 0, date('c', time() - 300), null, 'server') !== null && ot_row($s)['is_running'], '20 minutes while the workspace did not answer: reopened and counted');
+    T::stop($u);
     Settings::set('attendance.offline_minutes', '30');
     $id2 = ot_entry($u, 3600, 3600);
     $live = time() - 3600;

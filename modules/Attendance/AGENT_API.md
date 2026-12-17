@@ -225,13 +225,15 @@ time the job runs) and closes days that are over; the day stays open (`stopped`)
 back. The daily `auto_close` job (23:55) only does the same (it no longer closes today or stops a healthy entry: the day ends at
 midnight). Heartbeat `running: false` tells the app to refresh `state`.
 
-**Offline allowance** (Settings › Attendance › Count offline time up to, `attendance.offline_minutes`, 10 to 1440, default 10;
-`settings.offline_minutes` in `bootstrap` / `state`). An entry stopped for silence keeps `stale_at`. A replayed heartbeat that
+**Offline allowance** (Settings › Attendance, 10 to 1440 minutes each: `attendance.offline_minutes`, default 15, for no internet on
+the computer; `attendance.server_down_minutes`, default 30, for internet without an answer from the workspace;
+`settings.offline_minutes` / `settings.server_down_minutes` in `bootstrap` / `state`). Heartbeats queued while offline carry
+`offline: "network"` or `"server"` (merged beats: `network` wins); beats without it use the no-internet allowance. An entry stopped for silence keeps `stale_at`. A replayed heartbeat that
 follows on from that stop (its seconds start within 10 minutes of it) reopens the entry when it is the person's newest entry,
 its day is still open, its payroll month is not finalized and the stretch since the last beat that arrived live (`online_at`)
 is within the allowance; the beats then extend it, and screenshots and activity of that time are accepted. A stretch longer
 than the allowance is counted up to it (active and idle in proportion) and the entry stops there (`offline_limit`, never
-reopened). With the default (10 minutes) nothing is reopened, as before. A gap (the app was not running) is never bridged.
+reopened). A gap (the app was not running) is never bridged.
 
 **Tracker off means no time accrues (server side, also protects apps 1.3.x / 1.4.x).** A running entry is *stale* when it has
 had no heartbeat for 10 minutes (`TimeService::stale`). Then:

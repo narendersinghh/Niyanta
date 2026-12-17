@@ -177,8 +177,14 @@ final class TimeService {
    * the elapsed time. $tokenId: the beat of a device that does not run the entry (another computer tracks) never extends,
    * stops or changes it (null: nothing running here).
    */
-  /** Seconds of offline time counted once the app reconnects (Settings › Attendance: attendance.offline_minutes, 10 to 1440, default 10). */
-  public static function offlineCap(): int { return max(self::STALE_SECONDS, min(1440, (int) \Core\Settings::get('attendance.offline_minutes', 10)) * 60); }
+  /**
+   * Seconds of offline time counted once the app reconnects (Settings › Attendance). $why: what the app saw while it queued the
+   * beats: 'server' = the computer had internet but the workspace did not answer (attendance.server_down_minutes, default 30),
+   * otherwise no internet on the computer (attendance.offline_minutes, default 15). 10 to 1440 minutes each.
+   */
+  public static function offlineCap(?string $why = null): int {
+    $m = $why === 'server' ? (int) \Core\Settings::get('attendance.server_down_minutes', 30) : (int) \Core\Settings::get('attendance.offline_minutes', 15);
+    return max(self::STALE_SECONDS, min(1440, $m) * 60); }
 
   /**
    * Replayed offline heartbeats: the entry this device was tracking was stopped because no beat arrived for STALE_SECONDS
@@ -186,13 +192,13 @@ final class TimeService {
    * entry of the person, its day is still open and the stretch since the last live beat is within offlineCap(), the entry
    * runs again so the beats extend it. Returns the reopened entry, or null.
    */
-  private static function reopen(int $uid, int $active, int $idle, ?string $at, ?int $tokenId): ?array {
-    if (self::offlineCap() <= self::STALE_SECONDS) { return null; }
+  private static function reopen(int $uid, int $active, int $idle, ?string $at, ?int $tokenId, ?string $why = null): ?array {
+    if (self::offlineCap($why) <= self::STALE_SECONDS) { return null; }
     $e = DB::first('SELECT * FROM time_entries WHERE user_id=? ORDER BY started_at DESC, id DESC LIMIT 1', [$uid]);
     if (!$e || $e['is_running'] || !$e['stale_at'] || !$e['ended_at'] || ($tokenId !== null && (int) $e['agent_token_id'] !== $tokenId)) { return null; }
     $stop = strtotime($e['ended_at']); $end = $at ? (int) strtotime($at) : time(); $from = $end - max(0, $active) - max(0, $idle);
     $live = strtotime($e['online_at'] ?: $e['ended_at']);
-    if ($end <= $stop || $from - $stop > self::STALE_SECONDS || $from - $live > self::offlineCap()) { return null; }
+    if ($end <= $stop || $from - $stop > self::STALE_SECONDS || $from - $live > self::offlineCap($why)) { return null; }
     $d = substr($e['started_at'], 0, 10);
     if (Timesheets::payrollLocked($d) || DB::value('SELECT 1 FROM attendance WHERE user_id=? AND work_date=? AND clock_out IS NOT NULL LIMIT 1', [$uid, $d])) { return null; }
     DB::update('time_entries', ['is_running' => 1, 'ended_at' => null, 'duration_seconds' => 0, 'stale_at' => null], 'id=?', [$e['id']]);
@@ -200,10 +206,10 @@ final class TimeService {
     Audit::log('time.offline_resume', 'time_entry', (int) $e['id'], ['stopped_at' => $e['ended_at'], 'beat_at' => date('Y-m-d H:i:s', $end)], $uid);
     return array_merge($e, ['is_running' => 1, 'ended_at' => null, 'duration_seconds' => 0, 'stale_at' => null]); }
 
-  public static function heartbeat(int $uid, int $active, int $idle, ?string $at = null, ?int $tokenId = null): ?array {
-    return DB::transaction(static function () use ($uid, $active, $idle, $at, $tokenId): ?array {
+  public static function heartbeat(int $uid, int $active, int $idle, ?string $at = null, ?int $tokenId = null, ?string $why = null): ?array {
+    return DB::transaction(static function () use ($uid, $active, $idle, $at, $tokenId, $why): ?array {
       AttendanceService::lock($uid);
-      $e = DB::first('SELECT * FROM time_entries WHERE user_id=? AND is_running=1 ORDER BY id DESC LIMIT 1', [$uid]) ?? self::reopen($uid, $active, $idle, $at, $tokenId);
+      $e = DB::first('SELECT * FROM time_entries WHERE user_id=? AND is_running=1 ORDER BY id DESC LIMIT 1', [$uid]) ?? self::reopen($uid, $active, $idle, $at, $tokenId, $why);
       if (!$e || Tracker::foreign($e, $tokenId)) { Tracker::settle($uid); return null; }
       if ($tokenId !== null && $e['agent_token_id'] === null) { DB::update('time_entries', ['agent_token_id' => $tokenId], 'id=?', [$e['id']]); }
       $hb = strtotime($e['last_heartbeat_at'] ?: $e['started_at']);
@@ -212,7 +218,7 @@ final class TimeService {
       if ($end - max(0, $active) - max(0, $idle) - $hb > self::STALE_SECONDS) { self::stop($uid, null, 'gap', true); Tracker::settle($uid); return null; }
       /* offline allowance: the seconds after the last beat that arrived live count up to offlineCap(); a longer stretch is
          counted up to the cap (active and idle in proportion) and the entry stops there */
-      $live = strtotime($e['online_at'] ?: date('Y-m-d H:i:s', $hb)); $cap = self::offlineCap(); $cut = false;
+      $live = strtotime($e['online_at'] ?: date('Y-m-d H:i:s', $hb)); $cap = self::offlineCap($why); $cut = false;
       if ($end - $live > $cap) {
         $span = max(1, max(0, $active) + max(0, $idle)); $to = max($hb, $live + $cap); $f = max(0.0, min(1.0, ($to - ($end - $span)) / $span));
         $active = (int) round(max(0, $active) * $f); $idle = (int) round(max(0, $idle) * $f); $end = $to; $cut = true; }
