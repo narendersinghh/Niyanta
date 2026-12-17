@@ -50,6 +50,13 @@ ServerSignature Off
   </FilesMatch>
 </IfModule>
 FileETag None
+# Fallback where mod_headers or <If> is unavailable: real static files (never app responses, which run as index.php) still get a week of browser caching; mod_headers above overrides Cache-Control where it runs
+<IfModule mod_expires.c>
+  <FilesMatch "\.(css|js|svg|woff2?|ttf|png|jpe?g|webp|gif|ico)$">
+    ExpiresActive On
+    ExpiresDefault "access plus 7 days"
+  </FilesMatch>
+</IfModule>
 
 <IfModule mod_brotli.c>
   AddOutputFilterByType BROTLI_COMPRESS text/html text/css text/plain text/csv text/javascript application/javascript application/json image/svg+xml image/x-icon application/xml font/ttf

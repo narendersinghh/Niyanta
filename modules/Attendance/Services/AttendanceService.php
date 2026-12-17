@@ -48,9 +48,15 @@ final class AttendanceService {
     if (!$r || !$r['clock_in']) { return ['worked' => 0, 'break' => 0]; }
     if ($r['clock_out']) { return ['worked' => (int) $r['worked_seconds'], 'break' => (int) $r['break_seconds']]; }
     $now ??= time();
-    $br = (int) $r['break_seconds'] + (empty($r['open_break']) ? 0 : max(0, $now - strtotime($r['open_break']['start_at'])));
+    $br = self::breakSeconds($r, $now);
     $tracked = isset($r['user_id'], $r['work_date']) ? self::trackedSeconds((int) $r['user_id'], $r['work_date']) : null;
     return ['worked' => $tracked ?? max(0, $now - strtotime($r['clock_in']) - $br), 'break' => $br]; }
+
+  /** Break seconds of a day so far (live()['break'] without the tracked-time query). */
+  public static function breakSeconds(?array $r, ?int $now = null): int {
+    if (!$r || !$r['clock_in']) { return 0; }
+    if ($r['clock_out']) { return (int) $r['break_seconds']; }
+    return (int) $r['break_seconds'] + (empty($r['open_break']) ? 0 : max(0, ($now ?? time()) - strtotime($r['open_break']['start_at']))); }
 
   public static function clockIn(int $uid, string $ip, ?string $at = null): string {
     return DB::transaction(static function () use ($uid, $ip, $at): string {

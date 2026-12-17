@@ -28,7 +28,6 @@ final class Tracker {
     $tot = DB::first('SELECT COALESCE(SUM('.TimeService::secondsSql().'),0) AS tracked, COALESCE(SUM(GREATEST(0, CAST(idle_seconds AS SIGNED) - CAST(discarded_seconds AS SIGNED))),0) AS idle, COUNT(*) AS n FROM time_entries WHERE user_id=? AND status<>\'pending\' AND started_at>=? AND started_at<?', [$uid, $today.' 00:00:00', date('Y-m-d', strtotime('+1 day')).' 00:00:00']);
     $tracked = (int) $tot['tracked']; $idle = min($tracked, (int) $tot['idle']);
     $last = DB::first('SELECT te.project_id, te.task_id, te.description, p.name AS project_name, t.title AS task_title FROM time_entries te LEFT JOIN projects p ON p.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id WHERE te.user_id=? ORDER BY te.started_at DESC, te.id DESC LIMIT 1', [$uid]);
-    $device = $run && $run['agent_token_id'] ? DB::first('SELECT name, device_os FROM agent_tokens WHERE id=?', [$run['agent_token_id']]) : null;
     $pj = feature_on('projects');
     $da = TimeService::dayActivity($uid, $today);
     return ['state' => $state, 'label' => self::STATES[$state], 'server_time' => date('c'),
@@ -36,9 +35,9 @@ final class Tracker {
         'paused_since' => $att && !empty($att['open_break']) ? date('c', strtotime($att['open_break']['start_at'])) : null],
       'running' => $run ? ['id' => (int) $run['id'], 'started_at' => date('c', strtotime($run['started_at'])), 'elapsed' => TimeService::elapsed($run), 'idle_seconds' => (int) $run['idle_seconds'], 'discarded_seconds' => (int) $run['discarded_seconds'],
         'project_id' => $pj && $run['project_id'] ? (int) $run['project_id'] : null, 'project' => $pj ? $run['project_name'] : null, 'task_id' => $pj && $run['task_id'] ? (int) $run['task_id'] : null, 'task' => $pj ? $run['task_title'] : null,
-        'description' => $run['description'], 'source' => $run['source'], 'device' => $device['name'] ?? null, 'device_os' => $device['device_os'] ?? null, 'here' => $tokenId === null ? null : self::owns($run, $tokenId), 'last_heartbeat_at' => $run['last_heartbeat_at'] ? date('c', strtotime($run['last_heartbeat_at'])) : null] : null,
+        'description' => $run['description'], 'source' => $run['source'], 'device' => $run['agent_token_id'] ? $run['device_name'] : null, 'device_os' => $run['agent_token_id'] ? $run['device_os'] : null, 'here' => $tokenId === null ? null : self::owns($run, $tokenId), 'last_heartbeat_at' => $run['last_heartbeat_at'] ? date('c', strtotime($run['last_heartbeat_at'])) : null] : null,
       'last' => $last ? ['project_id' => $pj && $last['project_id'] ? (int) $last['project_id'] : null, 'project' => $pj ? $last['project_name'] : null, 'task_id' => $pj && $last['task_id'] ? (int) $last['task_id'] : null, 'task' => $pj ? $last['task_title'] : null, 'description' => $last['description']] : null,
-      'totals' => ['tracked' => $tracked, 'active' => $tracked - $idle, 'idle' => $idle, 'paused' => AttendanceService::live($att)['break'], 'entries' => (int) $tot['n'],
+      'totals' => ['tracked' => $tracked, 'active' => $tracked - $idle, 'idle' => $idle, 'paused' => AttendanceService::breakSeconds($att), 'entries' => (int) $tot['n'],
         'activity' => $da['pct'], 'meeting' => $da['meeting']]]; }
 
   /** Is the entry this device token's own? (time_entries.agent_token_id; a legacy entry without a token belongs to any device, the first heartbeat claims it) */
@@ -68,7 +67,7 @@ final class Tracker {
    */
   public static function settle(int $uid, ?string $alive = null, ?int $from = null): void {
     /* fast path (every poll and page view): nothing running and no open day before today means nothing to settle, so no transaction or user lock */
-    if (!DB::value('SELECT 1 FROM time_entries WHERE user_id=? AND is_running=1 LIMIT 1', [$uid]) && !DB::value('SELECT 1 FROM attendance WHERE user_id=? AND clock_out IS NULL AND clock_in IS NOT NULL AND work_date<? LIMIT 1', [$uid, date('Y-m-d')])) { return; }
+    if (!DB::value('SELECT EXISTS(SELECT 1 FROM time_entries WHERE user_id=? AND is_running=1) OR EXISTS(SELECT 1 FROM attendance WHERE user_id=? AND clock_out IS NULL AND clock_in IS NOT NULL AND work_date<?)', [$uid, $uid, date('Y-m-d')])) { return; }
     DB::transaction(static function () use ($uid, $alive, $from): void {
       AttendanceService::lock($uid);
       $now = time(); $today = date('Y-m-d', $now); $mid = strtotime($today.' 00:00:00');
