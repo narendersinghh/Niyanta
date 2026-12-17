@@ -45,6 +45,7 @@ final class AccountController extends Controller {
   /** Avatars are private files; any signed-in user may view colleagues' avatars. */
   public function showAvatar(string $file): Response {
     if (!preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp|gif)$/', $file)) { return Response::error(404, 'Not found'); }
+    \Core\Session::release(); /* read-only: a page of avatars loads in parallel and must not queue on the session lock */
     $row = DB::first('SELECT avatar FROM users WHERE avatar LIKE ? LIMIT 1', ['avatars/%/'.$file]);
     if (!$row) { return Response::error(404, 'Not found'); }
     return Response::file(Storage::path($row['avatar']), $file, null, true)->header('Cache-Control', 'private, max-age=86400'); } }

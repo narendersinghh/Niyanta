@@ -66,7 +66,7 @@ final class TimeService {
    * web pages and the top bar never show it as running; $settle = false inside the tracker's own actions (settled already).
    */
   public static function running(int $uid, bool $settle = true): ?array {
-    $sql = 'SELECT te.*, p.name AS project_name, p.color AS project_color, t.title AS task_title, ag.name AS device_name FROM time_entries te LEFT JOIN projects p ON p.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id LEFT JOIN agent_tokens ag ON ag.id=te.agent_token_id WHERE te.user_id=? AND te.is_running=1 ORDER BY te.id DESC LIMIT 1';
+    $sql = 'SELECT te.*, p.name AS project_name, p.color AS project_color, t.title AS task_title, ag.name AS device_name, ag.device_os FROM time_entries te LEFT JOIN projects p ON p.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id LEFT JOIN agent_tokens ag ON ag.id=te.agent_token_id WHERE te.user_id=? AND te.is_running=1 ORDER BY te.id DESC LIMIT 1';
     $r = DB::first($sql, [$uid]);
     if ($r && $settle && self::stale($r)) { Tracker::settle($uid); $r = DB::first($sql, [$uid]); }
     return $r; }

@@ -20,8 +20,9 @@ const ln=$("[data-ls-line]",c);if(ln)ln.innerHTML=line(j,side);const en=$("[data
 const up=$("[data-ls-updated]",c);if(up)up.textContent="Updated "+new Date().toLocaleTimeString([],{hour:"numeric",minute:"2-digit",hour12:document.documentElement.dataset.clock!=="24"})});
 const tiles=j=>{[["active","active"],["idle","idle"],["paused","paused"],["tracked","tracked"]].forEach(([k,a])=>{const el=$("[data-ls-"+a+"]");if(el)el.textContent=hm(j.totals[k])});
 const pg=$("[data-ls-prog]"),pc=$("[data-ls-pct]");if(pg&&+pg.dataset.target){const v=Math.min(100,Math.round(100*j.totals.tracked/pg.dataset.target));pg.style.width=v+"%";pg.parentNode.setAttribute("aria-valuenow",v);if(pc)pc.textContent=v+"%"}};
-let busy=false;const poll=async()=>{if(busy||d.hidden)return;busy=true;try{const j=await N().req("time/status");paint(j);tiles(j)}catch(e){}finally{busy=false}};
-setInterval(poll,30000);d.addEventListener("visibilitychange",()=>{if(!d.hidden)poll()})}
+/* paused while the tab is hidden; back on view only when the last answer is older than 20 s; after a failure (busy host) waits 1, 2, 4 ... up to 10 minutes */
+let busy=false,last=Date.now(),fail=0,wait=0;const poll=async()=>{if(busy||d.hidden||Date.now()<wait)return;busy=true;try{const n=N(),j=await(n.poll?n.poll("time/status"):n.req("time/status"));last=Date.now();fail=0;wait=0;paint(j);tiles(j)}catch(e){fail++;wait=Date.now()+Math.min(600000,30000*2**(fail-1))}finally{busy=false}};
+setInterval(poll,30000);d.addEventListener("visibilitychange",()=>{if(!d.hidden&&Date.now()-last>=20000)poll()})}
 /* folded sections ([data-hash-open] details) open when the address points at them or into them, e.g. /time#desktop or #connect */
 const HO=()=>{const h=location.hash.slice(1),t=h&&d.getElementById(h),x=t&&(t.matches("details[data-hash-open]")?t:t.closest("details[data-hash-open]"));if(x){x.open=true;setTimeout(()=>t.scrollIntoView({block:"start"}),0)}};HO();addEventListener("hashchange",HO);
 /* hub tabs scroll sideways on small screens: bring the current tab into view */

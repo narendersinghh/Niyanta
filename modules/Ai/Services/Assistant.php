@@ -51,6 +51,7 @@ final class Assistant {
       for ($round = 1; $round <= self::MAX_ROUNDS; $round++) {
         $left = self::DEADLINE - (int) (microtime(true) - $start);
         if ($left < 8) { break; }
+        \Core\App::releaseDb(); /* the provider answers in seconds to a minute: do not hold one of the host's few MySQL connections meanwhile (the next query reconnects) */
         $r = $p->chat($system, $msgs, $tools, $opts + ['timeout' => $left]);
         $in += $r['in']; $out += $r['out']; $served = $r['model'] ?: $served;
         if (!$r['calls']) { $answer = $r['text']; break; }

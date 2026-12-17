@@ -54,7 +54,8 @@ final class App {
     $req = Request::capture();
     set_exception_handler(static fn (\Throwable $e) => self::handleException($e, $req));
     self::boot();
-    Session::start();
+    /* the desktop tracker API authenticates with a bearer token and sends no cookie: a session there would only create a new empty session file per request */
+    if (!str_starts_with($req->path(), '/api/agent/')) { Session::start(); }
     $r = self::router();
     if (!self::installed()) { Installer::routes($r); }
     else {
@@ -63,8 +64,16 @@ final class App {
       require NY_ROOT.'/core/routes.php';
       Modules::registerRoutes($r); }
     $r->dispatch($req)->send();
+    /* the response is complete: free the session lock before deferred work and AutoCron, or the browser's next request waits for them */
+    Session::release();
     self::runDeferred();
     if (self::installed()) { AutoCron::afterResponse(); } }
+
+  /**
+   * Close the database connection now (the next query reconnects): for long work that needs no database, such as streaming a
+   * file, so a slow client does not hold one of the host's few MySQL connections.
+   */
+  public static function releaseDb(): void { if (is_array($c = self::config('db'))) { DB::init($c); } }
 
   /** Run work after the response has reached the browser (PHP-FPM / LiteSpeed), e.g. sending mail; elsewhere (and in CLI) it runs at once. */
   public static function defer(callable $fn): void {
