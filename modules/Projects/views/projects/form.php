@@ -9,16 +9,20 @@ $sec = static fn (string $ic, string $color, string $title, string $help) => '<d
 ?>
 <div class="pj">
 <?= partial('partials/page_head', ['title' => $id ? 'Edit project' : 'New project', 'subtitle' => $id ? 'Update the plan, budget and team for '.$pr['name'].'.' : 'Set up the scope, team and budget, everything can be changed later.', 'crumbs' => [['Work'], ['Projects', '/projects'], $id ? [$pr['name'], '/projects/'.$id] : ['New project']]]) ?>
-<form method="post" action="<?= e(url($id ? '/projects/'.$id : '/projects')) ?>"><?= csrf_field() ?>
+<form method="post" action="<?= e(url($id ? '/projects/'.$id : '/projects')) ?>" data-pj-form="<?= $id ? 'edit' : 'new' ?>"><?= csrf_field() ?>
   <div class="grid g-side">
     <div class="stack">
       <section class="card form">
-        <?= $sec('folder', 'lav', 'Basics', 'Name the project and link it to a client.') ?>
+        <?= $sec('folder', 'lav', 'Basics', $services ? 'Pick a client and a service: the name fills in as “Client – Service”.' : 'Name the project and link it to a client.') ?>
         <div class="form-grid">
           <div class="field full<?= error_for('name') ? ' has-error' : '' ?>"><label for="p-name">Project name *</label><input id="p-name" type="text" name="name" value="<?= e($v('name')) ?>" required maxlength="190" placeholder="e.g. Website redesign" autofocus><?= error_for('name') ?></div>
           <?php if ($crm): ?>
-          <div class="field<?= error_for('client_id') ? ' has-error' : '' ?>"><label for="p-client">Client</label><select id="p-client" name="client_id"><option value="">Internal / no client</option><?php foreach ($clients as $cid => $cn): ?><option value="<?= (int) $cid ?>"<?= selected($cid, $v('client_id')) ?>><?= e($cn) ?></option><?php endforeach ?></select><div class="hint">Leave empty for internal work.</div><?= error_for('client_id') ?></div>
+          <div class="field<?= error_for('client_id') ? ' has-error' : '' ?>"><label for="p-client">Client</label><select id="p-client" name="client_id"><option value="">Internal / no client</option><?php foreach ($clients as $cid => $cn): ?><option value="<?= (int) $cid ?>" data-name="<?= e($clientNames[$cid]) ?>"<?= selected($cid, $v('client_id')) ?>><?= e($cn) ?></option><?php endforeach ?></select><div class="hint">Leave empty for internal work.</div><?= error_for('client_id') ?></div>
           <?php else: ?><input type="hidden" name="client_id" value="<?= e($v('client_id')) ?>"><?php endif ?>
+          <?php if ($services): ?>
+          <div class="field<?= error_for('service_id') ? ' has-error' : '' ?>"><label for="p-service">Service</label><select id="p-service" name="service_id"><option value="">No service</option><?php foreach ($services as $sid => $s): ?><option value="<?= (int) $sid ?>" data-name="<?= e($s['name']) ?>" data-desc="<?= e((string) $s['description']) ?>" data-color="<?= e($s['color']) ?>"<?= selected($sid, $v('service_id')) ?>><?= e($s['name']).($s['status'] === 'archived' ? ' (archived)' : '') ?></option><?php endforeach ?></select><div class="hint">What you are delivering<?= can('projects.manage') ? ', <a href="'.e(url('/services')).'">manage services</a>' : '' ?>.</div><?= error_for('service_id') ?></div>
+          <?php elseif ($v('service_id')): ?><input type="hidden" name="service_id" value="<?= e($v('service_id')) ?>"><?php elseif (!$id): ?>
+          <div class="field"><label>Service</label><p class="hint"><a href="<?= e(url('/services')) ?>">Add services</a> (SEO, Website development…) to create projects per client and service.</p></div><?php endif ?>
           <div class="field<?= error_for('code') ? ' has-error' : '' ?>"><label for="p-code">Project code</label><input id="p-code" type="text" name="code" value="<?= e($v('code')) ?>" maxlength="30" placeholder="e.g. WEB-24"><div class="hint">Short reference, letters, numbers, dot, dash or underscore.</div><?= error_for('code') ?></div>
         </div>
       </section>

@@ -105,7 +105,7 @@ $moreMenu = Ui::more([
     </div>
     <?php if ($projOn): ?>
     <div class="card">
-      <div class="card-head"><h3>Projects</h3><span class="crm-count"><?= count($projects) ?></span></div>
+      <div class="card-head"><h3>Projects</h3><?php if ($svcBulk): ?><span class="flex"><span class="crm-count"><?= count($projects) ?></span><button type="button" class="btn sm soft" data-modal="svc-bulk"><?= icon('copy', 'sm') ?> From services</button></span><?php else: ?><span class="crm-count"><?= count($projects) ?></span><?php endif ?></div>
       <?php if (!$projects): ?><p class="muted small mb0">No projects for this client yet.</p><?php else: ?>
       <div class="list"><?php foreach ($projects as $pr): ?>
         <a class="list-item" href="<?= e(url('/projects/'.$pr['id'])) ?>">
@@ -116,6 +116,7 @@ $moreMenu = Ui::more([
       <?php endforeach ?></div>
       <?php endif ?>
     </div>
+    <?php if ($svcBulk): ?><?= partial('projects::services/bulk_dialog', ['services' => $svcBulk, 'fixedClient' => ['id' => $cid, 'name' => $label], 'openServices' => $svcOpen, 'return' => $base]) ?><?php endif ?>
     <?php endif ?>
   </div>
   <div class="stack">
