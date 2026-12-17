@@ -111,7 +111,8 @@ ok(!/redirect: 'follow'|net\.fetch\(|\bfetch\(/.test(strip(code)), 'no net.fetch
 has('src/main/api.js', /const MAX_JSON = /, 'response size cap');
 has('src/main/api.js', /useSessionCookies: false/, 'no session cookies');
 has('src/main/api.js', /'User-Agent': userAgent\(\)/, 'user agent with the app version');
-has('src/main/queue.js', /backoff\(\) \{ return this\.flushing \? 2000 : Math\.min\(300000, 3000 \* Math\.pow\(2, Math\.min\(this\.failures, 7\)\)\) \* \(0\.8 \+ Math\.random\(\) \* 0\.4\); \}/, 'exponential backoff with jitter, capped');
+has('src/main/queue.js', /backoff\(\) \{ return this\.flushing \? 2000 : Math\.min\(300000, Math\.max\(this\.busy \? 15000 : 0, 3000 \* Math\.pow\(2, Math\.min\(this\.failures, 7\)\)\)\) \* \(0\.5 \+ Math\.random\(\)\); \}/, 'exponential backoff with jitter, capped (from 15 s when the server is busy)');
+has('src/main/queue.js', /this\.kick\(busy && !this\.flushing \? Math\.random\(\) \* 30000 : 0\)/, 'resend after a server outage spread over 0-30 s');
 has('src/main/updater.js', /safeFileName\(f\.name, \['zip'\]\)/, 'macOS zip name sanitised');
 has('src/main/updater.js', /safeFileName\(f\.name, EXTS\)/, 'installer name sanitised');
 ok((src['src/main/updater.js'].match(/su\.sha512File\(/g) || []).length >= 2, 'sha512 checked for the macOS zip and the manual installer');
