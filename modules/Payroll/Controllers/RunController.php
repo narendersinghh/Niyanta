@@ -36,7 +36,7 @@ final class RunController extends Controller {
   public function show(int $id): Response {
     $run = DB::first('SELECT r.*, c.name AS creator, f.name AS finalizer FROM payroll_runs r LEFT JOIN users c ON c.id=r.created_by LEFT JOIN users f ON f.id=r.finalized_by WHERE r.id=?', [$id]) ?? $this->abort(404, 'Payroll run not found.');
     $scope = PayrollAccess::scope('s.user_id');
-    if ($scope && $run['status'] !== 'draft') { Audit::log('access.denied', 'payroll_run', $id, ['area' => 'payroll.run', 'status' => $run['status']]); $this->abort(403, 'This run is finalized. Only payroll managers can open it.'); }
+    if ($scope && $run['status'] !== 'draft') { Audit::logLimited('access.denied', 'payroll_run', $id, ['area' => 'payroll.run', 'status' => $run['status']]); $this->abort(403, 'This run is finalized. Only payroll managers can open it.'); }
     [$sw, $sp] = $scope ?? ['1=1', []];
     $q = $this->request->str('q');
     $where = "s.run_id=? AND $sw"; $params = [$id, ...$sp];

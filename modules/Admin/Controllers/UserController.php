@@ -68,6 +68,7 @@ final class UserController extends Controller {
       $d['password_hash'] = Auth::hash($pass); }
     DB::update('users', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     if ($pass !== '' || $d['status'] !== 'active' || (int) $d['role_id'] !== (int) $u['role_id']) { Auth::bumpSessions($id); }
+    if ($pass !== '') { Auth::revokeDevices($id); }
     Audit::log('user.update', 'user', $id, ['changed' => array_keys(array_diff_assoc(array_map('strval', array_intersect_key($d, $u)), array_map('strval', array_intersect_key($u, $d))))]);
     $this->flash('User updated.');
     return $this->redirect('/admin/users'); }
@@ -118,7 +119,8 @@ final class UserController extends Controller {
     $u = $this->findOr404('users', $id);
     $this->guardTarget($u);
     Auth::bumpSessions($id);
-    Audit::log('user.sessions_revoked', 'user', $id);
+    $dev = Auth::revokeDevices($id);
+    Audit::log('user.sessions_revoked', 'user', $id, ['devices' => $dev]);
     $this->flash('All sessions for this user were signed out.');
     return $this->back(); }
 

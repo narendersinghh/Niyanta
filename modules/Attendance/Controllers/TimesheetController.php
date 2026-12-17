@@ -60,7 +60,7 @@ final class TimesheetController extends BaseController {
     $u = $this->user();
     if ($userId === (int) $u['id']) { return $this->redirect('/timesheets?week='.$this->weekParam()); }
     $p = DB::first('SELECT id, name, avatar, designation, manager_id FROM users WHERE id=? LIMIT 1', [$userId]) ?? $this->abort(404, 'Person not found.');
-    if (!(($this->can('attendance.timesheets.approve') || $this->can('attendance.view_all')) && Team::includes($u, $userId))) { Audit::log('access.denied', 'user', $userId, ['area' => 'timesheets']); $this->abort(403, 'You cannot view this timesheet.'); }
+    if (!(($this->can('attendance.timesheets.approve') || $this->can('attendance.view_all')) && Team::includes($u, $userId))) { Audit::logLimited('access.denied', 'user', $userId, ['area' => 'timesheets']); $this->abort(403, 'You cannot view this timesheet.'); }
     $ws = $this->weekParam();
     $v = $this->weekView($p, $ws, false);
     return $this->view('attendance::timesheets/show', ['title' => 'Timesheet: '.$p['name'], 'people' => $this->peers(), 'projects' => $v['manage'] ? T::projects(DB::first('SELECT * FROM users WHERE id=?', [$userId])) : []] + $v); }
@@ -73,7 +73,7 @@ final class TimesheetController extends BaseController {
   /** The entry, if the viewer may review its owner (403 and audited otherwise; 404 when missing). */
   private function reviewable(int $id): array {
     $e = R::find($id) ?? $this->abort(404, 'Time entry not found.');
-    if (!TS::canReview($this->user(), (int) $e['user_id'])) { Audit::log('access.denied', 'time_entry', $id, ['area' => 'time.review']); $this->abort(403, 'You cannot review this time entry.'); }
+    if (!TS::canReview($this->user(), (int) $e['user_id'])) { Audit::logLimited('access.denied', 'time_entry', $id, ['area' => 'time.review']); $this->abort(403, 'You cannot review this time entry.'); }
     return $e; }
 
   public function rejectEntry(int $id): Response {
@@ -89,7 +89,7 @@ final class TimesheetController extends BaseController {
   public function reviewDay(): Response {
     $d = $this->validate(['user_id' => 'required|integer', 'date' => 'required|date', 'decision' => 'required|in:approved,rejected', 'note' => ($this->request->str('decision') === 'rejected' ? 'required' : 'nullable').'|max:500'], ['note' => 'Reason']);
     $uid = (int) $d['user_id'];
-    if (!TS::canReview($this->user(), $uid)) { Audit::log('access.denied', 'user', $uid, ['area' => 'time.review_day']); $this->abort(403, 'You cannot review this person\'s time.'); }
+    if (!TS::canReview($this->user(), $uid)) { Audit::logLimited('access.denied', 'user', $uid, ['area' => 'time.review_day']); $this->abort(403, 'You cannot review this person\'s time.'); }
     return $this->act(function () use ($uid, $d): string {
       $n = R::day($this->user(), $uid, (string) $d['date'], (string) $d['decision'], $d['note'] ?? null);
       return ($d['decision'] === 'rejected' ? 'Day rejected: ' : 'Day approved: ').$n.' entr'.($n === 1 ? 'y' : 'ies').'.'.($d['decision'] === 'rejected' ? ' The employee has been notified.' : ''); }); } }

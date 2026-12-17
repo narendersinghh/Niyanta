@@ -178,6 +178,9 @@ final class SettingsController extends Controller {
   /** Emergency: sign out every other user by bumping their session version. */
   public function logoutAll(): Response {
     $n = DB::query('UPDATE users SET session_version=session_version+1 WHERE id<>?', [$this->uid()])->rowCount();
-    Audit::log('security.logout_all', 'user', null, ['users' => $n]);
+    /* desktop trackers too: their device tokens do not depend on the web session */
+    $dev = 0;
+    try { foreach (DB::column('SELECT DISTINCT user_id FROM agent_tokens WHERE revoked_at IS NULL AND user_id<>?', [$this->uid()]) as $uid) { $dev += Auth::revokeDevices((int) $uid); } } catch (\Throwable $e) { error_log('logoutAll devices: '.$e->getMessage()); }
+    Audit::log('security.logout_all', 'user', null, ['users' => $n, 'devices' => $dev]);
     $this->flash("Signed out $n other user(s) on every device. You stay signed in.");
     return $this->redirect('/admin/settings/users'); } }
