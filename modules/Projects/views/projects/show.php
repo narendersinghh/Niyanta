@@ -34,6 +34,7 @@ $vars = get_defined_vars();
         <?php if (in_array($pr['priority'], ['high', 'urgent'], true)): ?><?= badge($pr['priority'], PS::PRIORITIES[$pr['priority']].' priority') ?><?php endif ?>
         <?php if ($pr['code']): ?><span class="mono"><?= e($pr['code']) ?></span><?php endif ?>
         <span><?= icon('briefcase', 'sm') ?> <?= PS::client($pr['client_id'] ? (int) $pr['client_id'] : null, $pr['client_name']) ?></span>
+        <?php if ($pr['service_name']): ?><a class="pill pill-<?= e($pr['service_color']) ?> svc-pill" href="<?= e(url('/projects?service='.(int) $pr['service_id'])) ?>" title="Service: show all <?= e($pr['service_name']) ?> projects"><?= icon('layers', 'sm') ?> <?= e($pr['service_name']) ?></a><?php endif ?>
         <span><?= icon('calendar', 'sm') ?> <?= e(fdate($pr['start_date'], 'd M')) ?> – <?= e(fdate($pr['deadline'])) ?> <span class="pill pill-<?= e($tone) ?>"><?= e($cd) ?></span></span>
         <?php if ($pr['manager_name']): ?><span title="Project manager"><?= avatar($pr['manager_name'], $pr['manager_avatar'], 'sm') ?> <?= e($pr['manager_name']) ?></span><?php endif ?>
         <span class="mini-prog" title="<?= $done ?> of <?= $total ?> tasks done"><span class="progress"><span style="width:<?= (int) $pr['progress'] ?>%"></span></span><b><?= (int) $pr['progress'] ?>%</b></span>

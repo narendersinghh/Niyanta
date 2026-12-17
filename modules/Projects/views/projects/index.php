@@ -1,13 +1,16 @@
 <?php
 use Modules\Projects\Services\ProjectService as PS;
-$f = ['client' => (string) ($_GET['client'] ?? ''), 'q' => (string) ($_GET['q'] ?? ''), 'due' => $overdueOnly ? 'overdue' : ''];
+$f = ['client' => (string) ($_GET['client'] ?? ''), 'service' => $service, 'q' => (string) ($_GET['q'] ?? ''), 'due' => $overdueOnly ? 'overdue' : ''];
 $total = $tabCounts[$tab];
 $inact = $tab === 'inactive';
 $clear = url('/projects?view='.$viewMode.($tab !== 'active' ? '&tab='.$tab : ''));
 $tabDef = ['active' => ['Active', 'zap', ''], 'on_hold' => ['On hold', 'clock', ''], 'inactive' => ['Inactive', 'pause', 'Projects marked inactive, and open projects of inactive clients'], 'completed' => ['Completed', 'check-circle', '']];
 $manage = can('projects.manage');
 $today = date('Y-m-d');
-$actions = $manage ? '<a class="btn primary" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : '';
+$actions = $manage ? '<a class="btn ghost" href="'.e(url('/services')).'">'.icon('layers', 'sm').' Services</a>'.($bulkClients ? '<button type="button" class="btn soft" data-modal="svc-bulk">'.icon('copy', 'sm').' From services</button>' : '').'<a class="btn primary" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : '';
+$svc = array_column($services, null, 'id');
+/** Service pill linking to the list filtered by that service. */
+$svcPill = static fn (array $pr) => $pr['service_id'] && $pr['service_name'] ? '<a class="pill pill-'.e($pr['service_color']).' svc-pill" href="'.e(query_merge(['service' => (int) $pr['service_id'], 'page' => null])).'" title="Show '.e($pr['service_name']).' projects">'.icon('layers', 'sm').' '.e($pr['service_name']).'</a>' : '';
 $initials = static fn (string $n) => mb_strtoupper(implode('', array_map(static fn ($w) => mb_substr($w, 0, 1), array_slice(preg_split('/\s+/', trim($n)) ?: [], 0, 2))));
 /** [used, budget, pct] or null, cost = billable hours × hourly rate. */
 $budget = static function (array $pr) use ($sec): ?array {
@@ -32,8 +35,10 @@ $showClient = PS::on('crm') || $clients;
   <?php if ($overdueOnly): ?><input type="hidden" name="due" value="overdue"><?php endif ?>
   <label class="search-in"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Search name, code or client" aria-label="Search projects"></label>
   <?php if ($clients): ?><select name="client" data-autosubmit aria-label="Client"><option value="">All clients</option><?php foreach ($clients as $cid => $n): ?><option value="<?= (int) $cid ?>"<?= selected($cid, $f['client']) ?>><?= e($n) ?></option><?php endforeach ?></select><?php endif ?>
+  <?php if ($services): ?><select name="service" data-autosubmit aria-label="Service"><option value="">All services</option><?php foreach ($services as $s): ?><option value="<?= (int) $s['id'] ?>"<?= selected($s['id'], $service) ?>><?= e($s['name']).($s['status'] === 'archived' ? ' (archived)' : '') ?></option><?php endforeach ?><option value="none"<?= selected('none', $service) ?>>No service</option></select><?php endif ?>
   <?= per_page_select($viewMode === 'table' ? 20 : 12, 'projects') ?>
   <?php if ($overdueOnly): ?><span class="pill pill-peach">Past deadline</span><?php endif ?>
+  <?php if (isset($svc[$service])): ?><span class="pill pill-<?= e($svc[$service]['color']) ?>"><?= icon('layers', 'sm') ?> <?= e($svc[$service]['name']) ?></span><?php endif ?>
   <?php if (array_filter($f)): ?><a class="clear" href="<?= e($clear) ?>">Clear filters</a><?php endif ?>
   <noscript><button class="btn ghost sm">Apply</button></noscript>
   <nav class="tabs view-toggle ml-a" aria-label="Layout">
@@ -55,7 +60,7 @@ $showClient = PS::on('crm') || $clients;
       </div>
       <div class="ring pring" style="--v:<?= (int) $pr['progress'] ?>" data-label="<?= (int) $pr['progress'] ?>%" role="img" aria-label="<?= (int) $pr['progress'] ?>% complete"></div>
     </div>
-    <div class="pc-pills"><?= PS::statusMenu($pr, $manage, $inact && $pr['status'] !== 'inactive') ?><?php if (in_array($pr['priority'], ['high', 'urgent'], true)): ?><?= badge($pr['priority'], PS::PRIORITIES[$pr['priority']].' priority') ?><?php endif ?></div>
+    <div class="pc-pills"><?= PS::statusMenu($pr, $manage, $inact && $pr['status'] !== 'inactive') ?><?= $svcPill($pr) ?><?php if (in_array($pr['priority'], ['high', 'urgent'], true)): ?><?= badge($pr['priority'], PS::PRIORITIES[$pr['priority']].' priority') ?><?php endif ?></div>
     <div class="pc-stats">
       <div class="pc-stat"><span>Tasks done</span><b><?= (int) $c['done'] ?> / <?= (int) $c['total'] ?></b></div>
       <div class="pc-stat"><span><?= $pr['deadline'] ? e(fdate($pr['deadline'], 'd M Y')) : 'Deadline' ?></span><b class="<?= e($tone) ?>"><?= e($cd) ?></b></div>
@@ -83,11 +88,12 @@ $showClient = PS::on('crm') || $clients;
 <?php else: ?>
 <div class="card">
   <div class="table-wrap"><table class="table ptable">
-    <thead><tr><th>Project</th><?php if ($showClient): ?><th>Client</th><?php endif ?><th>Manager</th><th>Team</th><th class="num-r">Tasks</th><th>Progress</th><th class="num-r">Budget</th><th>Deadline</th><th>Status</th></tr></thead>
+    <thead><tr><th>Project</th><?php if ($showClient): ?><th>Client</th><?php endif ?><?php if ($services): ?><th>Service</th><?php endif ?><th>Manager</th><th>Team</th><th class="num-r">Tasks</th><th>Progress</th><th class="num-r">Budget</th><th>Deadline</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $pr): $c = $counts[$pr['id']] ?? ['total' => 0, 'done' => 0]; $ms = $members[$pr['id']] ?? []; [$cd, $tone] = PS::countdown($pr['deadline'], $pr['status']); $bu = $budget($pr); ?>
       <tr class="ac-<?= e($pr['color']) ?>">
         <td class="wrap"><a class="row-link pname" href="<?= e(url('/projects/'.$pr['id'])) ?>"><span class="p-ic"><?= e($initials($pr['name'])) ?></span><span><?= e($pr['name']) ?><?php if ($pr['code']): ?><span class="xs muted mono db"><?= e($pr['code']) ?></span><?php endif ?></span></a></td>
         <?php if ($showClient): ?><td><?= PS::client($pr['client_id'] ? (int) $pr['client_id'] : null, $pr['client_name'], '-') ?></td><?php endif ?>
+        <?php if ($services): ?><td><?= $svcPill($pr) ?: '<span class="muted">-</span>' ?></td><?php endif ?>
         <td><?php if ($pr['manager_name']): ?><span class="tcell"><?= avatar($pr['manager_name'], $pr['manager_avatar'], 'sm') ?> <?= e($pr['manager_name']) ?></span><?php else: ?><span class="muted">-</span><?php endif ?></td>
         <td><?= PS::stack($ms, 3, '-') ?></td>
         <td class="num-r"><?= (int) $c['done'] ?>/<?= (int) $c['total'] ?></td>
@@ -101,4 +107,5 @@ $showClient = PS::on('crm') || $clients;
   <?= pager($p) ?>
 </div>
 <?php endif ?>
+<?php if ($bulkClients): ?><?= partial('projects::services/bulk_dialog', ['services' => array_filter($services, static fn ($s) => $s['status'] === 'active'), 'clients' => $bulkClients, 'return' => '/projects']) ?><?php endif ?>
 </div>

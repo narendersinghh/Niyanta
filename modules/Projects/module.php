@@ -1,10 +1,10 @@
 <?php
-use Modules\Projects\Controllers\{BriefController, ProjectController, TaskController, MilestoneController, ChangeRequestController, WorkReportController};
+use Modules\Projects\Controllers\{BriefController, ProjectController, ServiceController, TaskController, MilestoneController, ChangeRequestController, WorkReportController};
 use Modules\Projects\Services\{ProjectAccess, ProjectService, Widgets};
 
 return [
   'key' => 'projects', 'name' => 'Project & Work Management', 'icon' => 'folder', 'order' => 20, 'version' => '1.0.0',
-  'description' => 'Projects, rich text project briefs, milestones, tasks & subtasks, Kanban, dependencies, comments, attachments, change requests and work reports.',
+  'description' => 'Projects, services catalogue, rich text project briefs, milestones, tasks & subtasks, Kanban, dependencies, comments, attachments, change requests and work reports.',
   'permissions' => [
     'projects.view' => ['label' => 'View projects they are a member of', 'roles' => ['manager', 'employee']],
     'projects.view_all' => ['label' => 'View all projects', 'roles' => []],
@@ -28,6 +28,13 @@ return [
     $r->get('/projects', [ProjectController::class, 'index'], $view);
     $r->get('/projects/create', [ProjectController::class, 'create'], 'projects.manage');
     $r->post('/projects', [ProjectController::class, 'store'], 'projects.manage');
+    /* Services catalogue; projects per service × client need Client Management */
+    $r->post('/projects/bulk', [ServiceController::class, 'bulk'], ['perm' => 'projects.manage', 'feature' => 'clients']);
+    $r->get('/services', [ServiceController::class, 'index'], 'projects.manage');
+    $r->post('/services', [ServiceController::class, 'store'], 'projects.manage');
+    $r->post('/services/{id}', [ServiceController::class, 'update'], 'projects.manage');
+    $r->post('/services/{id}/status', [ServiceController::class, 'status'], 'projects.manage');
+    $r->post('/services/{id}/delete', [ServiceController::class, 'destroy'], 'projects.manage');
     $r->get('/projects/{id}', [ProjectController::class, 'show'], $view);
     $r->get('/projects/{id}/edit', [ProjectController::class, 'edit'], 'projects.manage');
     $r->post('/projects/{id}', [ProjectController::class, 'update'], 'projects.manage');
