@@ -137,7 +137,7 @@ final class AgentController extends Controller {
   public function status(): Response { return $this->bootstrap(); }
 
   public function state(): Response {
-    return $this->run(function (int $uid): array { Tracker::settle($uid); return ['state' => Tracker::state($uid, $this->tok()), 'settings' => self::settings(), 'consent' => (bool) Monitoring::consent($uid)]; }); }
+    return $this->run(function (int $uid): array { return ['state' => Tracker::state($uid, $this->tok()), 'settings' => self::settings(), 'consent' => (bool) Monitoring::consent($uid)]; }); }
 
   /** The asking device's token id (running.here, guards for another device's entry). */
   private function tok(): int { return (int) $this->agent['token_id']; }

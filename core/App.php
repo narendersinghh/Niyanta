@@ -73,7 +73,7 @@ final class App {
    * Close the database connection now (the next query reconnects): for long work that needs no database, such as streaming a
    * file, so a slow client does not hold one of the host's few MySQL connections.
    */
-  public static function releaseDb(): void { if (is_array($c = self::config('db'))) { DB::init($c); } }
+  public static function releaseDb(): void { DB::release(); }
 
   /** Run work after the response has reached the browser (PHP-FPM / LiteSpeed), e.g. sending mail; elsewhere (and in CLI) it runs at once. */
   public static function defer(callable $fn): void {
