@@ -3,7 +3,7 @@ namespace Modules\Meetings\Services;
 use Core\{Audit, DB, Notify, Settings};
 
 /**
- * ONE ingestion pipeline for every source (manual upload / paste, notes inbox, Fireflies):
+ * ONE ingestion pipeline for every source (manual upload / paste, notes inbox, Fireflies / Fathom / tl;dv):
  * parse > dedupe (same external id, same normalised content as any copy merged before, or same title within ±3 hours on the same day with high text overlap) >
  * detect client / project > store > link to the given log, or create the meeting log (explicit target or high confidence from an automatic source),
  * otherwise "To sort" > queue the Goraiya summary. Niyanta never records audio: the text always comes from the meeting platform or a notes tool.

@@ -2,7 +2,7 @@
 namespace Modules\Meetings\Controllers;
 use Core\{Audit, Controller, DB, Gate, Notify, Response, ValidationException};
 use Modules\Crm\Services\ClientAccess;
-use Modules\Meetings\Services\{Attach, Detector, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, Parser, Recap, Schedule, Summarizer, Ui};
+use Modules\Meetings\Services\{Attach, Detector, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, NotetakerError, Notetakers, Parser, Recap, Schedule, Summarizer, Ui};
 use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
 
 /** Meetings page (Upcoming, To review / To sort, Recent, Connections), transcript detail, upload preview, sorting (incl. quick-assign to a planned meeting), summaries, action items and connections. */
@@ -61,8 +61,10 @@ final class MeetingController extends Controller {
       $data['p'] = DB::paginate($sql.' ORDER BY COALESCE(mt.meeting_at, mt.created_at) DESC, mt.id DESC', $pp, 20);
       $data['q'] = $q; $data['source'] = $src; }
     else {
-      $data['conn'] = DB::first("SELECT id, last_sync_at, last_status, backoff_until, updated_at FROM meeting_connections WHERE user_id=? AND provider='fireflies'", [(int) $u['id']]);
-      $data['company'] = Fireflies::companyKey() ? \Core\Settings::json('meetings.fireflies_company_state') + ['on' => true] : null;
+      $data['providers'] = Notetakers::all(); $data['conns'] = [];
+      foreach (Notetakers::forUser((int) $u['id']) as $c) { $data['conns'][$c['provider']][] = $c; }
+      $data['company'] = [];
+      if ($data['manager']) { foreach ($data['providers'] as $k => $m) { if (Notetakers::companyKey($k)) { $data['company'][$k] = Notetakers::companyState($k); } } }
       $data['inbox'] = Inbox::address(); $data['inboxState'] = \Core\Settings::json('meetings.inbox_state'); $data['inboxOn'] = Inbox::configured();
       $data['stats'] = $data['manager'] ? Inbox::stats() : [];
       $data['dropped'] = $data['manager'] ? DB::all("SELECT from_email, subject, reason, created_at FROM meeting_mail_log WHERE outcome='dropped' ORDER BY id DESC LIMIT 8") : []; }
@@ -208,30 +210,59 @@ final class MeetingController extends Controller {
     $this->flash('Transcript deleted. The meeting log stays.');
     return $this->redirect('/meetings?tab=recent'); }
 
-  /* ---------- connections ---------- */
+  /* ---------- note-taker connections (each person manages only their own) ---------- */
 
-  public function saveFireflies(): Response {
-    $key = $this->request->str('api_key');
-    if (!preg_match('/^[A-Za-z0-9._\-]{16,200}$/', $key)) { throw new ValidationException(['api_key' => 'Paste the API key from Fireflies › Integrations › Fireflies API.']); }
-    try { Fireflies::request($key, 'query { user { email } }'); }
-    catch (FirefliesError $e) { if ($e->kind !== 'rate') { throw new ValidationException(['api_key' => $e->getMessage()]); } }
-    Fireflies::saveKey($this->uid(), $key);
-    Audit::log('meetings.fireflies.connect', 'user', $this->uid());
-    $this->flash('Fireflies connected. New meetings arrive every 30 minutes, or use Fetch now.');
-    return $this->redirect('/meetings?tab=connections'); }
+  private function provider(string $p): string { if (!Notetakers::cls($p)) { $this->abort(404, 'Unknown note-taker.'); } return $p; }
+  private function conn(int $id): array { return Notetakers::own($id, $this->uid()) ?? $this->abort(404, 'Connection not found.'); }
+  private function back(): Response { return $this->redirect('/meetings?tab=connections'); }
 
-  public function deleteFireflies(): Response {
-    DB::delete('meeting_connections', "user_id=? AND provider='fireflies'", [$this->uid()]);
-    Audit::log('meetings.fireflies.disconnect', 'user', $this->uid());
-    $this->flash('Fireflies disconnected. Meetings already imported stay.');
-    return $this->redirect('/meetings?tab=connections'); }
+  /** Connect an account (or update the one with the same key): the key is checked with one request first. */
+  public function saveConnection(string $provider): Response {
+    $p = $this->provider($provider); $m = Notetakers::meta($p);
+    $key = trim($this->request->str('api_key')); $label = mb_substr(trim($this->request->str('label')), 0, 100);
+    if (!preg_match('/^[A-Za-z0-9._\-:=+\/]{16,300}$/', $key)) { throw new ValidationException(['api_key_'.$p => 'Paste the API key. '.$m['hint']]); }
+    $acct = '';
+    try { $acct = (Notetakers::cls($p))::test($key); }
+    catch (NotetakerError $e) { if ($e->kind !== 'rate') { throw new ValidationException(['api_key_'.$p => $e->getMessage()]); } }
+    $id = Notetakers::save($this->uid(), $p, $key, $label !== '' ? $label : ($acct ?: null));
+    Audit::log('meetings.'.$p.'.connect', 'user', $this->uid(), ['connection' => $id]);
+    $this->flash($m['label'].' connected'.($acct !== '' ? ' ('.$acct.')' : '').'. New meetings arrive every '.$m['interval'].' minutes, or use Fetch now.');
+    return $this->back(); }
 
-  public function fetchFireflies(): Response {
-    $u = $this->user(); $out = [];
-    if ($c = DB::first("SELECT * FROM meeting_connections WHERE user_id=? AND provider='fireflies'", [(int) $u['id']])) { $out[] = Fireflies::sync($c, true); }
-    if (MA::manager($u) && Fireflies::companyKey()) { $out[] = Fireflies::sync(null, true); }
-    $this->flash($out ? 'Fireflies: '.implode('; ', array_map(static fn ($s) => preg_replace('/^(user \d+|company key): /', '', $s), $out)) : 'Connect Fireflies first.', $out ? 'success' : 'error');
-    return $this->redirect('/meetings?tab=connections'); }
+  public function testConnection(int $id): Response {
+    [$ok, $msg] = Notetakers::test($this->conn($id));
+    $this->flash($msg, $ok ? 'success' : 'error');
+    return $this->back(); }
+
+  public function fetchConnection(int $id): Response {
+    $c = $this->conn($id);
+    $s = Notetakers::sync($c['provider'], $c, true, $this->user());
+    $this->flash(preg_replace('/^.+? user \d+: /', Notetakers::label($c['provider']).': ', $s), str_contains($s, ': OK') ? 'success' : 'error');
+    return $this->back(); }
+
+  public function deleteConnection(int $id): Response {
+    $c = $this->conn($id);
+    DB::delete('meeting_connections', 'id=? AND user_id=?', [$id, $this->uid()]);
+    Audit::log('meetings.'.$c['provider'].'.disconnect', 'user', $this->uid(), ['connection' => $id]);
+    $this->flash(Notetakers::label($c['provider']).' account disconnected. Meetings already imported stay.');
+    return $this->back(); }
+
+  /** All of the user's accounts of a provider (kept for /meetings/connections/fireflies/delete). */
+  public function deleteProvider(string $provider): Response {
+    $p = $this->provider($provider);
+    DB::delete('meeting_connections', 'user_id=? AND provider=?', [$this->uid(), $p]);
+    Audit::log('meetings.'.$p.'.disconnect', 'user', $this->uid());
+    $this->flash(Notetakers::label($p).' disconnected. Meetings already imported stay.');
+    return $this->back(); }
+
+  /** Fetch now for all of the user's accounts of a provider, plus the company key for meetings managers. */
+  public function fetchProvider(string $provider): Response {
+    $p = $this->provider($provider); $u = $this->user(); $out = [];
+    foreach (DB::all('SELECT * FROM meeting_connections WHERE user_id=? AND provider=? ORDER BY id', [(int) $u['id'], $p]) as $c) { $out[] = Notetakers::sync($p, $c, true, $u); }
+    if (MA::manager($u) && Notetakers::companyKey($p)) { $out[] = Notetakers::sync($p, null, true); }
+    $l = Notetakers::label($p);
+    $this->flash($out ? $l.': '.implode('; ', array_map(static fn ($s) => preg_replace('/^.+? (user \d+|company key): /', '', $s), $out)) : 'Connect '.$l.' first.', $out ? 'success' : 'error');
+    return $this->back(); }
 
   /** Recent Fireflies meetings for the dialog picker (JSON). */
   public function fireflyRecent(): Response {
