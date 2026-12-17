@@ -40,6 +40,8 @@ jobs:
           echo "VERSION=$want" >> "$GITHUB_ENV"
       - name: Lint PHP
         run: find . -name '*.php' -not -path './desktop/*' -print0 | xargs -0 -n1 -P4 php -l > /dev/null
+      - name: Load every class (catches inheritance errors that php -l misses)
+        run: php tests/class-check.php
       - name: Build update package
         shell: bash
         run: |

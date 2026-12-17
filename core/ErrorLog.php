@@ -37,7 +37,8 @@ final class ErrorLog {
 
   /** PHP warnings/notices (not deprecations). Returns false so PHP's normal logging still runs. */
   public static function phpError(int $no, string $str, string $file, int $line): bool {
-    if (!(error_reporting() & $no) || in_array($no, [E_DEPRECATED, E_USER_DEPRECATED, E_STRICT], true)) { return false; }
+    if (!(error_reporting() & $no)) { return false; }
+    if (in_array($no, [E_DEPRECATED, E_USER_DEPRECATED, 2048], true)) { return true; } /* deprecations are not logged (they filled the PHP log on every request); 2048 is the old E_STRICT, whose constant is deprecated from PHP 8.4 */
     $lvl = match ($no) { E_WARNING, E_USER_WARNING, E_CORE_WARNING, E_COMPILE_WARNING => 'warning', E_NOTICE, E_USER_NOTICE => 'notice', default => 'error' };
     self::record('server', $lvl, $str, $file, $line);
     return false; } }
