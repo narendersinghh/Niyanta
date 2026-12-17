@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Mcp\Services;
-use Core\{Audit, DB, Gate};
+use Core\{Audit, DB};
 
 /**
  * OAuth 2.1 authorization server for AI app connectors (claude.ai, ChatGPT...): public clients only, dynamic client
@@ -95,7 +95,7 @@ final class OAuth {
     /* single use: only the request that flips revoked_at continues (two parallel requests cannot both succeed) */
     if (!DB::query('UPDATE mcp_tokens SET revoked_at=? WHERE id=? AND revoked_at IS NULL', [date('Y-m-d H:i:s'), (int) $t['id']])->rowCount()) { return self::fail('invalid_grant', 'This grant was already used.'); }
     $u = Tokens::account((int) $t['user_id']);
-    if (!$u || !Gate::allows('mcp.use', $u)) { Tokens::revokeGrant($gid, null, 'access_lost'); return self::fail('invalid_grant', 'This person can no longer use AI apps in this workspace.'); }
+    if (!$u || !Mcp::allowed($u)) { Tokens::revokeGrant($gid, null, 'access_lost'); return self::fail('invalid_grant', 'This person can no longer use AI apps in this workspace.'); }
     return [200, self::pair((int) $u['id'], $gid)]; }
 
   /** A new access token and refresh token for a grant. */
