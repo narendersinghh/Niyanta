@@ -214,7 +214,7 @@ final class MeetingController extends Controller {
 
   private function provider(string $p): string { if (!Notetakers::cls($p)) { $this->abort(404, 'Unknown note-taker.'); } return $p; }
   private function conn(int $id): array { return Notetakers::own($id, $this->uid()) ?? $this->abort(404, 'Connection not found.'); }
-  private function back(): Response { return $this->redirect('/meetings?tab=connections'); }
+  private function toConnections(): Response { return $this->redirect('/meetings?tab=connections'); }
 
   /** Connect an account (or update the one with the same key): the key is checked with one request first. */
   public function saveConnection(string $provider): Response {
@@ -227,25 +227,25 @@ final class MeetingController extends Controller {
     $id = Notetakers::save($this->uid(), $p, $key, $label !== '' ? $label : ($acct ?: null));
     Audit::log('meetings.'.$p.'.connect', 'user', $this->uid(), ['connection' => $id]);
     $this->flash($m['label'].' connected'.($acct !== '' ? ' ('.$acct.')' : '').'. New meetings arrive every '.$m['interval'].' minutes, or use Fetch now.');
-    return $this->back(); }
+    return $this->toConnections(); }
 
   public function testConnection(int $id): Response {
     [$ok, $msg] = Notetakers::test($this->conn($id));
     $this->flash($msg, $ok ? 'success' : 'error');
-    return $this->back(); }
+    return $this->toConnections(); }
 
   public function fetchConnection(int $id): Response {
     $c = $this->conn($id);
     $s = Notetakers::sync($c['provider'], $c, true, $this->user());
     $this->flash(preg_replace('/^.+? user \d+: /', Notetakers::label($c['provider']).': ', $s), str_contains($s, ': OK') ? 'success' : 'error');
-    return $this->back(); }
+    return $this->toConnections(); }
 
   public function deleteConnection(int $id): Response {
     $c = $this->conn($id);
     DB::delete('meeting_connections', 'id=? AND user_id=?', [$id, $this->uid()]);
     Audit::log('meetings.'.$c['provider'].'.disconnect', 'user', $this->uid(), ['connection' => $id]);
     $this->flash(Notetakers::label($c['provider']).' account disconnected. Meetings already imported stay.');
-    return $this->back(); }
+    return $this->toConnections(); }
 
   /** All of the user's accounts of a provider (kept for /meetings/connections/fireflies/delete). */
   public function deleteProvider(string $provider): Response {
@@ -253,7 +253,7 @@ final class MeetingController extends Controller {
     DB::delete('meeting_connections', 'user_id=? AND provider=?', [$this->uid(), $p]);
     Audit::log('meetings.'.$p.'.disconnect', 'user', $this->uid());
     $this->flash(Notetakers::label($p).' disconnected. Meetings already imported stay.');
-    return $this->back(); }
+    return $this->toConnections(); }
 
   /** Fetch now for all of the user's accounts of a provider, plus the company key for meetings managers. */
   public function fetchProvider(string $provider): Response {
@@ -262,7 +262,7 @@ final class MeetingController extends Controller {
     if (MA::manager($u) && Notetakers::companyKey($p)) { $out[] = Notetakers::sync($p, null, true); }
     $l = Notetakers::label($p);
     $this->flash($out ? $l.': '.implode('; ', array_map(static fn ($s) => preg_replace('/^.+? (user \d+|company key): /', '', $s), $out)) : 'Connect '.$l.' first.', $out ? 'success' : 'error');
-    return $this->back(); }
+    return $this->toConnections(); }
 
   /** Recent Fireflies meetings for the dialog picker (JSON). */
   public function fireflyRecent(): Response {
