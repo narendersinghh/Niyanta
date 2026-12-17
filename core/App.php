@@ -74,6 +74,7 @@ final class App {
   private static function runDeferred(): void {
     if (!self::$deferred) { return; }
     if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); } elseif (function_exists('litespeed_finish_request')) { litespeed_finish_request(); }
+    DB::release();
     foreach (self::$deferred as $fn) { try { $fn(); } catch (\Throwable $e) { error_log('Deferred: '.$e->getMessage()); } }
     self::$deferred = []; }
 

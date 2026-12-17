@@ -28,6 +28,9 @@ final class DB {
   public static function pdo(): PDO {
     if (!self::$pdo && !self::$cfg) { throw new \RuntimeException('Database is not configured.'); }
     return self::$pdo ??= self::connect(self::$cfg); }
+  /** Hand the connection back before slow work that needs no database (outbound HTTP, mail, work after the response), so a low
+      connection limit is not used up by requests that are only waiting; the next query reconnects. Kept inside a transaction. */
+  public static function release(): void { if (self::$pdo && !self::$pdo->inTransaction()) { self::$pdo = null; } }
   public static function syncTimezone(): void { if (self::$pdo) { self::$pdo->exec("SET time_zone='".(new \DateTime())->format('P')."'"); } }
 
   public static function query(string $sql, array $p = []): \PDOStatement {

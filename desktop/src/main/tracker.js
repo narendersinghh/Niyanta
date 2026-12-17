@@ -92,6 +92,7 @@ class Tracker extends EventEmitter {
     this.slot = null;          /* meter.slot(): {start, len, tracked, active, meet, ...block state}: the open activity slot */
     this.away = false;         /* screen locked or the system suspended (power events): activity blocks are inactive */
     this.lastSlot = null;
+    this.beatSlots = [];       /* closed activity slots waiting for the next heartbeat (servers with settings.heartbeat_slots) */
     this.activityApi = true;   /* false when the server has no /api/agent/activity (older workspace) */
     this.trackingSince = 0;
     this.hb = { a: 0, i: 0 };
@@ -230,7 +231,7 @@ class Tracker extends EventEmitter {
     this.queue.clear();
     store.resetQueueKey();
     this.activity.stop();
-    this.boot = null; this.snap = null; this.idlePause = null; this.spans = []; this.idleFrom = 0; this.slot = null; this.lastSlot = null; this.meeting = null;
+    this.boot = null; this.snap = null; this.idlePause = null; this.spans = []; this.beatSlots = []; this.idleFrom = 0; this.slot = null; this.lastSlot = null; this.meeting = null;
     /* nothing of this person's day carries over to the next sign-in (preferences stay: they belong to this computer) */
     this.dayAct = null; this.autoPaused = false; this.localTracking = false; this.hb = { a: 0, i: 0 }; this.update = null;
     clearTimeout(this._autoResume); clearTimeout(this._wakeCheck); this.dismissed = { offline: false, permission: false, consent: false };
@@ -627,9 +628,11 @@ class Tracker extends EventEmitter {
   /** Send the activity since the last beat, stamped `at` (ms, default now); queued: through the queue on disk (quit, shutdown). */
   flushHeartbeat(at = Date.now(), queued = false) {
     this.nextHeartbeat = Date.now() + this.beatMs;
-    if (!this.signedIn || (this.state !== 'tracking' && !this.hb.a && !this.hb.i && !this.spans.length)) return;
+    const slots = this.beatSlots; this.beatSlots = [];
+    if (!this.signedIn || (this.state !== 'tracking' && !this.hb.a && !this.hb.i && !this.spans.length)) { if (this.signedIn && slots.length) this.queue.add({ type: 'activity', path: 'activity', json: { slots } }); return; }
     const json = { active_seconds: Math.round(this.hb.a), idle_seconds: Math.round(this.hb.i), at: iso(at) };
     if (this.spans.length) json.idle_spans = this.spans;
+    if (slots.length) json.slots = slots;
     this.hb = { a: 0, i: 0 }; this.spans = [];
     this.saveSession(true);
     this.sendHeartbeat(json, queued); }
@@ -694,7 +697,8 @@ class Tracker extends EventEmitter {
     const pct = Math.round(100 * rec.active_seconds / Math.max(1, secs));
     this.lastSlot = { start: rec.slot_start, seconds: secs, pct, meeting: !!rec.meeting };
     if (!rec.meeting && this.dayKey(s.start) === this.dayKey()) { const d = this.dayAct && this.dayAct.day === this.dayKey() ? this.dayAct : { day: this.dayKey(), tracked: 0, active: 0 }; d.tracked += secs; d.active += rec.active_seconds; this.dayAct = d; }
-    if (this.activityApi) this.queue.add({ type: 'activity', path: 'activity', json: { slots: [rec] } });
+    /* one request less per slot: a slot that ends while tracking goes with the next heartbeat (at most a minute later) */
+    if (this.activityApi) { if (natural && this.state === 'tracking' && this.settings.heartbeat_slots) this.beatSlots.push(rec); else this.queue.add({ type: 'activity', path: 'activity', json: { slots: [rec] } }); }
     if (natural && this.state === 'tracking' && secs >= Math.min(10, s.len) && this.captureAllowed()) this.screenshot(pct, rec);
     this.changed();
     return rec; }

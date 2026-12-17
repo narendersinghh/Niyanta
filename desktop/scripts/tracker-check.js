@@ -340,6 +340,18 @@ async function main() {
   t.queue.failures = 6; clearTimeout(t.queue.timer); t.queue.timer = setTimeout(() => {}, 1e9);
   server.online = true; server.fail.add('state'); await t.refreshState(); await flush();
   eq([t.offline, t.queue.jobs.some(j => j.path === 'pause'), pauses().length], [false, false, 1], 'a 503 on state: online again, the queued pause is sent without waiting for the backoff');
+  t.stop();
+
+  /* 19. fewer requests: with settings.heartbeat_slots a finished slot goes with the next heartbeat, never as its own POST /activity */
+  t = make({ heartbeat_slots: true }); run(t, 7 * 60); await flush();
+  const hs = server.log.filter(r => r.path === 'heartbeat' && r.json.slots);
+  eq([server.log.filter(r => r.path === 'activity').length, hs.reduce((k, r) => k + r.json.slots.length, 0) >= 2], [0, true], 'activity slots ride on heartbeats (no separate activity requests)');
+  await t.action('pause'); await flush();
+  ok(!t.beatSlots.length, 'nothing left waiting after a pause');
+  t.stop();
+  /* an older server (no heartbeat_slots): slots still go as POST /activity */
+  t = make(); run(t, 4 * 60); await flush();
+  ok(server.log.some(r => r.path === 'activity'), 'older server: activity is posted on its own');
   t.stop(); }
 
 main().catch(e => { bad++; console.error('FAIL ' + (e && e.stack || e)); }).then(() => {

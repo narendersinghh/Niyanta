@@ -228,7 +228,7 @@ midnight). Heartbeat `running: false` tells the app to refresh `state`.
 **Offline allowance** (Settings › Attendance, 10 to 1440 minutes each: `attendance.offline_minutes`, default 15, for no internet on
 the computer; `attendance.server_down_minutes`, default 30, for internet without an answer from the workspace;
 `settings.offline_minutes` / `settings.server_down_minutes` in `bootstrap` / `state`). Heartbeats queued while offline carry
-`offline: "network"` or `"server"` (merged beats: `network` wins); beats without it use the no-internet allowance. An entry stopped for silence keeps `stale_at`. A replayed heartbeat that
+`offline: "network"` or `"server"` (merged beats: `network` wins); beats without it use the no-internet allowance. When `settings.heartbeat_slots` is true a heartbeat may also carry `slots` (the same shape as `POST /activity`, at most 500); the answer then has `activity` ({saved, skipped}). Apps from 1.4.15 send finished slots this way instead of a separate request. An entry stopped for silence keeps `stale_at`. A replayed heartbeat that
 follows on from that stop (its seconds start within 10 minutes of it) reopens the entry when it is the person's newest entry,
 its day is still open, its payroll month is not finalized and the stretch since the last beat that arrived live (`online_at`)
 is within the allowance; the beats then extend it, and screenshots and activity of that time are accepted. A stretch longer
