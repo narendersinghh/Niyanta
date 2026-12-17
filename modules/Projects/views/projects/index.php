@@ -11,7 +11,7 @@ $actions = $manage ? '<a class="btn ghost" href="'.e(url('/services')).'">'.icon
 $svc = array_column($services, null, 'id');
 /** Pills of every linked service (main first), each linking to the list filtered by that service. */
 $svcPill = static fn (array $pr) => implode('', array_map(static fn ($s) => '<a class="pill pill-'.e($s['color']).' svc-pill" href="'.e(query_merge(['service' => $s['id'], 'page' => null])).'" title="Show '.e($s['name']).' projects">'.icon('layers', 'sm').' '.e($s['name']).'</a>', $linked[$pr['id']] ?? []));
-$initials = static fn (string $n) => mb_strtoupper(implode('', array_map(static fn ($w) => mb_substr($w, 0, 1), array_slice(preg_split('/\s+/', trim($n)) ?: [], 0, 2))));
+$initials = static fn (string $n) => mb_strtoupper(implode('', array_map(static fn ($w) => mb_substr($w, 0, 1), array_slice(preg_split('/[^\p{L}\p{N}]+/u', $n, -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 2))));
 /** [used, budget, pct] or null, cost = billable hours × hourly rate. */
 $budget = static function (array $pr) use ($sec): ?array {
   $b = (float) $pr['budget']; $rate = (float) $pr['hourly_rate'];
@@ -35,10 +35,9 @@ $showClient = PS::on('crm') || $clients;
   <?php if ($overdueOnly): ?><input type="hidden" name="due" value="overdue"><?php endif ?>
   <label class="search-in"><?= icon('search') ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Search name, code or client" aria-label="Search projects"></label>
   <?php if ($clients): ?><select name="client" data-autosubmit aria-label="Client"><option value="">All clients</option><?php foreach ($clients as $cid => $n): ?><option value="<?= (int) $cid ?>"<?= selected($cid, $f['client']) ?>><?= e($n) ?></option><?php endforeach ?></select><?php endif ?>
-  <?php if ($services): ?><select name="service" data-autosubmit aria-label="Service"><option value="">All services</option><?php foreach ($services as $s): ?><option value="<?= (int) $s['id'] ?>"<?= selected($s['id'], $service) ?>><?= e($s['name']).($s['status'] === 'archived' ? ' (archived)' : '') ?></option><?php endforeach ?><option value="none"<?= selected('none', $service) ?>>No service</option></select><?php endif ?>
+  <?php if ($service !== ''): ?><input type="hidden" name="service" value="<?= e($service) ?>"><?php endif ?>
   <?= per_page_select($viewMode === 'table' ? 20 : 12, 'projects') ?>
   <?php if ($overdueOnly): ?><span class="pill pill-peach">Past deadline</span><?php endif ?>
-  <?php if (isset($svc[$service])): ?><span class="pill pill-<?= e($svc[$service]['color']) ?>"><?= icon('layers', 'sm') ?> <?= e($svc[$service]['name']) ?></span><?php endif ?>
   <?php if (array_filter($f)): ?><a class="clear" href="<?= e($clear) ?>">Clear filters</a><?php endif ?>
   <noscript><button class="btn ghost sm">Apply</button></noscript>
   <nav class="tabs view-toggle ml-a" aria-label="Layout">
@@ -46,6 +45,9 @@ $showClient = PS::on('crm') || $clients;
     <a href="<?= e(query_merge(['view' => 'table', 'page' => 1])) ?>" class="<?= $viewMode === 'table' ? 'active' : '' ?>" title="Table view" aria-label="Table view"><?= icon('list', 'sm') ?></a>
   </nav>
 </form>
+<?php if ($services): $svcOpts = ['' => 'All services'] + array_map(static fn ($s) => $s['name'].($s['status'] === 'archived' ? ' (archived)' : ''), $svc) + ['none' => 'No service']; ?>
+<nav class="chips mb" aria-label="Service"><?php foreach ($svcOpts as $k => $l): $on = (string) $k === (string) $service; ?><a class="chip<?= $on ? ' on' : '' ?>" href="<?= e(query_merge(['service' => $k === '' ? null : $k, 'page' => null])) ?>"<?= $on ? ' aria-current="true"' : '' ?>><?= e($l) ?></a><?php endforeach ?></nav>
+<?php endif ?>
 <?php if (!$p['items']): ?>
   <div class="card"><?= $tab !== 'active' && !$total ? empty_state('No '.strtolower($tabDef[$tab][0]).' projects', $inact ? 'Projects marked inactive, and open projects of inactive clients, show up here.' : 'Projects with this status show up here.', 'empty-box') : (!$total && $allTotal ? empty_state('No active projects', 'Open the other tabs to see on hold, inactive and completed projects.', 'empty-box') : empty_state($total ? 'No projects match these filters' : 'No projects yet', $total ? 'Try a different search or clear the filters to see everything.' : ($manage ? 'Create your first project to plan milestones, assign tasks and track progress.' : 'Projects you are added to will show up here.'), $total ? 'empty-box' : 'rocket', $total ? '<a class="btn ghost mt" href="'.e($clear).'">Clear filters</a>' : ($manage ? '<a class="btn primary mt" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : ''))) ?></div>
 <?php elseif ($viewMode === 'cards'): ?>

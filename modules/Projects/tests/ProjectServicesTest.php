@@ -153,7 +153,9 @@ return [
     $hold = ps_proj(['name' => 'Svc held SEO', 'client_id' => $f['beta'], 'service_id' => $f['seo'], 'status' => 'on_hold', 'manager_id' => $f['mgr']]);
     $b = (string) http('GET', '/projects?view=cards&service='.$f['seo'])->body();
     assert_true(str_contains($b, 'Svc Beta – Svc SEO') && !str_contains($b, 'Svc Acme – Svc Web') && !str_contains($b, 'Svc plain internal'), 'only SEO projects');
-    assert_true(str_contains($b, 'name="service"') && str_contains($b, 'All services') && str_contains($b, 'svc-pill'), 'filter and pills');
+    assert_true(!str_contains($b, '<select name="service"') && str_contains($b, '>All services</a>') && str_contains($b, '>No service</a>') && str_contains($b, 'svc-pill'), 'filter pills instead of a dropdown, pills on cards');
+    assert_eq(1, preg_match_all('/<a class="chip on"[^>]*service='.$f['seo'].'[^>]*aria-current="true"/', $b), 'chosen service is the highlighted pill');
+    assert_true(str_contains($b, '<input type="hidden" name="service" value="'.$f['seo'].'">'), 'searching keeps the service');
     assert_true(str_contains($b, e('tab=on_hold')) && str_contains($b, e('service='.$f['seo'])) && (bool) preg_match('/href="[^"]*tab=on_hold[^"]*service='.$f['seo'].'|href="[^"]*service='.$f['seo'].'[^"]*tab=on_hold/', $b), 'tab links keep the service');
     $b = (string) http('GET', '/projects?tab=on_hold&service='.$f['seo'])->body();
     assert_true(str_contains($b, 'Svc held SEO') && !str_contains($b, 'Svc Beta – Svc SEO'), 'combines with the status tab');
