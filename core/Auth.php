@@ -60,7 +60,6 @@ final class Auth {
     if (RateLimiter::blocked($key, $max)) { return [null, 'Too many wrong passwords. Try again in 15 minutes or ask an administrator to unlock your account.']; }
     if (RateLimiter::blocked($ipKey, 100)) { return [null, 'Too many wrong passwords from your network. Try again later.']; }
     $u = DB::first('SELECT id, password_hash, status, locked_until, failed_logins, session_version FROM users WHERE email=? LIMIT 1', [strtolower(trim($email))]);
-    if ($u && $u['locked_until'] && strtotime($u['locked_until']) > time()) { return [null, 'Account temporarily locked. Try again later.']; }
     if (!$u || !password_verify($password, $u['password_hash'])) {
       if (!$u) { password_verify($password, '$2y$12$abcdefghijklmnopqrstuuJ2yd7JEcoQqfMv0bwjVbHn6NDj2D1Ga'); }
       else {
@@ -69,6 +68,8 @@ final class Auth {
         Audit::log('auth.failed', 'user', (int) $u['id'], [], (int) $u['id']); }
       RateLimiter::hit($key, $max, 900); RateLimiter::hit($ipKey, 100, 900);
       return [null, 'Invalid email or password.']; }
+    /* the lock is only told to someone who knows the password, so the message cannot be used to find accounts */
+    if ($u['locked_until'] && strtotime($u['locked_until']) > time()) { return [null, 'Account temporarily locked. Try again later.']; }
     if ($u['status'] !== 'active') { return [null, 'Your account is not active. Contact your administrator.']; }
     if (password_needs_rehash($u['password_hash'], self::algo(), self::algoOptions())) { DB::update('users', ['password_hash' => self::hash($password)], 'id=?', [$u['id']]); }
     RateLimiter::clear($key);

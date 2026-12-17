@@ -18,13 +18,13 @@ final class Http {
     if (!$allowLocal) { return $p['scheme'] === 'https' && !self::isLocal($p['host']); }
     return $p['scheme'] === 'https' || self::isLocal($p['host']); }
 
-  /** Loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local (169.254/16, fe80::/10), reserved and *.local / *.localhost names. */
+  /** Loopback, private (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7), link-local (169.254/16, fe80::/10), reserved and *.local / *.localhost names. */
   public static function isLocal(string $host): bool {
     $host = trim(strtolower($host), '[]');
     if ($host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || str_ends_with($host, '.internal') || $host === '0.0.0.0') { return true; }
     if (preg_match('/^\d+$/', $host) || preg_match('/^0x[0-9a-f]+$/', $host)) { return true; }
     if (!filter_var($host, FILTER_VALIDATE_IP)) { return false; }
-    return !filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) || $host === '::1' || str_starts_with($host, '169.254.') || str_starts_with($host, 'fe80:') || str_starts_with($host, '::ffff:'); }
+    return !filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) || $host === '::1' || str_starts_with($host, '169.254.') || str_starts_with($host, 'fe80:') || str_starts_with($host, '::ffff:') || (filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && (ip2long($host) & 0xFFC00000) === 0x64400000); }
 
   /** Addresses of $host when every one is public; [] when it does not resolve or any address is loopback, private, link-local or reserved. */
   public static function publicAddrs(string $host): array {
