@@ -61,7 +61,7 @@ final class Tokens {
     if (!self::looks($bearer, 'pat') && !self::looks($bearer, 'access')) { return null; }
     $now = date('Y-m-d H:i:s');
     $u = DB::first("SELECT u.*, r.slug AS role_slug, r.name AS role_name, t.id AS mcp_token_id, t.kind AS mcp_kind, t.last_used_at AS mcp_used, COALESCE(c.name, t.name) AS mcp_client FROM mcp_tokens t JOIN users u ON u.id=t.user_id JOIN roles r ON r.id=u.role_id LEFT JOIN mcp_grants g ON g.id=t.grant_id LEFT JOIN mcp_clients c ON c.id=g.client_id
-      WHERE t.token_hash=? AND t.kind IN ('pat','access') AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>?) AND u.status='active' AND (t.grant_id IS NULL OR g.revoked_at IS NULL) LIMIT 1", [self::hash($bearer), $now]);
+      WHERE t.token_hash=? AND t.kind IN ('pat','access') AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>?) AND u.status='active' AND r.slug='super_admin' AND (t.grant_id IS NULL OR g.revoked_at IS NULL) LIMIT 1", [self::hash($bearer), $now]);
     if (!$u) { return null; }
     unset($u['password_hash']);
     if (!$u['mcp_used'] || strtotime((string) $u['mcp_used']) < time() - 60) { DB::update('mcp_tokens', ['last_used_at' => $now, 'last_ip' => mb_substr($ip, 0, 45)], 'id=?', [(int) $u['mcp_token_id']]); }

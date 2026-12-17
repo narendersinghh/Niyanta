@@ -20,7 +20,8 @@ Protocol versions `2025-06-18` and `2025-03-26`; methods `initialize`, `ping`, `
 ## Authentication
 - **Personal access tokens** (`nym_…`): created on *My profile › AI apps*, shown once, stored as SHA-256 only, expire after 30/90/365 days or never, at most 10 per person. Sent as `Authorization: Bearer <token>`.
 - **OAuth 2.1**: access tokens (`nyma_…`) last 1 hour, refresh tokens (`nymr_…`) 30 days and rotate on every use. Reusing a code or an old refresh token disconnects the whole app (replay protection). Everything is stored hashed.
-- Both need the `mcp.use` permission (granted to every role by the migration and on new installs) and an active account.
+- **Super Admins only.** Both need an active Super Admin account: tokens of anyone else are refused on every request, the consent page and the token pages refuse other roles, and the `2026_12_18_100000_mcp_admin_only` migration removed the old `mcp.use` permission and revoked other people's tokens and apps.
+- **Never sent to AI apps** (`Services/Redact.php`, applied to every tool list and every result): payslips and payroll tools, salary/CTC/pay fields, employee and company bank details (account numbers, IFSC, IBAN, SWIFT, UPI), tax and ID numbers (PAN, Aadhaar, tax id), search hits about pay or bank details, and such numbers written inside notes or terms are masked.
 
 ## Tools
 - **Read:** every tool of the AI assistant (`Modules\Ai\Services\Tools::forUser`), with the same permission and scoping rules.

@@ -8,6 +8,8 @@ final class Mcp {
   public const PROTOCOLS = ['2025-06-18', '2025-03-26'];
   public const SCOPE = 'niyanta';
 
+  /** AI apps are for Super Admins only (checked on every request, token exchange and consent page). */
+  public static function allowed(?array $u): bool { return ($u['role_slug'] ?? '') === 'super_admin'; }
   public static function enabled(): bool { return Modules::enabled('mcp') && Settings::bool('mcp.enabled', true); }
   /** Read + write (default) or read-only for the whole workspace. */
   public static function writable(): bool { return Settings::get('mcp.mode', 'write') !== 'read'; }
