@@ -1,0 +1,42 @@
+# AI apps (MCP server)
+
+Niyanta is a remote [MCP](https://modelcontextprotocol.io) server, so people can use it from Claude (claude.ai custom connectors, Claude Desktop, Claude Code), ChatGPT and other MCP clients. An app always acts as the person who connected it, with exactly that person's role, permissions and record-level access.
+
+## Endpoints
+| URL | What |
+|---|---|
+| `POST /mcp` | MCP Streamable HTTP, JSON-RPC 2.0, JSON responses only (no SSE), stateless (no `Mcp-Session-Id`). `GET /mcp` answers 405. |
+| `GET /.well-known/oauth-protected-resource` (also `…/mcp`) | RFC 9728 resource metadata |
+| `GET /.well-known/oauth-authorization-server` | RFC 8414 server metadata |
+| `POST /oauth/register` | RFC 7591 dynamic client registration (public clients; redirect URIs https, or http on localhost / 127.0.0.1) |
+| `GET/POST /oauth/authorize` | Consent page (normal Niyanta sign-in), code flow with mandatory PKCE S256, `state` passed through, `iss` returned |
+| `POST /oauth/token` | `authorization_code` and `refresh_token` grants |
+| `POST /oauth/revoke` | RFC 7009 token revocation |
+| `/account/ai-apps` | Each person: server URL, setup steps, personal access tokens, connected apps |
+| `/admin/ai-apps` | Super Admin: every token and connected app, with revoke |
+
+Protocol versions `2025-06-18` and `2025-03-26`; methods `initialize`, `ping`, `tools/list`, `tools/call`; notifications and batches are accepted. Requests with an `Origin` header from another site are refused. Unauthenticated requests get `401` with `WWW-Authenticate: Bearer resource_metadata="<site>/.well-known/oauth-protected-resource"`, which starts the OAuth flow in claude.ai and ChatGPT.
+
+## Authentication
+- **Personal access tokens** (`nym_…`): created on *My profile › AI apps*, shown once, stored as SHA-256 only, expire after 30/90/365 days or never, at most 10 per person. Sent as `Authorization: Bearer <token>`.
+- **OAuth 2.1**: access tokens (`nyma_…`) last 1 hour, refresh tokens (`nymr_…`) 30 days and rotate on every use. Reusing a code or an old refresh token disconnects the whole app (replay protection). Everything is stored hashed.
+- Both need the `mcp.use` permission (granted to every role by the migration and on new installs) and an active account.
+
+## Tools
+- **Read:** every tool of the AI assistant (`Modules\Ai\Services\Tools::forUser`), with the same permission and scoping rules.
+- **Write** (only in *Read and write* mode and with the matching permission): `create_task`, `update_task`, `add_task_comment`, `log_time` (own time; the manual-time limit, approval, closed weeks and payroll locks apply), `add_client_note`, `create_project_from_service`. They run the web app's own controller actions in-process (`Auth::actAs`), so validation, notifications and audit match the browser. Each write is also audited as `mcp.write` with `source: mcp` and limited to 60 per person per hour. Deleting, payroll, HR records, settings and user management are never offered.
+- Results are JSON text with absolute links to the Niyanta pages; failures come back as `isError: true` with a readable message, never a stack trace.
+
+## Settings
+*Settings › Users & security › AI apps (MCP)*: `mcp.enabled` (default on) switches the server, OAuth and all tokens off at once; `mcp.mode` is `write` (default) or `read`. The module can also be switched off as a whole.
+
+## Setup (for people)
+- **claude.ai / Claude Desktop:** Settings › Connectors › Add custom connector › paste `https://<your-site>/mcp` › Connect › Allow.
+- **Claude Code:** `claude mcp add --transport http niyanta https://<your-site>/mcp --header "Authorization: Bearer <token>"`
+- **ChatGPT:** Settings › Apps & Connectors › Advanced › Developer mode, then create a connector with the server URL (OAuth).
+
+## Notes
+- Install Niyanta at the domain root for OAuth discovery: RFC 8414 clients look for `/.well-known/oauth-authorization-server` at the host root, which a sub-folder install cannot answer.
+- `.htaccess` already routes `/.well-known/*` to `index.php` and passes the `Authorization` header through on CGI/FastCGI hosts.
+- Tables: `mcp_clients`, `mcp_grants`, `mcp_tokens`; the nightly `mcp.prune` job deletes used or expired codes and tokens and clients nobody authorized.
+- Tests: `php tests/run.php Mcp` (needs the disposable test database).

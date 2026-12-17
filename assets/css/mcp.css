@@ -1,0 +1,28 @@
+/* AI apps (MCP): token page, setup help, admin list and the OAuth consent page */
+.mx-code{display:flex;align-items:center;gap:.6rem;background:#17162E;color:#e6e6ef;border-radius:14px;padding:8px 8px 8px 14px;margin:6px 0 4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82rem}
+.mx-code code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+.mx-code .btn{background:#2a2850;color:#fff;flex:none}
+.mx-steps{margin:14px 0 0;padding-left:1.2rem;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
+.mx-steps code{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0 5px;font-size:.85em}
+.mx-fresh{border:1px dashed var(--primary)}
+.mx-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.mx-list li{display:flex;gap:.6rem;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.mx-list li:first-child{border-top:0}
+.mx-list .grow{min-width:0;overflow-wrap:anywhere}
+.mx-wrap{min-height:100vh;display:grid;place-items:center;padding:56px 16px 24px;background:radial-gradient(70% 50% at 10% 0%,var(--lav-s) 0%,transparent 60%),radial-gradient(60% 50% at 100% 100%,var(--peach-s) 0%,transparent 60%),var(--bg);position:relative}
+.mx-card{width:100%;max-width:460px;padding:28px;display:flex;flex-direction:column;gap:12px}
+.mx-card h1{font-size:1.3rem;margin:0;overflow-wrap:anywhere}
+.mx-card p{margin:0}
+.mx-brand{display:flex;align-items:center;gap:.6rem;margin-bottom:6px}
+.mx-brand .brand-logo img{width:28px;height:28px}
+.mx-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:var(--lav-s);color:var(--lav-d)}
+.mx-ic.mx-warn{background:var(--lemon-s);color:var(--lemon-d)}
+.mx-facts{margin:4px 0;display:grid;gap:8px;border:1px solid var(--border);border-radius:14px;padding:12px 14px;background:var(--surface-2)}
+.mx-facts div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.mx-facts dt{color:var(--muted);font-size:.82rem}
+.mx-facts dd{margin:0;display:flex;flex-direction:column;align-items:flex-end;min-width:0;overflow-wrap:anywhere;text-align:right}
+.mx-actions{display:flex;gap:.6rem;flex-wrap:wrap;margin:4px 0 8px}
+.mx-actions .btn{flex:1;justify-content:center;min-width:130px}
+.mx-out{display:flex;align-items:center;gap:.3rem;margin:0}
+.mx-link{background:none;border:0;padding:0;color:var(--primary);font-weight:600;cursor:pointer;text-decoration:underline}
+@media (max-width:480px){.mx-card{padding:20px}.mx-actions .btn{flex:1 1 100%}}
