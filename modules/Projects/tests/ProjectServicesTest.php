@@ -15,10 +15,29 @@ function ps_fx(): array {
   $old = DB::insert('services', ['name' => 'Svc Old', 'color' => 'pink', 'status' => 'archived', 'created_at' => $now, 'updated_at' => $now]);
   return $f = compact('mgr', 'emp', 'acme', 'beta', 'gone', 'seo', 'web', 'old'); }
 
+/** Insert a project linked to its main service (as the app saves it). */
+function ps_proj(array $row): int {
+  $now = date('Y-m-d H:i:s');
+  $id = DB::insert('projects', $row + ['created_at' => $now, 'updated_at' => $now]);
+  if (!empty($row['service_id'])) { DB::insert('project_service_links', ['project_id' => $id, 'service_id' => $row['service_id'], 'created_at' => $now]); }
+  return $id; }
+
 /** Minimal valid project form. */
 function ps_form(array $x): array { return $x + ['name' => '', 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => 'lav', 'manager_id' => ps_fx()['mgr']]; }
 
 return [
+  'migration: link table (cascade both ways) and services.price' => function () {
+    $c = DB::first("SHOW COLUMNS FROM services LIKE 'price'");
+    assert_true($c && $c['Null'] === 'YES' && str_starts_with(strtolower($c['Type']), 'decimal(12,2)'), 'services.price DECIMAL(12,2) NULL');
+    $f = ps_fx(); $now = date('Y-m-d H:i:s');
+    $s = DB::insert('services', ['name' => 'Svc Link temp', 'color' => 'lav', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
+    $p = ps_proj(['name' => 'Svc link temp project', 'service_id' => $s, 'status' => 'active']);
+    DB::delete('services', 'id=?', [$s]);
+    assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM project_service_links WHERE project_id=?', [$p]), 'links go with the service');
+    DB::insert('project_service_links', ['project_id' => $p, 'service_id' => $f['web'], 'created_at' => $now]);
+    DB::delete('projects', 'id=?', [$p]);
+    assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM project_service_links WHERE project_id=?', [$p]), 'links go with the project'); },
+
   'migration: services table and projects.service_id (nullable, ON DELETE SET NULL)' => function () {
     $c = DB::first("SHOW COLUMNS FROM projects LIKE 'service_id'");
     assert_true($c && $c['Null'] === 'YES', 'projects.service_id nullable');
@@ -108,8 +127,8 @@ return [
     act_as($f['mgr']);
     DB::delete('projects', 'service_id IN (?, ?)', [$f['seo'], $f['web']]);
     $now = date('Y-m-d H:i:s');
-    DB::insert('projects', ['name' => 'Svc existing', 'client_id' => $f['acme'], 'service_id' => $f['seo'], 'status' => 'on_hold', 'manager_id' => $f['mgr'], 'created_at' => $now, 'updated_at' => $now]);
-    DB::insert('projects', ['name' => 'Svc finished', 'client_id' => $f['beta'], 'service_id' => $f['seo'], 'status' => 'completed', 'manager_id' => $f['mgr'], 'created_at' => $now, 'updated_at' => $now]);
+    ps_proj(['name' => 'Svc existing', 'client_id' => $f['acme'], 'service_id' => $f['seo'], 'status' => 'on_hold', 'manager_id' => $f['mgr']]);
+    ps_proj(['name' => 'Svc finished', 'client_id' => $f['beta'], 'service_id' => $f['seo'], 'status' => 'completed', 'manager_id' => $f['mgr']]);
     $r = http('POST', '/projects/bulk', ['service_ids' => [$f['seo'], $f['web'], $f['old']], 'client_ids' => [$f['acme'], $f['beta'], $f['gone']], 'return' => '/services']);
     assert_true(str_ends_with((string) ($r->headers()['Location'] ?? ''), '/services'), 'back to the services page');
     $rows = DB::all('SELECT name, client_id, service_id, status, color, manager_id, description FROM projects WHERE service_id IN (?, ?) AND created_by=? ORDER BY service_id, client_id', [$f['seo'], $f['web'], $f['mgr']]);
@@ -131,7 +150,7 @@ return [
     act_as($f['mgr']);
     $now = date('Y-m-d H:i:s');
     $plain = DB::insert('projects', ['name' => 'Svc plain internal', 'status' => 'active', 'manager_id' => $f['mgr'], 'created_at' => $now, 'updated_at' => $now]);
-    $hold = DB::insert('projects', ['name' => 'Svc held SEO', 'client_id' => $f['beta'], 'service_id' => $f['seo'], 'status' => 'on_hold', 'manager_id' => $f['mgr'], 'created_at' => $now, 'updated_at' => $now]);
+    $hold = ps_proj(['name' => 'Svc held SEO', 'client_id' => $f['beta'], 'service_id' => $f['seo'], 'status' => 'on_hold', 'manager_id' => $f['mgr']]);
     $b = (string) http('GET', '/projects?view=cards&service='.$f['seo'])->body();
     assert_true(str_contains($b, 'Svc Beta – Svc SEO') && !str_contains($b, 'Svc Acme – Svc Web') && !str_contains($b, 'Svc plain internal'), 'only SEO projects');
     assert_true(str_contains($b, 'name="service"') && str_contains($b, 'All services') && str_contains($b, 'svc-pill'), 'filter and pills');
@@ -139,13 +158,42 @@ return [
     $b = (string) http('GET', '/projects?tab=on_hold&service='.$f['seo'])->body();
     assert_true(str_contains($b, 'Svc held SEO') && !str_contains($b, 'Svc Beta – Svc SEO'), 'combines with the status tab');
     $b = (string) http('GET', '/projects?view=table&service=none')->body();
-    assert_true(str_contains($b, 'Svc plain internal') && !str_contains($b, 'Svc Beta – Svc SEO') && str_contains($b, '<th>Service</th>'), 'no-service filter, table column');
+    assert_true(str_contains($b, 'Svc plain internal') && !str_contains($b, 'Svc Beta – Svc SEO') && str_contains($b, '<th>Services</th>'), 'no-service filter, table column');
     $b = (string) http('GET', '/projects?service=999999')->body();
     assert_true(str_contains($b, 'Svc plain internal') && str_contains($b, 'Svc Beta – Svc SEO'), 'unknown service ignored');
     assert_true(str_contains($b, 'data-modal="svc-bulk"') && str_contains($b, 'id="svc-bulk"') && str_contains($b, '/services'), 'bulk dialog and services link for managers');
     act_as($f['emp']);
     assert_true(!str_contains((string) http('GET', '/projects')->body(), 'id="svc-bulk"'), 'no bulk dialog without projects.manage');
     DB::delete('projects', 'id IN (?, ?)', [$plain, $hold]); },
+
+  'several services per project: form, main service in sync, filter by any slot, pills, counts, bulk skips any slot, price' => function () {
+    $f = ps_fx();
+    act_as($f['mgr']);
+    http('POST', '/projects', ps_form(['name' => 'Svc Multi', 'client_id' => $f['beta'], 'service_ids' => ['', $f['web'], $f['seo'], $f['web']]]));
+    $id = (int) DB::value("SELECT id FROM projects WHERE name='Svc Multi'");
+    assert_eq($f['web'], (int) DB::value('SELECT service_id FROM projects WHERE id=?', [$id]), 'empty main: first ticked service is main');
+    assert_eq([$f['web'], $f['seo']], ServiceCatalog::linkedIds($id), 'both linked, main first, duplicates dropped');
+    $b = (string) http('GET', '/projects?view=table&tab=active&service='.$f['seo'])->body();
+    assert_true(str_contains($b, 'Svc Multi') && substr_count($b, 'svc-pill') >= 2, 'listed under its second service with all pills');
+    assert_true(!str_contains((string) http('GET', '/projects?service=none&q=Svc+Multi')->body(), 'Svc Multi'), 'not in "no service"');
+    $e = (string) http('GET', '/projects/'.$id.'/edit')->body();
+    assert_true((bool) preg_match('/name="service_ids\[\]" value="'.$f['seo'].'" checked/', $e), 'edit form ticks the other service');
+    http('POST', '/projects/'.$id, ps_form(['name' => 'Svc Multi', 'client_id' => $f['beta'], 'service_ids' => [$f['seo']]]));
+    assert_eq([$f['seo']], ServiceCatalog::linkedIds($id), 'unlinked in edit');
+    assert_eq($f['seo'], (int) DB::value('SELECT service_id FROM projects WHERE id=?', [$id]), 'main follows');
+    http('POST', '/projects/'.$id, ps_form(['name' => 'Svc Multi', 'client_id' => $f['beta'], 'service_ids' => ['']]));
+    assert_eq(null, DB::value('SELECT service_id FROM projects WHERE id=?', [$id]), 'no services: main NULL');
+    http('POST', '/projects/'.$id, ps_form(['name' => 'Svc Multi', 'client_id' => $f['beta'], 'service_ids' => [$f['seo'], $f['web']]]));
+    DB::delete('projects', "client_id=? AND id<>? AND status IN ('active','on_hold')", [$f['beta'], $id]);
+    ['created' => $c] = ServiceCatalog::bulkCreate([$f['web']], [$f['beta']], $f['mgr']);
+    assert_eq([], $c, 'Beta has an open project with Web in its second slot');
+    assert_true((int) (ServiceCatalog::counts()[$f['web']]['open'] ?? 0) >= 1, 'services page counts linked projects');
+    http('POST', '/services/'.$f['web'], ['name' => 'Svc Web', 'description' => '', 'price' => '1500.5', 'color' => 'sky']);
+    assert_eq('1500.50', DB::value('SELECT price FROM services WHERE id=?', [$f['web']]), 'default price saved');
+    assert_true(str_contains((string) http('GET', '/services')->body(), 'Default price'), 'price column and field');
+    http('POST', '/services', ['name' => 'svc seo', 'color' => 'lav']);
+    assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM services WHERE LOWER(name)='svc seo'"), 'duplicate ignoring case refused');
+    DB::delete('projects', 'id=?', [$id]); },
 
   'client page offers "From services" with open services marked' => function () {
     $f = ps_fx();

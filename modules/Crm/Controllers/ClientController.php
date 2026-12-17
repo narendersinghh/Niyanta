@@ -113,6 +113,6 @@ final class ClientController extends CrmController {
     $data['projectOptions'] = array_column($data['projects'], 'name', 'id');
     /* Create projects from services for this client (Projects module): active services, those with an open project marked done */
     $data['svcBulk'] = $projOn && $c['status'] !== 'inactive' && $this->can('projects.manage') && class_exists(\Modules\Projects\Services\ServiceCatalog::class) ? DB::all("SELECT id, name, color FROM services WHERE status='active' ORDER BY name") : [];
-    $data['svcOpen'] = array_values(array_unique(array_column(array_filter($data['projects'], static fn ($r) => $r['service_id'] && in_array($r['status'], ['active', 'on_hold'], true)), 'service_id')));
+    $data['svcOpen'] = $data['svcBulk'] ? \Modules\Projects\Services\ServiceCatalog::openForClient($id) : []; /* any linked service of an open project */
     $data['open'] = count(array_filter($data['projects'], static fn ($r) => !in_array($r['status'], ['completed', 'inactive'], true)));
     return $this->view('crm::clients/show', $data); } }

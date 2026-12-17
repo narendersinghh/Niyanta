@@ -9,6 +9,7 @@ $form = static function (?array $s): string {
   <form class="modal-body form" method="post" action="<?= e(url($sid ? '/services/'.$sid : '/services')) ?>"><?= csrf_field() ?>
     <div class="field"><label for="<?= $p ?>name">Service name *</label><input id="<?= $p ?>name" type="text" name="name" required maxlength="120" value="<?= e($s['name'] ?? '') ?>" placeholder="e.g. SEO, Website development"></div>
     <div class="field"><label for="<?= $p ?>desc">Description</label><textarea id="<?= $p ?>desc" name="description" rows="3" maxlength="5000" placeholder="What the service includes"><?= e($s['description'] ?? '') ?></textarea><div class="hint">Copied into new projects of this service as their description.</div></div>
+    <div class="field"><label for="<?= $p ?>price">Default price</label><input id="<?= $p ?>price" type="number" name="price" min="0" max="9999999999" step="0.01" inputmode="decimal" value="<?= e((string) ($s['price'] ?? '')) ?>" placeholder="Optional"><div class="hint">For reference only, it is not copied into quotations or invoices.</div></div>
     <div class="field"><label class="lbl">Colour</label><div class="swatches"><?php foreach (PS::COLORS as $c): ?><label class="swatch ac-<?= e($c) ?>" title="<?= e(ucfirst($c)) ?>"><input type="radio" name="color" value="<?= e($c) ?>"<?= checked($color === $c) ?> aria-label="<?= e(ucfirst($c)) ?>"><span><?= icon('check', 'sm') ?></span></label><?php endforeach ?></div></div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('check', 'sm') ?> <?= $sid ? 'Save service' : 'Add service' ?></button></div>
   </form>
@@ -22,10 +23,11 @@ $form = static function (?array $s): string {
 <?php else: ?>
 <div class="card">
   <div class="table-wrap"><table class="table svc-table">
-    <thead><tr><th>Service</th><th class="num-r">Open projects</th><th class="num-r">All projects</th><?php if ($crm): ?><th class="num-r">Clients</th><?php endif ?><th></th></tr></thead>
+    <thead><tr><th>Service</th><th class="num-r">Default price</th><th class="num-r">Open projects</th><th class="num-r">All projects</th><?php if ($crm): ?><th class="num-r">Clients</th><?php endif ?><th></th></tr></thead>
     <tbody><?php foreach ($services as $s): $c = $n[$s['id']] ?? ['total' => 0, 'open' => 0, 'clients' => 0]; $sid = (int) $s['id']; ?>
       <tr>
         <td class="wrap"><div class="svc-name"><i class="svc-dot c-<?= e($s['color']) ?>"></i><div><b><?= e($s['name']) ?></b><?php if ($s['description']): ?><div class="xs muted"><?= e(str_limit($s['description'], 120)) ?></div><?php endif ?></div></div></td>
+        <td class="num-r"><?= $s['price'] !== null ? e(money($s['price'])) : '<span class="muted">-</span>' ?></td>
         <td class="num-r"><a href="<?= e(url('/projects?service='.$sid)) ?>"><?= (int) $c['open'] ?></a></td>
         <td class="num-r muted" title="Including completed and inactive"><?= (int) $c['total'] ?></td>
         <?php if ($crm): ?><td class="num-r"><?= (int) $c['clients'] ?></td><?php endif ?>
