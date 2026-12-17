@@ -177,7 +177,7 @@ return [
       assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM tasks WHERE title='Blocked'"), 'nothing written'); }
     finally { Settings::set('mcp.mode', 'write'); }
     Core\RateLimiter::clear('mcp-write:'.$f['mgr']);
-    for ($i = 0; $i < Modules\Mcp\Services\WriteTools::PER_HOUR; $i++) { Core\RateLimiter::hit('mcp-write:'.$f['mgr'], 1000, 3600); }
+    for ($i = 0; $i < Modules\Mcp\Services\Mcp::perHour(); $i++) { Core\RateLimiter::hit('mcp-write:'.$f['mgr'], 1000, 3600); }
     [$r, $err] = mcp_call($mgr, 'add_task_comment', ['task' => $f['task'], 'body' => 'x']);
     assert_true($err && str_contains($r['error'], 'Limit'), 'rate limited');
     Core\RateLimiter::clear('mcp-write:'.$f['mgr']); },
