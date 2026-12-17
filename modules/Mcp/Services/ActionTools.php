@@ -5,8 +5,7 @@ use Modules\Ai\Services\Scope;
 use Modules\Crm\Services\{Clients, Documents, Finance};
 use Modules\Hr\Services\{LeaveChanges, LeaveService};
 use Modules\Meetings\Services\{MeetingAccess, MeetingService, Parser, Schedule};
-use Modules\Projects\Controllers\ProjectController;
-use Modules\Projects\Services\{Milestones, ProjectAccess as PA, ProjectService as PS};
+use Modules\Projects\Services\{Milestones, ProjectAccess as PA, ProjectService as PS, ProjectWrite};
 use Modules\Todos\Services\Todos;
 
 /**
@@ -105,17 +104,11 @@ final class ActionTools {
     foreach (self::listArg($a, 'team') as $ref) { $p = self::person($u, $ref); $team[(int) $p['id']] = $p['name']; }
     if (self::s($a, 'name') === '' && !$svc) { throw new \DomainException('Give the project a name (or a service to name it after).'); }
     $first = $svc ? reset($svc) : null;
-    $in = ['name' => self::s($a, 'name', 200), 'client_id' => $client ? (string) $client['id'] : '', 'manager_id' => (string) $mgr['id'], 'service_id' => $first ? (string) $first['id'] : '', 'services' => array_map('strval', array_keys($svc)),
+    $in = ['name' => self::s($a, 'name', 200), 'client_id' => $client ? (string) $client['id'] : '', 'manager_id' => (string) $mgr['id'], 'service_ids' => array_keys($svc),
       'start_date' => self::s($a, 'start_date') ?: date('Y-m-d'), 'deadline' => self::s($a, 'deadline'), 'priority' => self::s($a, 'priority') ?: 'medium', 'status' => self::s($a, 'status') ?: 'active', 'billing_type' => self::s($a, 'billing_type') ?: 'fixed',
       'description' => self::s($a, 'description', 20100), 'color' => $first && in_array($first['color'], PS::COLORS, true) ? $first['color'] : PS::COLORS[random_int(0, count(PS::COLORS) - 1)], 'members' => array_map('strval', array_keys($team))];
-    $r = self::call([ProjectController::class, 'store'], [], $in);
-    if (isset($r['error'])) { return $r; }
-    $id = preg_match('#/projects/(\d+)(?:[?\#]|$)#', (string) ($r['location'] ?? ''), $mm) ? (int) $mm[1] : (int) DB::value('SELECT id FROM projects WHERE created_by=? ORDER BY id DESC LIMIT 1', [(int) $u['id']]);
+    $id = ProjectWrite::create($in, (int) $u['id']);
     $note = null;
-    if (count($svc) > 0 && self::has('project_service_links')) {
-      $ids = array_keys($svc);
-      try { DB::query('INSERT IGNORE INTO project_service_links (project_id, service_id) VALUES '.implode(',', array_fill(0, count($ids), '(?,?)')), array_merge(...array_map(static fn ($s) => [$id, $s], $ids))); }
-      catch (\Throwable $e) { error_log('MCP create_project service links: '.$e->getMessage()); $note = 'The project was created, but linking its services failed: add them on the project page.'; } }
     $p = DB::first('SELECT p.id, p.name, p.code, p.status, p.priority, p.start_date, p.deadline, p.billing_type, c.name AS client, m.name AS manager FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE p.id=?', [$id]) ?? ['id' => $id];
     return ['ok' => true, 'message' => 'Project created.', 'project' => $p + ['services' => array_values(array_column($svc, 'name')), 'team' => array_values($team), 'url' => absolute_url('/projects/'.$id)]] + ($note ? ['note' => $note] : []) + ['_entity' => ['project', $id]]; }
 
