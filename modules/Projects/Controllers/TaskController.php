@@ -1,13 +1,13 @@
 <?php
 namespace Modules\Projects\Controllers;
-use Core\{Audit, Controller, DB, Notify, Response, Storage, ValidationException};
-use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
+use Core\{Audit, Controller, DB, Response, Storage, ValidationException};
+use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS, TaskWrite as TW};
 
 /** Tasks: My Tasks, detail, create/edit, status & Kanban moves, subtasks, dependencies, comments, attachments. */
 final class TaskController extends Controller {
   /** Task in a visible project, or 404. */
   private function task(int $id): array {
-    $t = DB::first('SELECT t.*, p.name AS project_name, p.color AS project_color, p.manager_id AS project_manager FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?', [$id]);
+    $t = TW::find($id);
     if (!$t || !PA::canSee($this->user(), (int) $t['project_id'])) { $this->abort(404, 'Task not found.'); }
     return $t; }
 
@@ -27,33 +27,9 @@ final class TaskController extends Controller {
     $this->flash($msg, 'error');
     return $this->redirect(PS::returnPath($this->request, $fallback)); }
 
-  private function rules(int $projectId): array {
-    return ['title' => 'required|max:255', 'description' => 'nullable|max:20000', 'status' => 'required|in:'.implode(',', array_keys(PS::TASK_STATUSES)), 'priority' => 'required|in:'.implode(',', array_keys(PS::PRIORITIES)),
-      'assignee_id' => 'nullable|integer', 'milestone_id' => 'nullable|integer', 'start_date' => 'nullable|date', 'due_date' => 'nullable|date', 'estimated_hours' => 'nullable|numeric|min:0|max:99999', 'billable' => 'boolean']; }
-
-  /** Validate task input and make sure assignee/milestone belong to the project. */
-  private function data(int $projectId): array {
-    $d = $this->validate($this->rules($projectId), ['assignee_id' => 'Assignee', 'milestone_id' => 'Milestone']);
-    if ($d['assignee_id'] && !isset(PS::team($projectId)[$d['assignee_id']])) { throw new ValidationException(['assignee_id' => 'Assignee must be a member of this project.']); }
-    if ($d['milestone_id'] && !DB::value('SELECT 1 FROM milestones WHERE id=? AND project_id=?', [$d['milestone_id'], $projectId])) { throw new ValidationException(['milestone_id' => 'Milestone is invalid.']); }
-    if ($d['start_date'] && $d['due_date'] && $d['due_date'] < $d['start_date']) { throw new ValidationException(['due_date' => 'Due date must be on or after the start date.']); }
-    return $d; }
-
-  /** Titles of unfinished dependencies blocking a task. */
-  private function openDeps(int $id): array { return DB::column("SELECT d.title FROM task_dependencies td JOIN tasks d ON d.id=td.depends_on_id WHERE td.task_id=? AND d.status<>'done'", [$id]); }
-
-  private function blockedMsg(array $titles): string { return 'This task is blocked, finish '.implode(', ', array_map(static fn ($t) => '“'.$t.'”', array_slice($titles, 0, 3))).(count($titles) > 3 ? ' and '.(count($titles) - 3).' more' : '').' first.'; }
-
   public function store(int $id): Response {
     if (!PA::canManageTasks($this->user(), $id)) { $this->abort(404, 'Project not found.'); }
-    $d = $this->data($id);
-    if ($d['status'] === 'done') { $d['completed_at'] = date('Y-m-d H:i:s'); }
-    $now = date('Y-m-d H:i:s');
-    $tid = DB::insert('tasks', $d + ['project_id' => $id, 'position' => (int) DB::value('SELECT IFNULL(MAX(position),0)+1 FROM tasks WHERE project_id=? AND status=?', [$id, $d['status']]), 'created_by' => $this->uid(), 'created_at' => $now, 'updated_at' => $now]);
-    PS::recalcProgress($id);
-    DB::update('projects', ['updated_at' => $now], 'id=?', [$id]);
-    PS::notifyAssignee($d + ['id' => $tid, 'project_id' => $id], $this->uid());
-    Audit::log('projects.task.create', 'task', $tid, ['project_id' => $id, 'title' => $d['title']]);
+    $tid = TW::create($id, $this->request->all(), $this->uid());
     if ($this->request->wantsJson()) {
       $card = DB::first('SELECT t.id, t.title, t.status, t.priority, t.due_date, t.assignee_id, t.project_id, u.name AS assignee, u.avatar, 0 AS sub_total, 0 AS sub_done, 0 AS comments, 0 AS open_deps FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id WHERE t.id=?', [$tid]);
       $card['editable'] = PA::canEditTask($this->user(), $card);
@@ -69,26 +45,9 @@ final class TaskController extends Controller {
     return $this->json(['team' => $pairs($d['team']), 'milestones' => $pairs($d['milestones']), 'billable' => $d['billable']]); }
 
   public function update(int $id): Response {
-    $t = $this->managed($id);
-    $d = $this->data((int) $t['project_id']);
-    if ($d['status'] === 'done' && $t['status'] !== 'done' && ($open = $this->openDeps($id))) { return $this->fail($this->blockedMsg($open), '/tasks/'.$id); }
-    $d['completed_at'] = $d['status'] === 'done' ? ($t['completed_at'] ?? date('Y-m-d H:i:s')) : null;
-    DB::update('tasks', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
-    if ($d['status'] !== $t['status']) { PS::recalcProgress((int) $t['project_id']); }
-    if ((int) $d['assignee_id'] !== (int) $t['assignee_id']) { PS::notifyAssignee($d + ['id' => $id, 'project_id' => $t['project_id']], $this->uid()); }
-    Audit::log('projects.task.update', 'task', $id, ['changed' => array_keys(array_diff_assoc(array_map('strval', $d), array_map('strval', array_intersect_key($t, $d))))]);
+    if ($err = TW::update($this->managed($id), $this->request->all(), $this->uid())) { return $this->fail($err, '/tasks/'.$id); }
     $this->flash('Task updated.');
     return $this->redirect('/tasks/'.$id); }
-
-  /** Apply a status change after the dependency check. Returns error message or null. */
-  private function applyStatus(array $t, string $status): ?string {
-    if ($status === $t['status']) { return null; }
-    if ($status === 'done' && ($open = $this->openDeps((int) $t['id']))) { return $this->blockedMsg($open); }
-    DB::update('tasks', ['status' => $status, 'completed_at' => $status === 'done' ? date('Y-m-d H:i:s') : null, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [(int) $t['id']]);
-    PS::recalcProgress((int) $t['project_id']);
-    Audit::log('projects.task.status', 'task', (int) $t['id'], ['from' => $t['status'], 'to' => $status]);
-    if ($status === 'review' && $t['project_manager'] && (int) $t['project_manager'] !== $this->uid()) { Notify::user((int) $t['project_manager'], 'Task ready for review: '.$t['title'], 'Project: '.$t['project_name'], '/tasks/'.$t['id'], false, 'eye'); }
-    return null; }
 
   public function status(int $id): Response {
     $t = $this->task($id);
@@ -96,7 +55,7 @@ final class TaskController extends Controller {
     if (!PA::canEditTask($this->user(), $t) && !($parent && PA::canEditTask($this->user(), $parent))) { $this->abort(403, 'You can only update tasks assigned to you.'); }
     $status = $this->request->str('status');
     if (!isset(PS::TASK_STATUSES[$status])) { return $this->fail('Invalid status.'); }
-    if ($err = $this->applyStatus($t, $status)) { return $this->fail($err, '/tasks/'.$id); }
+    if ($err = TW::status($t, $status, $this->uid())) { return $this->fail($err, '/tasks/'.$id); }
     if ($this->request->wantsJson()) { return $this->json(['ok' => true, 'progress' => (int) DB::value('SELECT progress FROM projects WHERE id=?', [(int) $t['project_id']])]); }
     $this->flash('Status set to '.PS::TASK_STATUSES[$status].'.');
     return $this->redirect(PS::returnPath($this->request, '/tasks/'.$id)); }
@@ -107,7 +66,7 @@ final class TaskController extends Controller {
     if ($t['parent_id']) { return $this->fail('Subtasks are not shown on the board.'); }
     $status = $this->request->str('status');
     if (!isset(PS::TASK_STATUSES[$status])) { return $this->fail('Invalid status.'); }
-    if ($err = $this->applyStatus($t, $status)) { return $this->fail($err); }
+    if ($err = TW::status($t, $status, $this->uid())) { return $this->fail($err); }
     $order = array_values(array_filter(array_map('intval', explode(',', $this->request->str('order')))));
     if ($order && PA::canManageTasks($this->user(), (int) $t['project_id'])) {
       $valid = array_map('intval', DB::column('SELECT id FROM tasks WHERE project_id=? AND status=? AND parent_id IS NULL AND id IN '.DB::in($order), [(int) $t['project_id'], $status, ...$order]));
@@ -131,12 +90,7 @@ final class TaskController extends Controller {
     return $this->redirect($t['parent_id'] ? '/tasks/'.$t['parent_id'] : '/projects/'.$t['project_id'].'?tab=board'); }
 
   public function comment(int $id): Response {
-    $t = $this->editable($id);
-    $d = $this->validate(['body' => 'required|max:5000'], ['body' => 'Comment']);
-    $cid = DB::insert('task_comments', ['task_id' => $id, 'user_id' => $this->uid(), 'body' => $d['body'], 'created_at' => date('Y-m-d H:i:s')]);
-    Audit::log('projects.task.comment', 'task', $id, ['comment_id' => $cid]);
-    $me = $this->user();
-    foreach (array_unique(array_filter([(int) $t['assignee_id'], (int) $t['created_by']])) as $uid) { if ($uid !== $this->uid()) { Notify::user($uid, $me['name'].' commented on '.$t['title'], str_limit($d['body'], 160), '/tasks/'.$id.'#comments', false, 'message'); } }
+    TW::comment($this->editable($id), $this->request->str('body'), $this->user());
     $this->flash('Comment added.');
     return $this->redirect('/tasks/'.$id.'#comments'); }
 
