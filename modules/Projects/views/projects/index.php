@@ -9,8 +9,8 @@ $manage = can('projects.manage');
 $today = date('Y-m-d');
 $actions = $manage ? '<a class="btn ghost" href="'.e(url('/services')).'">'.icon('layers', 'sm').' Services</a>'.($bulkClients ? '<button type="button" class="btn soft" data-modal="svc-bulk">'.icon('copy', 'sm').' From services</button>' : '').'<a class="btn primary" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : '';
 $svc = array_column($services, null, 'id');
-/** Service pill linking to the list filtered by that service. */
-$svcPill = static fn (array $pr) => $pr['service_id'] && $pr['service_name'] ? '<a class="pill pill-'.e($pr['service_color']).' svc-pill" href="'.e(query_merge(['service' => (int) $pr['service_id'], 'page' => null])).'" title="Show '.e($pr['service_name']).' projects">'.icon('layers', 'sm').' '.e($pr['service_name']).'</a>' : '';
+/** Pills of every linked service (main first), each linking to the list filtered by that service. */
+$svcPill = static fn (array $pr) => implode('', array_map(static fn ($s) => '<a class="pill pill-'.e($s['color']).' svc-pill" href="'.e(query_merge(['service' => $s['id'], 'page' => null])).'" title="Show '.e($s['name']).' projects">'.icon('layers', 'sm').' '.e($s['name']).'</a>', $linked[$pr['id']] ?? []));
 $initials = static fn (string $n) => mb_strtoupper(implode('', array_map(static fn ($w) => mb_substr($w, 0, 1), array_slice(preg_split('/\s+/', trim($n)) ?: [], 0, 2))));
 /** [used, budget, pct] or null, cost = billable hours × hourly rate. */
 $budget = static function (array $pr) use ($sec): ?array {
@@ -88,7 +88,7 @@ $showClient = PS::on('crm') || $clients;
 <?php else: ?>
 <div class="card">
   <div class="table-wrap"><table class="table ptable">
-    <thead><tr><th>Project</th><?php if ($showClient): ?><th>Client</th><?php endif ?><?php if ($services): ?><th>Service</th><?php endif ?><th>Manager</th><th>Team</th><th class="num-r">Tasks</th><th>Progress</th><th class="num-r">Budget</th><th>Deadline</th><th>Status</th></tr></thead>
+    <thead><tr><th>Project</th><?php if ($showClient): ?><th>Client</th><?php endif ?><?php if ($services): ?><th>Services</th><?php endif ?><th>Manager</th><th>Team</th><th class="num-r">Tasks</th><th>Progress</th><th class="num-r">Budget</th><th>Deadline</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $pr): $c = $counts[$pr['id']] ?? ['total' => 0, 'done' => 0]; $ms = $members[$pr['id']] ?? []; [$cd, $tone] = PS::countdown($pr['deadline'], $pr['status']); $bu = $budget($pr); ?>
       <tr class="ac-<?= e($pr['color']) ?>">
         <td class="wrap"><a class="row-link pname" href="<?= e(url('/projects/'.$pr['id'])) ?>"><span class="p-ic"><?= e($initials($pr['name'])) ?></span><span><?= e($pr['name']) ?><?php if ($pr['code']): ?><span class="xs muted mono db"><?= e($pr['code']) ?></span><?php endif ?></span></a></td>
