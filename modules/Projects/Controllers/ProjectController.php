@@ -47,12 +47,12 @@ final class ProjectController extends Controller {
       $counts = array_column($counts, null, 'project_id'); }
     /* KPI tiles count active work only, whichever tab is open */
     $stats = DB::pairs("SELECT p.status, COUNT(*) FROM projects p WHERE $w0 AND $act GROUP BY p.status", $wp);
-    $overdue = (int) DB::value("SELECT COUNT(*) FROM projects p WHERE $w0 AND $act AND p.deadline<? AND p.status NOT IN ('completed','inactive')", [...$wp, date('Y-m-d')]);
+    $overdueN = (int) DB::value("SELECT COUNT(*) FROM projects p WHERE $w0 AND $act AND p.deadline<? AND p.status NOT IN ('completed','inactive')", [...$wp, date('Y-m-d')]);
     $tabs = DB::first('SELECT COUNT(*) AS total, '.implode(', ', array_map(static fn ($k, $c) => "COALESCE(SUM($c),0) AS $k", array_keys($cond), $cond)).' FROM projects p WHERE '.$w, $wp);
     $clients = DB::pairs("SELECT DISTINCT c.id, c.name FROM clients c JOIN projects p ON p.client_id=c.id WHERE $tw ORDER BY c.name", $wp);
     $manage = $this->can('projects.manage');
     $bulk = $manage && feature_on('clients') && array_filter($services, static fn ($s) => $s['status'] === 'active');
-    return $this->view('projects::projects/index', ['title' => 'Projects', 'p' => $page, 'services' => $services, 'service' => $service, 'bulkClients' => $bulk ? SC::clients() : [], 'scripts' => ['js/projects.js'], 'members' => $members, 'counts' => $counts, 'stats' => $stats, 'overdue' => $overdue, 'clients' => $clients, 'sec' => $sec, 'viewMode' => $view, 'tab' => $tab,
+    return $this->view('projects::projects/index', ['title' => 'Projects', 'p' => $page, 'services' => $services, 'service' => $service, 'bulkClients' => $bulk ? SC::clients() : [], 'scripts' => ['js/projects.js'], 'members' => $members, 'counts' => $counts, 'stats' => $stats, 'overdue' => $overdueN, 'clients' => $clients, 'sec' => $sec, 'viewMode' => $view, 'tab' => $tab,
       'tabCounts' => array_map('intval', array_intersect_key($tabs, $cond)), 'allTotal' => (int) $tabs['total'], 'overdueOnly' => $overdue, 'styles' => ['css/projects.css']]); }
 
   /** Form lookups; an inactive client or archived service stays selectable on its own projects (saving must not detach them). */
