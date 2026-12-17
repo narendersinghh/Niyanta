@@ -10,8 +10,7 @@ final class Session {
     ini_set('session.use_only_cookies', '1');
     ini_set('session.use_trans_sid', '0');
     ini_set('session.cookie_httponly', '1');
-    ini_set('session.sid_length', '48');
-    ini_set('session.sid_bits_per_character', '6');
+    if (PHP_VERSION_ID < 80400) { ini_set('session.sid_length', '48'); ini_set('session.sid_bits_per_character', '6'); } /* deprecated from PHP 8.4 (the default id is long enough) */
     ini_set('session.gc_maxlifetime', (string) max(86400, self::lifetime()));
     session_name('niyanta_sid');
     session_set_cookie_params(self::cookieParams(Request::current()));
