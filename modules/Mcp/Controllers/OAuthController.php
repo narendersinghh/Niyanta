@@ -8,27 +8,27 @@ use Modules\Mcp\Services\{Mcp, OAuth};
  * consent page (signed in, CSRF) and the token and revocation endpoints. Machine endpoints answer JSON without a session.
  */
 final class OAuthController extends Controller {
-  private static function json(array $body, int $status = 200): Response { return new Response((string) json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $status, ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'no-store', 'Pragma' => 'no-cache', 'Access-Control-Allow-Origin' => '*']); }
-  private static function off(): Response { return self::json(['error' => 'not_found', 'error_description' => 'The MCP server is switched off in this workspace.'], 404); }
+  private static function out(array $body, int $status = 200): Response { return new Response((string) json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $status, ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'no-store', 'Pragma' => 'no-cache', 'Access-Control-Allow-Origin' => '*']); }
+  private static function off(): Response { return self::out(['error' => 'not_found', 'error_description' => 'The MCP server is switched off in this workspace.'], 404); }
   /** Form fields (RFC 6749) or, from lenient clients, a JSON body. */
   private function input(): array { return $_POST ?: (McpController::$body !== null ? (json_decode(McpController::$body, true) ?: []) : $this->request->json()); }
 
-  public function resource(): Response { return Mcp::enabled() ? self::json(OAuth::resource())->header('Cache-Control', 'public, max-age=3600') : self::off(); }
-  public function metadata(): Response { return Mcp::enabled() ? self::json(OAuth::metadata())->header('Cache-Control', 'public, max-age=3600') : self::off(); }
+  public function resource(): Response { return Mcp::enabled() ? self::out(OAuth::resource())->header('Cache-Control', 'public, max-age=3600') : self::off(); }
+  public function metadata(): Response { return Mcp::enabled() ? self::out(OAuth::metadata())->header('Cache-Control', 'public, max-age=3600') : self::off(); }
 
   public function register(): Response {
     if (!Mcp::enabled()) { return self::off(); }
     [$status, $body] = OAuth::register(McpController::$body !== null ? (json_decode(McpController::$body, true) ?: []) : $this->request->json(), $this->request->ip());
-    return self::json($body, $status); }
+    return self::out($body, $status); }
 
   public function token(): Response {
     if (!Mcp::enabled()) { return self::off(); }
     [$status, $body] = OAuth::token($this->input());
-    return self::json($body, $status); }
+    return self::out($body, $status); }
 
   public function revoke(): Response {
     if (Mcp::enabled()) { OAuth::revoke($this->input()); }
-    return self::json([]); }
+    return self::out([]); }
 
   /** Consent or error page; the CSP's form-action also allows the app's redirect origin (browsers apply it to the redirect after Allow). */
   private function page(array $d, int $status = 200, string $redirect = ''): Response {
