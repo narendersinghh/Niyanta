@@ -12,7 +12,7 @@ final class SettingsSchema {
   public const FONTS = ['System' => 'System default', 'Plus Jakarta Sans' => 'Plus Jakarta Sans', 'Inter' => 'Inter', 'Poppins' => 'Poppins', 'DM Sans' => 'DM Sans', 'Manrope' => 'Manrope', 'Outfit' => 'Outfit', 'Nunito' => 'Nunito', 'Roboto' => 'Roboto'];
   public const DAYS = ['1' => 'Mon', '2' => 'Tue', '3' => 'Wed', '4' => 'Thu', '5' => 'Fri', '6' => 'Sat', '7' => 'Sun'];
   /** Theme defaults mirror assets/css/app.css. Values equal to these are never stored, so the stylesheet palette applies. */
-  public const DEFAULTS = ['appearance.primary_color' => '#5b4cf5', 'appearance.sidebar_color' => '#13122b', 'appearance.accent_1' => '#5b4cf5', 'appearance.accent_2' => '#12b5a0', 'appearance.accent_3' => '#f5a524', 'appearance.accent_4' => '#ff6f59', 'appearance.font_size' => '14', 'appearance.radius' => '22'];
+  public const DEFAULTS = ['appearance.primary_color' => '#5b4cf5', 'appearance.sidebar_color' => '#0c0c0d', 'appearance.accent_1' => '#5b4cf5', 'appearance.accent_2' => '#12b5a0', 'appearance.accent_3' => '#f5a524', 'appearance.accent_4' => '#ff6f59', 'appearance.font_size' => '14', 'appearance.radius' => '22'];
   public const THEME_KEYS = ['appearance.primary_color', 'appearance.sidebar_color', 'appearance.accent_1', 'appearance.accent_2', 'appearance.accent_3', 'appearance.accent_4', 'appearance.font_size', 'appearance.radius'];
   /** Category key => [label, description, icon, colour]. */
   public const GROUPS = [
