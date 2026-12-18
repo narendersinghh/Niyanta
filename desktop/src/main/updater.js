@@ -34,7 +34,7 @@ const { execFile, spawn } = require('child_process');
 const { app, shell } = require('electron');
 const { EventEmitter } = require('events');
 const su = require('./selfupdate');
-const { rawRequest, readBody, userAgent } = require('./api');
+const { rawRequest, readBody, userAgent, netError, netMessage } = require('./api');
 const { safeFileName } = require('./guard');
 
 const FEED = { win32: 'latest.yml', darwin: 'latest-mac.yml', linux: 'latest-linux.yml' };
@@ -354,7 +354,7 @@ class Updater extends EventEmitter {
         r.res.on('end', () => { clearTimeout(stall); out.end(err => err ? reject(err) : resolve()); });
         r.res.on('error', e => { clearTimeout(stall); reject(e); });
         r.res.on('aborted', () => { clearTimeout(stall); reject(new Error('aborted')); }); }); }
-    catch (e) { out.destroy(); fs.rmSync(part, { force: true }); throw new Error('The download was interrupted. Check your connection and try again.'); }
+    catch (e) { out.destroy(); fs.rmSync(part, { force: true }); throw new Error(`The download was interrupted. (Error: ${netError(e).code})`); }
     if (total && got !== total) { fs.rmSync(part, { force: true }); throw new Error('The download was incomplete. Please try again.'); }
     fs.renameSync(part, dest); } }
 
@@ -362,7 +362,8 @@ function run(cmd, args) { return new Promise((resolve, reject) => execFile(cmd, 
 
 function friendly(msg) {
   const m = String(msg || '');
-  if (/net::ERR_|ENOTFOUND|ECONN|ETIMEDOUT|Cannot reach/i.test(m)) return 'Cannot reach your workspace. Check your connection and try again.';
+  if (/Cannot reach your workspace:/.test(m)) return m;
+  if (/net::ERR_|ENOTFOUND|ECONN|ETIMEDOUT/i.test(m)) return netMessage(m);
   if (/\b(401|403)\b/.test(m)) return 'Your workspace did not allow the download. Sign in again and retry.';
   if (/code signature|not signed|SecCodeCheckValidity|ShipIt/i.test(m)) return 'macOS refused the automatic update.';
   return m.length > 200 ? m.slice(0, 197) + '...' : m; }

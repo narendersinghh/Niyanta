@@ -5,8 +5,8 @@ const N=window.Niyanta={base:meta("base-url").replace(/\/$/,""),csrf:meta("csrf-
 async req(p,o={}){const h={"X-Requested-With":"XMLHttpRequest","X-CSRF-Token":N.csrf,Accept:"application/json",...(o.headers||{})};let b=o.body;
 if(b&&!(b instanceof FormData)&&typeof b==="object"){h["Content-Type"]="application/x-www-form-urlencoded";b=new URLSearchParams({...b,_token:N.csrf})}
 else if(b instanceof FormData&&!b.has("_token")){b.append("_token",N.csrf)}
-const r=await fetch(p.startsWith("http")?p:N.url(p),{method:o.method||(b?"POST":"GET"),headers:h,body:b,credentials:"same-origin"});let j={};try{j=await r.json()}catch(e){}
-if(!r.ok){throw Object.assign(new Error(j.error||"Request failed ("+r.status+")"),{status:r.status,data:j})}return j},
+let r;try{r=await fetch(p.startsWith("http")?p:N.url(p),{method:o.method||(b?"POST":"GET"),headers:h,body:b,credentials:"same-origin"})}catch(e){throw Object.assign(new Error(e.name==="AbortError"?"The request was cancelled.":"Cannot reach the server: "+(navigator.onLine?"the connection failed or was blocked":"this device is offline")+" ("+(e.message||e.name)+")"),{status:0,offline:true,cause:e})}let j={};try{j=await r.json()}catch(e){}
+if(!r.ok){throw Object.assign(new Error(j.error||("Request failed: HTTP "+r.status+(r.statusText?" "+r.statusText:"")+(r.status===413?" (the upload is too large)":r.status===419?" (your session expired, reload the page)":r.status>=500?" (server error)":""))),{status:r.status,data:j})}return j},
 /* shared GET for polls: callers on one page share the request in flight and an answer younger than age ms */
 poll(p,age=15e3){const c=N._pc||(N._pc={}),x=c[p];if(x&&(x.w||Date.now()-x.t<age))return x.w||Promise.resolve(x.j);const e=c[p]={t:0};e.w=N.req(p).then(j=>{e.t=Date.now();e.j=j;e.w=null;return j},er=>{delete c[p];throw er});return e.w},
 toast(m,t="ok"){const w=$("[data-toasts]");if(!w)return;const el=d.createElement("div");el.className="toast"+(t==="error"?" error":"");el.innerHTML='<span class="t-ic">'+(t==="error"?"!":"✓")+"</span>";el.append(m);w.append(el);setTimeout(()=>el.remove(),4500)},

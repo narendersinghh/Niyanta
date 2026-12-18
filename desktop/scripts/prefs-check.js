@@ -50,7 +50,7 @@ class Api {
   async request(method, p, o = {}) { server.log.push(p); if (p === 'bootstrap') return bootstrap(); if (p === 'state') return { ok: true, state: tracking(), settings: server.settings, consent: true }; return { ok: true }; }
   get(p, o) { return this.request('GET', p, o); }
   post(p, json, o) { return this.request('POST', p, o); } }
-stubs['./api'] = { Api, ApiError, normaliseUrl: u => u };
+stubs['./api'] = { Api, ApiError, normaliseUrl: u => u, lastNetText: () => '', takeNetFailures: () => [] };
 const iso = ms => new RealDate(ms).toISOString();
 function tracking() { return { state: 'tracking', label: 'Tracking', server_time: iso(clock), day: { date: iso(clock).slice(0, 10), clock_in: iso(clock - 3600000), paused_since: null },
   running: { id: 1, started_at: iso(clock - 600000), elapsed: 600, project_id: 3, project: 'P', task_id: null, device: os.hostname() }, last: null, totals: { tracked: 3600, active: 3600, idle: 0, paused: 0, entries: 1 } }; }

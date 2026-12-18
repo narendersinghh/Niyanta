@@ -30,7 +30,7 @@ const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { app, net } = require('electron');
-const { Api, ApiError } = require('./api');
+const { Api, ApiError, lastNetText, takeNetFailures } = require('./api');
 const { Queue, TRACKING } = require('./queue');
 const store = require('./store');
 /* loaded on first use (the first screenshot, the first update check): not needed to show the window */
@@ -137,7 +137,10 @@ class Tracker extends EventEmitter {
   /* ---------- session ---------- */
 
   /** A request got an HTTP answer (any status): the connection works, so not offline, and the queue is sent now. */
-  reached() { this.queue.nudge(); if (this.offline) { this.offline = false; this.changed(); } }
+  reached() {
+    this.queue.nudge(); if (this.offline) { this.offline = false; this.changed(); }
+    /* the exact network errors seen while the workspace could not be reached go to its error log (Audit log › Error logs) */
+    for (const f of takeNetFailures()) errors.report('network', new Error(f.message), { code: f.code, first: f.first, last: f.last, times: f.count, guest: !this.signedIn }, 'warning'); }
   /** Result of a request that failed: offline only when no HTTP answer came back (a 503 or 500 is the server, not the network). */
   failed(e) { if (e && e.offline) { if (!this.offline) { this.offline = true; this.changed(); } } else this.reached(); }
 
@@ -1044,7 +1047,7 @@ class Tracker extends EventEmitter {
       busy: this.busy, error: this.error, notice: this.notice,
       login: { url: store.get('workspaceUrl') || '', email: store.get('email') || '' }, connect: this.connectUi ? this.connectUi() : null,
       account: this.boot ? { name: this.boot.user.name, email: this.boot.user.email, initials: this.boot.user.initials, workspace: this.boot.workspace } : null,
-      state: v, chip, idle, offline: this.offline, noServer: !!(this.offline && this.netUp), remote: this.remoteInfo(), pending: this.queue.size, pendingShots: this.queue.pendingShots,
+      state: v, chip, idle, offline: this.offline, noServer: !!(this.offline && this.netUp), netReason: this.offline ? lastNetText() : '', remote: this.remoteInfo(), pending: this.queue.size, pendingShots: this.queue.pendingShots,
       skew: this.snap && this.snap.server_time ? Date.parse(this.snap.server_time) - this.snapAt : 0,
       meeting: this.meeting && this.state === 'tracking' ? this.meeting : null, quitSync: this.quitSync && this.quitSync.shown ? Object.assign({ offline: this.offline }, this.quitSync) : null,
       dayActivity: this.dayAct && this.dayAct.day === this.dayKey() && this.dayAct.tracked ? Math.round(100 * this.dayAct.active / this.dayAct.tracked) : null,
