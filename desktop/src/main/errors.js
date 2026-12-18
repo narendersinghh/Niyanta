@@ -52,6 +52,8 @@ function report(where, err, context = {}, level = 'error') {
       os: `${process.platform} ${os.release()}`, arch: process.arch, app_version: app.getVersion(), context: JSON.parse(scrub(JSON.stringify(Object.assign({ electron: process.versions.electron }, context)))) };
     /* only while signed in: without a token the report would be refused (401) and that would read as "signed out remotely" */
     if (tracker && tracker.api.base && tracker.signedIn) tracker.queue.add({ type: 'error', path: 'error', json });
+    /* signed out (e.g. sign-in keeps failing): sent once without a token, the workspace accepts a few of these a day */
+    else if (tracker && tracker.api.base && context && context.guest) tracker.api.post('error', json, { auth: false, timeout: 10000 }).catch(() => {});
   } catch (x) { console.error('report failed', x); }
 }
 

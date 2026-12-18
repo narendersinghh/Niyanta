@@ -19,6 +19,41 @@ class ApiError extends Error {
     this.offline = !status && !['input', 'redirect'].includes(this.code); /* no HTTP answer at all: network down, DNS, TLS, timeout */ }
   get retryable() { return this.offline || this.status === 408 || this.status === 429 || this.status >= 500; } }
 
+/**
+ * The exact network error (Chromium's net::ERR_ code, or Node's error code) and what to do about it, for messages people see.
+ * netError(e) → {code, hint}; netMessage(e) → "Cannot reach your workspace: <hint> (<code>)".
+ */
+const NET_HINTS = [
+  [/ERR_CERT_DATE_INVALID/, 'the date or time on this computer is wrong. Correct it in Windows Settings › Time & language, then try again'],
+  [/ERR_CERT_|ERR_SSL_|ERR_BAD_SSL|ERR_CERTIFICATE/, 'the secure connection was rejected. Antivirus "HTTPS / web scanning" or a company proxy is intercepting it: allow Niyanta Tracker or your workspace address there'],
+  [/ERR_PROXY|ERR_TUNNEL_CONNECTION_FAILED|ERR_MANDATORY_PROXY|ERR_PAC_/, 'the proxy set on this computer refused the connection. Check Windows Settings › Network › Proxy'],
+  [/ERR_NAME_NOT_RESOLVED|ERR_NAME_RESOLUTION_FAILED|ENOTFOUND|EAI_AGAIN/, 'the workspace address could not be found (DNS). Check the address and your internet connection'],
+  [/ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED|ERR_ADDRESS_UNREACHABLE|ENETUNREACH/, 'this computer is not connected to the internet'],
+  [/ERR_NETWORK_ACCESS_DENIED|ERR_BLOCKED_BY_|EACCES/, 'a firewall or security app on this computer is blocking Niyanta Tracker. Allow it in Windows Security › Firewall and in your antivirus'],
+  [/ERR_CONNECTION_REFUSED|ERR_CONNECTION_RESET|ERR_CONNECTION_CLOSED|ERR_CONNECTION_ABORTED|ERR_CONNECTION_FAILED|ERR_EMPTY_RESPONSE|ECONNRESET|ECONNREFUSED/, 'the connection was cut off. A firewall, antivirus or VPN on this computer may be blocking Niyanta Tracker'],
+  [/ERR_CONNECTION_TIMED_OUT|ERR_TIMED_OUT|ETIMEDOUT/, 'the connection timed out. A firewall, antivirus or VPN may be blocking Niyanta Tracker, or the network is very slow']];
+function netError(e) {
+  const raw = String((e && (e.message || e.code)) || e || '');
+  const code = (raw.match(/net::ERR_[A-Z0-9_]+/) || raw.match(/\bE[A-Z]{3,}\b/) || [raw.slice(0, 80) || 'unknown'])[0];
+  const hit = NET_HINTS.find(([re]) => re.test(code));
+  return { code, hint: hit ? hit[1] : 'check your internet connection' }; }
+function netMessage(e) { const { code, hint } = netError(e); return `Cannot reach your workspace: ${hint}. (Error: ${code})`; }
+let lastNet = { code: '', at: 0 }; let lastText = ''; const pendingNet = new Map();
+/** Network failures since the last time the workspace answered (sent to its error log once it does), and clears them. */
+function takeNetFailures() { const out = [...pendingNet.values()]; pendingNet.clear(); return out; }
+/** The last network failure as shown to people (for the offline banner). */
+function lastNetText() { return lastText; }
+/** Local log line for a network failure (once per code every 10 minutes, so an offline day does not fill the log). */
+function logNet(url, e) {
+  const { code } = netError(e); const now = Date.now();
+  lastText = netMessage(e);
+  const f = pendingNet.get(code) || { code, message: lastText, first: new Date(now).toISOString(), count: 0 };
+  f.count++; f.last = new Date(now).toISOString(); pendingNet.set(code, f);
+  if (pendingNet.size > 5) pendingNet.delete(pendingNet.keys().next().value);
+  if (code === lastNet.code && now - lastNet.at < 600000) return;
+  lastNet = { code, at: now };
+  try { require('./errors').log(`network: ${code} on ${String(url).replace(/[?#].*$/, '')} (${String(e && e.message || e).slice(0, 200)})`); } catch (x) { /* logging never breaks a request */ } }
+
 function normaliseUrl(input) {
   let u = String(input || '').trim();
   if (!u) throw new ApiError('Enter your workspace address, for example https://team.example.com', 0, { code: 'input' });
@@ -57,14 +92,14 @@ function rawRequest(url, { method = 'GET', headers = {}, body, timeout = 20000 }
   return new Promise((resolve, reject) => {
     let done = false; let hops = 0;
     const req = net.request({ url, method, redirect: 'manual', cache: 'no-store', useSessionCookies: false });
-    const timer = setTimeout(() => { fail(new ApiError('The server did not answer in time.', 0, { code: 'timeout' })); req.abort(); }, timeout);
+    const timer = setTimeout(() => { fail(new ApiError(`The workspace did not answer within ${Math.round(timeout / 1000)} seconds. (Error: timeout)`, 0, { code: 'timeout' })); req.abort(); }, timeout);
     const fail = err => { if (done) return; done = true; clearTimeout(timer); reject(err); };
     for (const [k, v] of Object.entries(headers)) if (v !== undefined && v !== null) req.setHeader(k, String(v));
     req.on('redirect', (status, _m, to) => {
       if (sameOrigin(url, to) && ++hops <= MAX_REDIRECTS) { req.followRedirect(); return; }
       req.abort();
       fail(new ApiError(hops > MAX_REDIRECTS ? 'The workspace redirects too many times.' : 'The workspace redirects to another site. Enter the final address of your workspace.', 0, { code: 'redirect', detail: String(to).slice(0, 200) })); });
-    req.on('error', e => fail(new ApiError('Cannot reach your workspace. Check your connection.', 0, { detail: String(e && e.message || e).slice(0, 200) })));
+    req.on('error', e => { logNet(url, e); fail(new ApiError(netMessage(e), 0, { detail: String(e && e.message || e).slice(0, 200), net: netError(e).code })); });
     req.on('response', res => {
       if (done) { res.resume(); return; }
       done = true; clearTimeout(timer);
@@ -79,10 +114,10 @@ function readBody(r, max, timeout = 20000) {
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0; let done = false;
     const finish = (err, out) => { if (done) return; done = true; clearTimeout(timer); if (err) { try { r.req.abort(); } catch (e) { /* already closed */ } reject(err); } else resolve(out); };
-    const timer = setTimeout(() => finish(new ApiError('The server did not answer in time.', 0, { code: 'timeout' })), timeout);
+    const timer = setTimeout(() => finish(new ApiError(`The workspace stopped answering after ${Math.round(timeout / 1000)} seconds. (Error: timeout)`, 0, { code: 'timeout' })), timeout);
     r.res.on('data', c => { size += c.length; if (size > max) return finish(new ApiError('The server sent an answer that is too large.', r.status, { code: 'too_large' })); chunks.push(c); });
     r.res.on('end', () => finish(null, Buffer.concat(chunks)));
-    r.res.on('error', e => finish(new ApiError('The connection was interrupted.', 0, { detail: String(e && e.message || e).slice(0, 200) })));
+    r.res.on('error', e => finish(new ApiError(`The connection was interrupted. (Error: ${netError(e).code})`, 0, { detail: String(e && e.message || e).slice(0, 200) })));
     r.res.on('aborted', () => finish(new ApiError('The connection was interrupted.', 0, { code: 'aborted' }))); }); }
 
 class Api {
@@ -113,4 +148,4 @@ class Api {
   get(path, opts) { return this.request('GET', path, opts); }
   post(path, json, opts) { return this.request('POST', path, Object.assign({ json }, opts)); } }
 
-module.exports = { Api, ApiError, normaliseUrl, rawRequest, readBody, userAgent, MAX_REDIRECTS };
+module.exports = { Api, ApiError, netError, netMessage, lastNetText, takeNetFailures, normaliseUrl, rawRequest, readBody, userAgent, MAX_REDIRECTS };

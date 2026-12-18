@@ -99,7 +99,10 @@ final class App {
       if ($req && $req->wantsJson()) { (new Response(json_encode(['error' => 'The server is busy. Please try again in a moment.', 'ref' => $id]), 503, $h + ['Content-Type' => 'application/json']))->send(); return; }
       (new Response('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="15"><title>One moment</title><p style="font:16px system-ui;margin:3rem auto;max-width:30rem">The server is busy for a moment. This page reloads by itself. (Reference '.$id.')</p>', 503, $h))->send(); return; }
     $debug = (bool) self::config('debug');
-    if ($req && $req->wantsJson()) { (new Response(json_encode(['error' => $debug ? $e->getMessage() : 'Server error', 'ref' => $id]), 500, ['Content-Type' => 'application/json']))->send(); return; }
-    try { $html = View::render('errors/500', ['ref' => $id, 'debug' => $debug ? $e : null], 'layouts/blank'); }
+    /* the exact error for Super Admins (and in debug mode); others get the reference, which the Error logs list with the full details */
+    try { $exact = $debug || ((Auth::user()['role_slug'] ?? '') === 'super_admin'); } catch (\Throwable) { $exact = $debug; }
+    $what = $e::class.': '.$e->getMessage().' ('.basename($e->getFile()).':'.$e->getLine().')';
+    if ($req && $req->wantsJson()) { (new Response(json_encode(['error' => ($exact ? $what : 'Server error').' (reference '.$id.')', 'ref' => $id], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 500, ['Content-Type' => 'application/json']))->send(); return; }
+    try { $html = View::render('errors/500', ['ref' => $id, 'debug' => $debug ? $e : null, 'exact' => $exact ? $what : null], 'layouts/blank'); }
     catch (\Throwable) { $html = '<h1>Server error</h1><p>Reference '.$id.'</p>'; }
     (new Response($html, 500))->send(); } }

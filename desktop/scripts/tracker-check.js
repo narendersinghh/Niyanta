@@ -57,7 +57,7 @@ class Api {
     return { ok: true, state: st ? JSON.parse(JSON.stringify(st)) : undefined }; }
   get(p, o) { return this.request('GET', p, o); }
   post(p, json, o = {}) { return this.request('POST', p, Object.assign({}, o, { json })); } }
-stubs['./api'] = { Api, ApiError };
+stubs['./api'] = { Api, ApiError, lastNetText: () => '', takeNetFailures: () => [] };
 const load = Module._load;
 Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return stubs.electron;
