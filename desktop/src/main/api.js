@@ -16,7 +16,9 @@ class ApiError extends Error {
     this.status = status || 0;
     this.body = body || {};
     this.code = (body && body.code) || null;
-    this.offline = !status && !['input', 'redirect'].includes(this.code); /* no HTTP answer at all: network down, DNS, TLS, timeout */ }
+    /* no answer from Niyanta: network down, DNS, TLS, timeout, or something in between (firewall, proxy, Wi-Fi login page, hosting
+       firewall) answered instead (foreign): kept and retried, never thrown away as if the workspace had refused it */
+    this.offline = (!status && !['input', 'redirect'].includes(this.code)) || !!(body && body.foreign); }
   get retryable() { return this.offline || this.status === 408 || this.status === 429 || this.status >= 500; } }
 
 /**
@@ -44,9 +46,9 @@ function takeNetFailures() { const out = [...pendingNet.values()]; pendingNet.cl
 /** The last network failure as shown to people (for the offline banner). */
 function lastNetText() { return lastText; }
 /** Local log line for a network failure (once per code every 10 minutes, so an offline day does not fill the log). */
-function logNet(url, e) {
-  const { code } = netError(e); const now = Date.now();
-  lastText = netMessage(e);
+function logNet(url, e, text) {
+  const { code } = text ? { code: String(e) } : netError(e); const now = Date.now();
+  lastText = text || netMessage(e);
   const f = pendingNet.get(code) || { code, message: lastText, first: new Date(now).toISOString(), count: 0 };
   f.count++; f.last = new Date(now).toISOString(); pendingNet.set(code, f);
   if (pendingNet.size > 5) pendingNet.delete(pendingNet.keys().next().value);
@@ -138,11 +140,18 @@ class Api {
     const url = this.base + 'api/agent/' + String(path).replace(/^\/+/, '');
     const r = await rawRequest(url, { method, headers, body, timeout });
     const text = (await readBody(r, MAX_JSON, timeout)).toString('utf8');
-    let data = {};
-    try { data = text ? JSON.parse(text) : {}; } catch (e) {
-      throw new ApiError(r.status === 404 ? 'This address is not a Niyanta workspace (or time tracking is not installed).' : `Unexpected answer from the server (HTTP ${r.status}).`, r.status, { code: 'not_json', detail: text.slice(0, 200) }); }
+    let data = null;
+    try { data = text ? JSON.parse(text) : {}; } catch (e) { data = null; }
+    const bad = r.status < 200 || r.status >= 300;
+    /* not Niyanta's answer (an HTML page, or an error without Niyanta's message): something between this computer and the
+       workspace answered. Treated like no connection (status 0, offline): the data stays queued and is sent later. */
+    if (r.status < 500 && (data === null || (bad && r.status !== 408 && r.status !== 429 && !(data && typeof data.error === 'string')))) {
+      const code = `HTTP_${r.status}${data === null ? '_PAGE' : ''}`;
+      const msg = r.status === 404 && !this.token ? 'This address is not a Niyanta workspace (or time tracking is not installed).' : `Cannot reach your workspace: something between this computer and the server (firewall, antivirus, proxy, a Wi-Fi login page or the hosting firewall) answered instead of Niyanta. Tracking data is kept and sent when it gets through. (Error: ${code})`;
+      logNet(url, code, msg);
+      throw new ApiError(msg, 0, { code: 'not_json', foreign: true, http: r.status, detail: text.slice(0, 200) }); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
-    if (r.status < 200 || r.status >= 300 || data.ok === false) throw new ApiError(typeof data.error === 'string' ? data.error.slice(0, 300) : `Request failed (HTTP ${r.status}).`, r.status, data);
+    if (bad || data.ok === false) throw new ApiError(typeof data.error === 'string' ? data.error.slice(0, 300) : `Request failed (HTTP ${r.status}).`, r.status, data);
     return data; }
 
   get(path, opts) { return this.request('GET', path, opts); }

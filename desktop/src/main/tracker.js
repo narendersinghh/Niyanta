@@ -478,7 +478,7 @@ class Tracker extends EventEmitter {
   reconcile() {
     if (!this.snap || this.queue.jobs.some(j => j.type === 'action')) return;
     if (this.localTracking && ['stopped', 'not_started'].includes(this.state)) {
-      this.flash(this.state === 'stopped' ? 'Tracking was interrupted while this computer was offline or asleep. That time is not counted; tracking continues now.' : 'Tracking stopped while this computer was asleep and the day changed. Tracking continues in the new day.', 'info');
+      this.flash(this.state === 'stopped' ? `Tracking was interrupted: your workspace heard nothing from this computer for over ${Math.round(this.staleMs / 60000)} minutes (no connection, the connection was blocked, or the computer was asleep). That time is not counted; tracking continues now.${lastNetText() ? ' Last problem: ' + lastNetText() : ''}` : 'Tracking stopped while this computer was asleep and the day changed. Tracking continues in the new day.', 'info');
       this.localTracking = false;
       this.action('resume', {}, { quiet: true }); }
     else if (this.localTracking && this.state === 'ended') this.flash('Your day was closed on another device. Press Start to track again.', 'info');
