@@ -63,6 +63,8 @@ if(e.target.tagName==="DIALOG"&&e.target.classList.contains("modal")){const r=e.
 $$("dialog[data-open]").forEach(m=>m.showModal());
 /* auto-submit selects in filter bars */
 d.addEventListener("change",e=>{if(e.target.matches("[data-autosubmit]"))e.target.form.requestSubmit()});
+/* list search: clearing the box (typing it empty or its clear button) drops the filter at once, no Enter needed */
+const sClr=e=>{const t=e.target;if(!t.matches?.('input[type=search][name]:not([data-search]):not([data-filter-list])')||t.value!==""||!t.form||(t.form.method||"get").toLowerCase()!=="get")return;if(new URLSearchParams(location.search).get(t.name))t.form.requestSubmit()};d.addEventListener("input",sClr);d.addEventListener("search",sClr,true);
 /* bulk selection: [data-check-all=form id] toggles that form's ids[] boxes; [data-check-count] shows how many are ticked; [data-check-need] buttons need one */
 const ck=f=>$$('input[name="ids[]"][form="'+f+'"]'),cku=f=>{const n=ck(f).filter(x=>x.checked).length;$$('[data-check-count="'+f+'"]').forEach(x=>x.textContent=n);$$('[data-check-need="'+f+'"]').forEach(x=>x.disabled=!n);const a=$('[data-check-all="'+f+'"]');if(a){const t=ck(f).length;a.checked=t>0&&n===t;a.indeterminate=n>0&&n<t}};
 d.addEventListener("change",e=>{const a=e.target.closest("[data-check-all]");if(a){ck(a.dataset.checkAll).forEach(x=>x.checked=a.checked);cku(a.dataset.checkAll)}else if(e.target.matches('input[name="ids[]"][form]'))cku(e.target.getAttribute("form"))});

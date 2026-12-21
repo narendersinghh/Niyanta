@@ -125,12 +125,19 @@
     const key = JSON.stringify([ui.projectsRev, (ui.projects || []).length, sel]);
     if (key !== pickerKey) {
       pickerKey = key;
-      $('project').innerHTML = '<option value="">No project</option>' + ui.projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-      $('project').value = sel.project_id ? String(sel.project_id) : '';
+      $('project-find-row').classList.toggle('hide', ui.projects.length < 7);
+      fillProjects(sel.project_id);
       fillTasks(sel.task_id); }
     const run = st.running;
     const differs = run && ((run.project_id || null) !== (sel.project_id || null) || (run.task_id || null) !== (sel.task_id || null));
     $('switch').classList.toggle('hide', !(st.state === 'tracking' && !ui.remote && differs)); }
+
+  /** Project options matching the search box (the selected project always stays listed). */
+  function fillProjects(pid) {
+    const q = $('project-find').value.trim().toLowerCase(), cur = pid ? String(pid) : '';
+    const list = ui.projects.filter(p => !q || String(p.id) === cur || p.name.toLowerCase().includes(q));
+    $('project').innerHTML = `<option value="">${q && !list.length ? 'No project matches' : 'No project'}</option>` + list.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    $('project').value = cur; }
 
   function fillTasks(taskId) {
     const p = ui.projects.find(x => String(x.id) === $('project').value);
@@ -480,6 +487,15 @@
   $('si-pw-toggle').addEventListener('click', () => { pwOpen = !pwOpen; renderSignin(); if (pwOpen) $(!$('si-url').value ? 'si-url' : !$('si-email').value ? 'si-email' : 'si-pass').focus(); });
 
   $('project').addEventListener('change', () => { fillTasks(null); T.select(currentSel()); });
+  $('project-find').addEventListener('input', () => fillProjects($('project').value));
+  /* Enter picks the first match; Down moves to the list */
+  $('project-find').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); $('project').focus(); return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const q = $('project-find').value.trim().toLowerCase(), hit = q && ui.projects.find(p => p.name.toLowerCase().includes(q));
+    if (!hit) return;
+    $('project-find').value = ''; fillProjects(hit.id); $('project').dispatchEvent(new Event('change')); });
   $('task').addEventListener('change', () => T.select(currentSel()));
   $('switch').addEventListener('click', () => T.switchProject(currentSel()));
   /* Start / Resume while tracking runs on another computer (known, or the server says so): ask, then move it here */
