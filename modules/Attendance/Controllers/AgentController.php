@@ -68,7 +68,7 @@ final class AgentController extends Controller {
     $uid = (int) $u['id'];
     Tracker::settle($uid);
     $projects = [];
-    foreach (T::projects($u) as $id => $n) { $projects[(int) $id] = ['id' => (int) $id, 'name' => $n, 'tasks' => []]; }
+    foreach (T::projects($u, true) as $id => $n) { $projects[(int) $id] = ['id' => (int) $id, 'name' => $n, 'tasks' => []]; }
     if ($projects) {
       $ids = array_keys($projects);
       foreach (DB::all("SELECT id, project_id, title, assignee_id=? AS mine FROM tasks WHERE status<>'done' AND project_id IN ".DB::in($ids).' ORDER BY (assignee_id=?) DESC, position, id LIMIT 3000', [$uid, ...$ids, $uid]) as $t) { $projects[(int) $t['project_id']]['tasks'][] = ['id' => (int) $t['id'], 'title' => $t['title'], 'mine' => (bool) $t['mine']]; } }

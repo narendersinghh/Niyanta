@@ -92,14 +92,19 @@ final class TimeService {
   private static function activeSql(string $a): string { return class_exists(\Modules\Projects\Services\ProjectService::class) ? \Modules\Projects\Services\ProjectService::activeSql($a) : '1=1'; }
 
   /** id => name of open projects for pickers and the desktop app (projects of inactive clients are left out). */
-  public static function projects(array $user): array {
+  public static function projects(array $user, bool $mine = false): array {
     if (!feature_on('projects')) { return []; }
-    $ids = self::visibleProjectIds($user);
+    $ids = $mine ? self::myProjectIds($user) : self::visibleProjectIds($user);
     if ($ids === []) { return []; }
     $sql = "SELECT id, name FROM projects WHERE status IN ('active','on_hold') AND ".self::activeSql('projects');
     $p = [];
     if ($ids !== null) { $sql .= ' AND id IN '.DB::in($ids); $p = $ids; }
     return DB::pairs($sql.' ORDER BY name LIMIT 500', $p); }
+
+  /** Projects the person works on (member, manager or an open task assigned): the desktop app's and their own tracking pickers, also for admins who can see every project. */
+  public static function myProjectIds(array $user): array {
+    $uid = (int) $user['id'];
+    return array_map('intval', DB::column("SELECT project_id FROM project_members WHERE user_id=? UNION SELECT id FROM projects WHERE manager_id=? UNION SELECT DISTINCT project_id FROM tasks WHERE assignee_id=? AND status<>'done' AND project_id IS NOT NULL", [$uid, $uid, $uid])); }
 
   public static function projectVisible(array $user, int $pid): bool {
     if (!feature_on('projects')) { return false; }
