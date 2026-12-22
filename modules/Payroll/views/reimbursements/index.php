@@ -26,7 +26,7 @@ $payOn = feature_on('payroll'); /* without payroll, approved claims are settled 
     <?= $tab === 'queue' ? empty_state('Nothing to review', 'All claims have been processed. Nice work!', 'celebrate') : empty_state('No claims here', 'Spent money on work travel, software or client meetings? Submit a claim and get it back'.($payOn ? ' with your salary.' : '.'), 'invoice-paper', $canReq ? '<button class="btn primary" type="button" data-modal="newClaim">'.icon('plus', 'sm').' New claim</button>' : '') ?>
   <?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><?php if ($tab === 'queue'): ?><th>Employee</th><?php endif ?><th>Claim</th><th>Expense date</th><th class="num">Amount</th><th>Receipt</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead><tr><?php if ($tab === 'queue'): ?><th>Employee</th><?php endif ?><th>Claim</th><th class="t-opt">Expense date</th><th class="num">Amount</th><th>Receipt</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $r): $own = (int) $r['user_id'] === $me; ?>
       <tr>
         <?php if ($tab === 'queue'): ?><td><div class="pay-who"><?= avatar($r['name'], $r['avatar'], 'sm') ?><div><b class="small"><?= e($r['name']) ?></b><div class="xs muted"><?= e($r['employee_code'] ?? '') ?></div></div></div></td><?php endif ?>

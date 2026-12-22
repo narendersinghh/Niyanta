@@ -32,7 +32,7 @@ $more = Ui::more([can('crm.finance.view') ? Ui::link('/invoices', 'receipt', 'In
     <?= $filtered || $status !== '' ? empty_state('No quotations here', 'Nothing matches this view right now.', 'empty-box') : empty_state('No quotations yet', 'Send an itemised estimate'.(feature_on('invoices') ? ', then convert it to an invoice once the client accepts' : ' and track whether the client accepts').'.', 'money-wallet', $m ? '<a class="btn primary" href="'.e(url('/quotations/create')).'">'.icon('plus', 'sm').' Create your first quotation</a>' : '') ?>
   <?php else: ?>
   <div class="table-wrap"><table class="table crm-rt">
-    <thead><tr><th>Quotation</th><th>Client</th><th>Issued</th><th>Valid until</th><th class="amt">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead><tr><th>Quotation</th><th>Client</th><th class="t-opt">Issued</th><th>Valid until</th><th class="amt">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $q): $late = $q['valid_until'] && $q['valid_until'] < $today && in_array($q['status'], ['draft', 'sent'], true); ?>
       <tr>
         <td class="rt-main"><a class="crm-num-link" href="<?= e(url('/quotations/'.$q['id'])) ?>"><?= e($q['number']) ?></a><div class="crm-sub"><?= e(str_limit($q['title'] ?? '', 40) ?: '-') ?></div></td>

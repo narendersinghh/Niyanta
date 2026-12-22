@@ -77,7 +77,7 @@
 .ptable td{white-space:nowrap}
 .ptable td.wrap{white-space:normal;min-width:200px}
 .ptable .pname{display:flex;align-items:center;gap:10px}
-.ptable .p-ic{width:34px;height:34px;border-radius:11px;font-size:.78rem}
+.ptable .p-ic{width:30px;height:30px;border-radius:10px;font-size:.72rem;flex:none}
 .mini-prog{display:flex;align-items:center;gap:8px;min-width:130px}
 .mini-prog .progress{flex:1;height:6px}
 .mini-prog .progress>span{background:var(--ac,var(--primary))}

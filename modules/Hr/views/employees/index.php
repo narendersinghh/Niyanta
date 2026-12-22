@@ -22,7 +22,7 @@ $actions = (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/
   </form>
   <?php if (!$p['items']): ?><?= empty_state($filtered ? 'No employees match' : 'No employees yet', $filtered ? 'Try a different search or clear the filters.' : 'Invite your first team member to get started.', 'people-hr', $filtered ? '<a class="btn ghost" href="'.e(url('/hr/employees')).'">Clear filters</a>' : (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/admin/users/create')).'">'.icon('user-plus', 'sm').' Add employee</a>' : '')) ?><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Employee</th><th>Department</th><th>Type</th><th>Work week</th><th>Joined</th><th>Onboarding</th><th>Status</th></tr></thead>
+    <thead><tr><th>Employee</th><th>Department</th><th class="t-opt">Type</th><th class="t-opt">Work week</th><th>Joined</th><th>Onboarding</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $u): $uid = (int) $u['id']; $pr = $prog[$uid]['onboarding'] ?? null; $pct = $pr ? (int) round($pr['done'] / max(1, $pr['total']) * 100) : null; $sc = $sched[$uid] ?? null; ?>
       <tr>
         <td><a class="hr-who" href="<?= e(url('/hr/employees/'.$uid)) ?>"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div><b class="small row-link"><?= e($u['name']) ?></b><div class="xs muted"><?= e($u['employee_code'] ? $u['employee_code'].' · '.$u['email'] : $u['email']) ?></div></div></a></td>

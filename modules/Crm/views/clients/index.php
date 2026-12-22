@@ -67,7 +67,7 @@ $tel = static fn (string $p) => 'tel:'.preg_replace('/[^\d+]/', '', $p);
   <?= pager($p) ?>
   <?php else: ?>
   <div class="table-wrap"><table class="table crm-rt">
-    <thead><tr><th>Client</th><th>Contact</th><th>Tags</th><th>Team</th><?php if ($fin): ?><th class="amt">Outstanding</th><?php endif ?><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead><tr><th>Client</th><th>Contact</th><th class="t-opt">Tags</th><th class="t-opt">Team</th><?php if ($fin): ?><th class="amt">Outstanding</th><?php endif ?><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $c): $cid = (int) $c['id']; ?>
       <tr>
         <td class="rt-main"><a class="crm-cell" href="<?= e(url('/clients/'.$cid)) ?>"><?= avatar($c['company'] ?: $c['name'], null) ?><div class="grow"><b><?= e($c['company'] ?: $c['name']) ?></b><div class="crm-sub"><?= e(implode(' · ', array_filter([$c['company'] ? $c['name'] : null, $c['industry']])) ?: '-') ?></div></div></a></td>

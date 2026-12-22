@@ -154,15 +154,15 @@
 .ts-banner.warn{background:var(--lemon-s);color:var(--lemon-d);border-color:color-mix(in srgb,var(--lemon) 30%,transparent)}.ts-banner.warn .ic-wrap{background:var(--lemon)}
 .ts-note{margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--surface);color:var(--text);font-weight:600;font-size:.88rem;border-left:3px solid var(--red)}
 /* Week grid */
-.ts-scroll{overflow-x:auto;margin:0 -22px;padding:0 22px;-webkit-overflow-scrolling:touch}
-.ts-grid{width:100%;min-width:820px;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.ts-scroll{margin:0 -22px;padding:0 22px}
+.ts-grid{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
 .ts-grid th,.ts-grid td{padding:10px 6px;border-bottom:1px solid var(--border);text-align:center;white-space:nowrap}
 .ts-grid thead th{padding:8px 6px 12px;font-weight:650}
 .ts-grid thead .dw{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .ts-grid thead .dn{display:inline-grid;place-items:center;min-width:32px;height:32px;border-radius:10px;font-size:1rem;font-weight:750;margin-top:2px}
 .ts-grid thead .today .dn{background:var(--primary);color:#fff}
 .ts-grid thead .today .dw{color:var(--primary)}
-.ts-grid .rh{text-align:left;position:sticky;left:0;z-index:1;background:var(--surface);min-width:220px;max-width:280px;white-space:normal;padding-left:0}
+.ts-grid .rh{text-align:left;background:var(--surface);width:26%;white-space:normal;padding-left:0;overflow-wrap:anywhere}.ts-grid .tot{width:76px}.ts-grid .cell{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .ts-grid .rh .nm{display:flex;align-items:center;gap:.55rem;min-width:0}
 .ts-grid .rh b{display:block;font-size:.9rem;line-height:1.25}
 .ts-grid .rh .sub{display:flex;align-items:center;gap:.4rem;margin-top:3px;font-size:.76rem;color:var(--muted);flex-wrap:wrap}
@@ -199,7 +199,7 @@
 .table td.actions form{display:inline-flex;margin:0}
 .rej-who{display:flex;align-items:center;gap:.6rem;padding:10px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:12px}
 @media (max-width:900px){.att-hero{grid-template-columns:1fr}.att-hero .illus{width:170px;margin:0 auto -24px}.tt-fields{grid-template-columns:1fr}.entry{grid-template-columns:4px minmax(0,1fr) auto}.entry .acts{grid-column:2/-1}.ts-hero{grid-template-columns:1fr}.ts-hero .ts-tools{justify-content:flex-start}}
-@media (max-width:560px){.att-day{min-height:52px;padding:6px}.att-day .h{display:none}.att-cal{gap:5px}.tt-btn{width:64px;height:64px}.ts-scroll{margin:0 -16px;padding:0 16px}.ts-grid .rh{min-width:118px;max-width:130px}.ts-grid{min-width:640px}.ts-grid .cell{min-width:42px;padding:4px 5px;font-size:.8rem}.ts-grid th,.ts-grid td{padding-left:3px;padding-right:3px}.ts-sw{width:6px}.ts-hero{padding:18px}.ts-hero .ts-nav{gap:10px}.ts-hero .ts-nav .btn.icon{width:38px;height:38px}.ts-banner{flex-wrap:wrap}.ts-banner .grow{flex-basis:calc(100% - 60px)}.mini{min-height:84px;padding:12px}.mini .val{font-size:1.2rem}}
+@media (max-width:560px){.att-day{min-height:52px;padding:6px}.att-day .h{display:none}.att-cal{gap:5px}.tt-btn{width:64px;height:64px}.ts-scroll{margin:0 -16px;padding:0 16px}.ts-grid .rh{width:28%}.ts-grid .tot{width:48px;min-width:0}.ts-grid .cell{min-width:0;display:block;padding:3px 0;font-size:.64rem;letter-spacing:-.02em;border-radius:6px;overflow:visible;text-overflow:clip}.ts-grid th,.ts-grid td{padding-left:1px;padding-right:1px}.ts-grid thead .dn{min-width:24px;height:24px;font-size:.8rem;border-radius:8px}.ts-grid thead .dw{font-size:.6rem;letter-spacing:0}.ts-grid .rh b{font-size:.78rem}.ts-grid .rh .sub{font-size:.68rem}.ts-sw{width:6px}.ts-hero{padding:18px}.ts-hero .ts-nav{gap:10px}.ts-hero .ts-nav .btn.icon{width:38px;height:38px}.ts-banner{flex-wrap:wrap}.ts-banner .grow{flex-basis:calc(100% - 60px)}.mini{min-height:84px;padding:12px}.mini .val{font-size:1.2rem}}
 .grid>.stack{min-width:0}
 .att-log td{white-space:nowrap}
 .ap-table td.ap-week,.ap-table td.ap-t{white-space:nowrap}

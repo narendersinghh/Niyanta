@@ -90,7 +90,7 @@ $showClient = PS::on('crm') || $clients;
 <?php else: ?>
 <div class="card">
   <div class="table-wrap"><table class="table ptable">
-    <thead><tr><th>Project</th><?php if ($showClient): ?><th>Client</th><?php endif ?><?php if ($services): ?><th>Services</th><?php endif ?><th>Manager</th><th>Team</th><th class="num-r">Tasks</th><th>Progress</th><th class="num-r">Budget</th><th>Deadline</th><th>Status</th></tr></thead>
+    <thead><tr><th>Project</th><?php if ($showClient): ?><th>Client</th><?php endif ?><?php if ($services): ?><th class="t-opt">Services</th><?php endif ?><th>Manager</th><th class="t-opt">Team</th><th class="num-r t-opt">Tasks</th><th>Progress</th><th class="num-r">Budget</th><th>Deadline</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $pr): $c = $counts[$pr['id']] ?? ['total' => 0, 'done' => 0]; $ms = $members[$pr['id']] ?? []; [$cd, $tone] = PS::countdown($pr['deadline'], $pr['status']); $bu = $budget($pr); ?>
       <tr class="ac-<?= e($pr['color']) ?>">
         <td class="wrap"><a class="row-link pname" href="<?= e(url('/projects/'.$pr['id'])) ?>"><span class="p-ic"><?= e($initials($pr['name'])) ?></span><span><?= e($pr['name']) ?><?php if ($pr['code']): ?><span class="xs muted mono db"><?= e($pr['code']) ?></span><?php endif ?></span></a></td>
