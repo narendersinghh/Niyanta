@@ -70,15 +70,13 @@ $more = Ui::more([can('crm.finance.view') ? Ui::link('/invoices', 'receipt', 'In
   <div class="crm-bar"><div class="grow"><h3 class="mb0">Project financials</h3><div class="crm-sub">Lifetime budget vs invoiced vs collected (sent invoices linked to a project)</div></div></div>
   <?php if (!$projects): ?><?= empty_state('No project billing yet', 'Link invoices to projects, or set project budgets, to compare them here.', 'reports-chart') ?><?php else: ?>
   <div class="table-wrap"><table class="table crm-rt">
-    <thead><tr><th>Project</th><th>Client</th><th class="amt">Budget</th><th class="amt">Invoiced</th><th class="amt">Collected</th><th style="width:190px">Billed of budget</th></tr></thead>
+    <thead><tr><th>Project</th><th>Billed of budget</th><th class="amt">Collected</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($projects as $pr): $b = (float) $pr['budget']; $pct = $b > 0 ? (int) round((float) $pr['invoiced'] / $b * 100) : null; ?>
       <tr>
-        <td class="rt-main"><?= can('projects.view') ? '<a class="b" href="'.e(url('/projects/'.$pr['id'])).'">'.e($pr['name']).'</a>' : '<b>'.e($pr['name']).'</b>' ?> <?= badge($pr['status']) ?></td>
-        <td class="small" data-l="Client"><?= e($pr['client_company'] ?: $pr['client_name']) ?></td>
-        <td class="amt" data-l="Budget"><?= $b > 0 ? e(money($b)) : '<span class="muted">-</span>' ?></td>
-        <td class="amt" data-l="Invoiced"><?= e(money($pr['invoiced'])) ?></td>
+        <td class="rt-main wrap"><?= can('projects.view') ? '<a class="b" href="'.e(url('/projects/'.$pr['id'])).'">'.e($pr['name']).'</a>' : '<b>'.e($pr['name']).'</b>' ?><span class="t-sub"><?= e($pr['client_company'] ?: $pr['client_name']) ?></span></td>
+        <td data-l="Billed"><div style="min-width:150px"><?php if ($pct !== null): ?><div class="flex"><div class="progress grow"><span class="<?= $pct > 100 ? 'crm-bar-late' : '' ?>" style="width:<?= min(100, $pct) ?>%"></span></div><span class="xs b"><?= $pct ?>%</span></div><?php else: ?><span class="xs muted">No budget</span><?php endif ?><span class="t-sub">Invoiced <b><?= e(money($pr['invoiced'])) ?></b> of <?= $b > 0 ? e(money($b)) : '-' ?></span></div></td>
         <td class="amt crm-pos b" data-l="Collected"><?= e(money($pr['collected'])) ?></td>
-        <td data-l="Billed"><?php if ($pct !== null): ?><div class="flex"><div class="progress grow"><span class="<?= $pct > 100 ? 'crm-bar-late' : '' ?>" style="width:<?= min(100, $pct) ?>%"></span></div><span class="xs b"><?= $pct ?>%</span></div><?php else: ?><span class="xs muted">No budget</span><?php endif ?></td>
+        <td class="rt-side"><?= badge($pr['status']) ?></td>
       </tr>
     <?php endforeach ?></tbody>
   </table></div>

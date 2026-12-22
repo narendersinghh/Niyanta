@@ -20,12 +20,10 @@ $db = (array) \Core\App::config('db', []);
     <div class="card-head"><h3>Backup history</h3><span class="xs muted">Files are verified with SHA-256 before restore</span></div>
     <?php if (!$rows): ?><?= empty_state('No backups yet', 'Create your first backup now, it takes a few seconds.', 'backup-database', '<button class="btn primary" data-modal="new-backup">'.icon('plus', 'sm').' Create backup</button>') ?><?php else: ?>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>Backup</th><th>Type</th><th>Size</th><th>Created</th><th>Status</th><th></th></tr></thead>
+      <thead><tr><th>Backup</th><th>Created</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
       <tbody><?php foreach ($rows as $b): ?><tr>
-        <td><div class="b mono small"><?= e($b['filename']) ?></div><div class="xs muted"><?= e($b['note'] ?? '') ?><?= $b['sha256'] ? ' · sha256 '.e(substr($b['sha256'], 0, 12)).'…' : '' ?></div></td>
-        <td><?= $b['type'] === 'full' ? '<span class="pill pill-lav">Full</span>' : '<span class="pill pill-sky">Database</span>' ?></td>
-        <td class="nowrap"><?= $b['status'] === 'success' ? e(BackupService::size((int) $b['size'])) : '-' ?></td>
-        <td class="nowrap small"><?= e(fdatetime($b['created_at'])) ?><div class="xs muted"><?= e($b['by_name'] ?? 'Scheduler') ?></div></td>
+        <td class="wrap"><div class="b mono small"><?= e($b['filename']) ?></div><span class="t-sub"><?= $b['type'] === 'full' ? '<span class="pill pill-lav">Full</span>' : '<span class="pill pill-sky">Database</span>' ?> · <?= $b['status'] === 'success' ? e(BackupService::size((int) $b['size'])) : '-' ?><?= ($b['note'] ?? '') !== '' ? ' · '.e($b['note']) : '' ?><?= $b['sha256'] ? ' · sha256 '.e(substr($b['sha256'], 0, 12)).'…' : '' ?></span></td>
+        <td class="nowrap small"><?= e(fdatetime($b['created_at'])) ?><span class="t-sub"><?= e($b['by_name'] ?? 'Scheduler') ?></span></td>
         <td><?= $b['status'] === 'success' && !$b['exists'] ? badge('failed', 'File missing') : badge($b['status']) ?></td>
         <td class="actions"><?php if ($b['exists']): ?><a class="btn icon sm ghost" href="<?= e(url('/admin/backups/'.$b['id'].'/download')) ?>" title="Download"><?= icon('download', 'sm') ?></a>
           <button class="btn icon sm ghost" data-modal="restore-<?= (int) $b['id'] ?>" title="Restore database"><?= icon('refresh', 'sm') ?></button><?php endif ?>

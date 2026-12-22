@@ -22,8 +22,8 @@ $code = static fn (string $v, string $label): string => '<div class="mx-code"><c
     <section class="card">
       <div class="card-head"><div><h3>Connected apps</h3><p class="small muted mb0">Apps you allowed with <i>Connect</i>. Disconnect one to sign it out immediately.</p></div></div>
       <?php if (!$apps): ?><p class="small muted mb0">No apps connected yet.</p><?php else: ?>
-      <div class="table-wrap"><table class="table"><thead><tr><th>App</th><th>Connected</th><th>Last used</th><th></th></tr></thead><tbody>
-      <?php foreach ($apps as $a): ?><tr><td><b><?= e($a['client_name']) ?></b><div class="xs muted mono"><?= e(parse_url((string) (json_decode((string) $a['redirect_uris'], true)[0] ?? ''), PHP_URL_HOST) ?: '') ?></div></td><td><?= e(fdate($a['created_at'])) ?></td><td><?= e($a['last_used_at'] ? ago($a['last_used_at']) : 'Never') ?></td>
+      <div class="table-wrap"><table class="table"><thead><tr><th>App</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
+      <?php foreach ($apps as $a): $host = parse_url((string) (json_decode((string) $a['redirect_uris'], true)[0] ?? ''), PHP_URL_HOST) ?: ''; ?><tr><td class="wrap"><b><?= e($a['client_name']) ?></b><span class="t-sub"><?php if ($host): ?><span class="mono"><?= e($host) ?></span> · <?php endif ?>Connected <?= e(fdate($a['created_at'])) ?> · <?= e($a['last_used_at'] ? 'used '.ago($a['last_used_at']) : 'never used') ?></span></td>
         <td class="right"><form method="post" action="<?= e(url('/account/ai-apps/apps/'.$a['id'].'/revoke')) ?>" data-confirm="Disconnect <?= e($a['client_name']) ?>?"><?= csrf_field() ?><button class="btn sm ghost">Disconnect</button></form></td></tr><?php endforeach ?>
       </tbody></table></div><?php endif ?>
     </section>

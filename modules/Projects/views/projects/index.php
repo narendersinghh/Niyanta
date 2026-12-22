@@ -90,18 +90,12 @@ $showClient = PS::on('crm') || $clients;
 <?php else: ?>
 <div class="card">
   <div class="table-wrap"><table class="table ptable">
-    <thead><tr><th>Project</th><?php if ($showClient): ?><th>Client</th><?php endif ?><?php if ($services): ?><th class="t-opt">Services</th><?php endif ?><th>Manager</th><th class="t-opt">Team</th><th class="num-r t-opt">Tasks</th><th>Progress</th><th class="num-r">Budget</th><th>Deadline</th><th>Status</th></tr></thead>
-    <tbody><?php foreach ($p['items'] as $pr): $c = $counts[$pr['id']] ?? ['total' => 0, 'done' => 0]; $ms = $members[$pr['id']] ?? []; [$cd, $tone] = PS::countdown($pr['deadline'], $pr['status']); $bu = $budget($pr); ?>
+    <thead><tr><th>Project</th><th>Progress &amp; deadline</th><th>People</th><th>Status</th></tr></thead>
+    <tbody><?php foreach ($p['items'] as $pr): $c = $counts[$pr['id']] ?? ['total' => 0, 'done' => 0]; $ms = $members[$pr['id']] ?? []; [$cd, $tone] = PS::countdown($pr['deadline'], $pr['status']); $bu = $budget($pr); $sub = array_filter([$showClient ? ($pr['client_name'] ? e($pr['client_name']) : 'Internal') : null, $pr['code'] ? '<span class="mono">'.e($pr['code']).'</span>' : null, $bu ? e(money($bu[1])).' <span class="'.($bu[2] >= 100 ? 't-late' : '').'">('.$bu[2].'% used)</span>' : ((float) $pr['budget'] > 0 ? e(money($pr['budget'])) : null)]); $tc = ['red' => 't-late', 'lemon' => 't-warn', 'peach' => 't-warn', 'mint' => 't-ok'][$tone] ?? ''; ?>
       <tr class="ac-<?= e($pr['color']) ?>">
-        <td class="wrap"><a class="row-link pname" href="<?= e(url('/projects/'.$pr['id'])) ?>"><span class="p-ic"><?= e($initials($pr['name'])) ?></span><span><?= e($pr['name']) ?><?php if ($pr['code']): ?><span class="xs muted mono db"><?= e($pr['code']) ?></span><?php endif ?></span></a></td>
-        <?php if ($showClient): ?><td><?= PS::client($pr['client_id'] ? (int) $pr['client_id'] : null, $pr['client_name'], '-') ?></td><?php endif ?>
-        <?php if ($services): ?><td><?= $svcPill($pr) ?: '<span class="muted">-</span>' ?></td><?php endif ?>
-        <td><?php if ($pr['manager_name']): ?><span class="tcell"><?= avatar($pr['manager_name'], $pr['manager_avatar'], 'sm') ?> <?= e($pr['manager_name']) ?></span><?php else: ?><span class="muted">-</span><?php endif ?></td>
-        <td><?= PS::stack($ms, 3, '-') ?></td>
-        <td class="num-r"><?= (int) $c['done'] ?>/<?= (int) $c['total'] ?></td>
-        <td><div class="mini-prog"><div class="progress"><span style="width:<?= (int) $pr['progress'] ?>%"></span></div><b><?= (int) $pr['progress'] ?>%</b></div></td>
-        <td class="num-r"><?php if ($bu): ?><?= e(money($bu[1])) ?><div class="xs <?= $bu[2] >= 100 ? 'late-text' : 'muted' ?>"><?= $bu[2] ?>% used</div><?php elseif ((float) $pr['budget'] > 0): ?><?= e(money($pr['budget'])) ?><?php else: ?><span class="muted">-</span><?php endif ?></td>
-        <td><?php if ($pr['deadline']): ?><div class="small"><?= e(fdate($pr['deadline'])) ?></div><?php endif ?><span class="pill pill-<?= e($tone) ?>"><?= e($cd) ?></span></td>
+        <td class="wrap"><a class="row-link pname" href="<?= e(url('/projects/'.$pr['id'])) ?>"><span class="p-ic"><?= e($initials($pr['name'])) ?></span><span><?= e($pr['name']) ?><?php if ($sub): ?><span class="t-sub"><?= implode(' · ', $sub) ?></span><?php endif ?></span></a><?php if ($services && ($sp = $svcPill($pr))): ?><div class="p-svcs"><?= $sp ?></div><?php endif ?></td>
+        <td><div class="mini-prog"><div class="progress"><span style="width:<?= (int) $pr['progress'] ?>%"></span></div><b><?= (int) $pr['progress'] ?>%</b></div><span class="t-sub"><?= (int) $c['done'] ?>/<?= (int) $c['total'] ?> tasks<?php if ($pr['deadline']): ?> · due <?= e(fdate($pr['deadline'])) ?><?php endif ?> · <span class="<?= $tc ?>"><?= e($cd) ?></span></span></td>
+        <td><?= PS::stack($ms, 4, '-') ?><?php if ($pr['manager_name']): ?><span class="t-sub">Lead: <?= e($pr['manager_name']) ?></span><?php endif ?></td>
         <td><?= PS::statusMenu($pr, $manage, $inact && $pr['status'] !== 'inactive') ?></td>
       </tr>
     <?php endforeach ?></tbody>

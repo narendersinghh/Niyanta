@@ -32,13 +32,12 @@ $off = static fn (string $st): bool => !$leaveOn && in_array($st, ['leave', 'hol
       <div class="card-head"><h3>Daily log</h3><span class="muted small"><?= count($records) ?> record<?= count($records) === 1 ? '' : 's' ?></span></div>
       <?php if (!$records): ?><?= empty_state('No attendance yet this month', 'Start your day in the Niyanta Tracker desktop app to create your first record.', 'calendar-person') ?><?php else: ?>
       <div class="table-wrap"><table class="table att-log ta-rtable">
-        <thead><tr><th>Date</th><th>Clock in</th><th>Clock out</th><th>Breaks</th><th>Worked</th><th>Status</th><th>Note</th></tr></thead>
+        <thead><tr><th>Date</th><th>Worked</th><th>Note</th><th>Status</th></tr></thead>
         <tbody><?php foreach ($records as $r): ?><tr>
           <td class="rt-main"><b><?= e(fdate($r['work_date'], 'D, d M')) ?></b></td>
-          <td data-l="In"><?= e($r['clock_in'] ? ftime($r['clock_in']) : '-') ?></td><td data-l="Out"><?= e($r['clock_out'] ? ftime($r['clock_out']) : '-') ?></td>
-          <td class="muted" data-l="Breaks"><?= e(hours($r['break_seconds'])) ?></td><td data-l="Worked"><b><?= e($r['clock_out'] ? hours($r['worked_seconds']) : ($r['clock_in'] ? 'In progress' : '-')) ?></b></td>
-          <td class="rt-st"><?= $r['clock_in'] && !$r['clock_out'] ? badge('in_progress', 'Working') : ($off((string) $r['status']) ? badge('weekend', 'Day off') : badge($r['status'])) ?></td>
+          <td class="rt-wide" data-l="Worked"><b><?= e($r['clock_out'] ? hours($r['worked_seconds']) : ($r['clock_in'] ? 'In progress' : '-')) ?></b><?php if ($r['clock_in']): ?><span class="t-sub">In <b><?= e(ftime($r['clock_in'])) ?></b> · Out <b><?= e($r['clock_out'] ? ftime($r['clock_out']) : '-') ?></b> · <?= e(hours($r['break_seconds'])) ?> breaks</span><?php elseif ((int) $r['break_seconds']): ?><span class="t-sub"><?= e(hours($r['break_seconds'])) ?> breaks</span><?php endif ?></td>
           <td class="small muted rt-note"><?= e($r['note'] ?? '') ?><?php if ($r['editor']): ?><div class="xs">Edited by <?= e($r['editor']) ?></div><?php endif ?></td>
+          <td class="rt-st"><?= $r['clock_in'] && !$r['clock_out'] ? badge('in_progress', 'Working') : ($off((string) $r['status']) ? badge('weekend', 'Day off') : badge($r['status'])) ?></td>
         </tr><?php endforeach ?></tbody>
       </table></div><?php endif ?>
     </section>

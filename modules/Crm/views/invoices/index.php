@@ -28,15 +28,12 @@ $more = Ui::more([can('crm.quotations.view') ? Ui::link('/quotations', 'file-tex
     <?= $filtered || $status !== '' ? empty_state('No invoices here', 'Nothing matches this view right now.', 'empty-box') : empty_state('No invoices yet', 'Create your first invoice'.(feature_on('quotations') ? ', or convert an accepted quotation' : '').'.', 'invoice-paper', $m ? '<a class="btn primary" href="'.e(url('/invoices/create')).'">'.icon('plus', 'sm').' Create your first invoice</a>' : '') ?>
   <?php else: ?>
   <div class="table-wrap"><table class="table crm-rt">
-    <thead><tr><th>Invoice</th><th>Client</th><th class="t-opt">Issued</th><th>Due</th><th class="amt">Total</th><th class="amt">Balance</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead><tr><th>Invoice</th><th>Dates</th><th class="amt">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $i): $bal = $i['status'] === 'cancelled' ? 0 : (float) $i['total'] - (float) $i['amount_paid']; $late = $bal > 0 && $i['due_date'] && $i['due_date'] < $today && $i['status'] !== 'draft'; $paidPct = (float) $i['total'] > 0 ? (int) min(100, round((float) $i['amount_paid'] / (float) $i['total'] * 100)) : 0; ?>
       <tr>
-        <td class="rt-main"><a class="crm-num-link" href="<?= e(url('/invoices/'.$i['id'])) ?>"><?= e($i['number']) ?></a><div class="crm-sub"><?= e(str_limit($i['title'] ?? '', 40) ?: '-') ?></div></td>
-        <td data-l="Client"><span class="crm-cell"><?= avatar($i['client_company'] ?: $i['client_name'], null, 'sm') ?><span class="small b truncate"><?= e($i['client_company'] ?: $i['client_name']) ?></span></span></td>
-        <td class="small" data-l="Issued"><?= e(fdate($i['issue_date'])) ?></td>
-        <td class="small <?= $late ? 'crm-late' : '' ?>" data-l="Due"><span><?= e(fdate($i['due_date'])) ?><?php if ($late): ?><span class="crm-sub crm-late"> · <?= Ui::daysPast($i['due_date']) ?>d late</span><?php endif ?></span></td>
-        <td class="amt" data-l="Total"><?= e(money($i['total'])) ?></td>
-        <td class="amt" data-l="Balance"><div><b class="<?= $bal > 0 ? '' : 'muted' ?>"><?= e(money($bal)) ?></b><?php if ($paidPct > 0 && $bal > 0): ?><div class="crm-bal-bar" title="<?= $paidPct ?>% paid"><span style="width:<?= $paidPct ?>%"></span></div><?php endif ?></div></td>
+        <td class="rt-main wrap"><span class="crm-cell"><?= avatar($i['client_company'] ?: $i['client_name'], null, 'sm') ?><span class="grow"><a class="crm-num-link" href="<?= e(url('/invoices/'.$i['id'])) ?>"><?= e($i['number']) ?></a><span class="t-sub"><?= e($i['client_company'] ?: $i['client_name']) ?> · <?= e(str_limit($i['title'] ?? '', 40) ?: '-') ?></span></span></span></td>
+        <td data-l="Due"><div><span class="small <?= $late ? 'crm-late' : '' ?>">Due <?= e(fdate($i['due_date'])) ?></span><span class="t-sub">Issued <?= e(fdate($i['issue_date'])) ?><?php if ($late): ?> · <span class="t-late"><?= Ui::daysPast($i['due_date']) ?>d late</span><?php endif ?></span></div></td>
+        <td class="amt" data-l="Amount"><div><b><?= e(money($i['total'])) ?></b><span class="t-sub"><span class="<?= $bal > 0 ? ($late ? 't-late' : '') : 'muted' ?>">Balance <?= e(money($bal)) ?></span></span><?php if ($paidPct > 0 && $bal > 0): ?><div class="crm-bal-bar" title="<?= $paidPct ?>% paid"><span style="width:<?= $paidPct ?>%"></span></div><?php endif ?></div></td>
         <td class="rt-side"><?= badge($i['status']) ?></td>
         <td class="actions rt-hide"><span class="crm-row-actions"><a class="crm-go" href="<?= e(url('/invoices/'.$i['id'].'/pdf')) ?>" title="Download PDF" aria-label="Download PDF"><?= icon('download', 'sm') ?></a><a class="crm-go" href="<?= e(url('/invoices/'.$i['id'])) ?>" title="Open" aria-label="Open"><?= icon('chevron-right', 'sm') ?></a></span></td>
       </tr>

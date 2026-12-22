@@ -24,7 +24,7 @@ $actions = '<button class="btn ghost" data-modal="export-dialog">'.icon('downloa
   </form>
   <?php if (!$p['items']): ?><?= empty_state('No team members found', 'People who report to you'.(feature_on('projects') ? ' or work on your projects' : '').' appear here.', 'team') ?><?php else: ?>
   <div class="table-wrap"><table class="table ta-rtable team-table">
-    <thead><tr><th>Person</th><th>Status</th><th>Clock in</th><th>Clock out</th><th>Breaks</th><th>Worked</th><th>Timer</th><th></th></tr></thead>
+    <thead><tr><th>Person</th><th>Worked</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
   <?php /* who matters first: working, on a break, clocked out, then leave, not in or absent, then days off; the order within each group is kept */
     $rank = ['dot-in pulse' => 0, 'dot-break pulse' => 1, 'dot-done' => 2, 'dot-leave' => 3, 'dot-absent' => 4, 'dot-out' => 5]; $rows = [];
     foreach ($p['items'] as $i => $r):
@@ -43,13 +43,9 @@ $actions = '<button class="btn ghost" data-modal="export-dialog">'.icon('downloa
     endforeach; usort($rows, static fn ($x, $y) => [$x[0], $x[1]] <=> [$y[0], $y[1]]); ?>
     <tbody><?php foreach ($rows as [, , $r, $st, $dot, $worked, $tStart, $tProj, $json]):
     ?><tr class="<?= $r['clock_in'] ? '' : 'rt-empty' ?>">
-      <td class="rt-main"><div class="flex"><?= avatar($r['name'], $r['avatar'], 'sm') ?><div><b><?= e($r['name']) ?></b><div class="xs muted"><?= e($r['designation'] ?: ($r['department'] ?? '')) ?></div></div></div></td>
-      <td class="rt-st"><span class="flex small b"><span class="dotc <?= e($dot) ?>"></span><?= e($st) ?></span><?php if ($r['note']): ?><div class="xs muted"><?= e(str_limit($r['note'], 40)) ?></div><?php endif ?></td>
-      <td data-l="In"><?= e($r['clock_in'] ? ftime($r['clock_in']) : '-') ?></td>
-      <td data-l="Out"><?= e($r['clock_out'] ? ftime($r['clock_out']) : '-') ?></td>
-      <td class="muted" data-l="Breaks"><?= $r['att_id'] ? e(hours($r['break_seconds'])) : '-' ?></td>
-      <td data-l="Worked"><b><?= $r['clock_in'] ? e(hours($worked)) : '-' ?></b></td>
-      <td class="small rt-wide"><?php if ($tStart): ?><span class="pill pill-mint"><?= icon('timer', 'sm') ?> <?= e(str_limit($tProj ?: 'Tracking', 18)) ?> · <?= e(hours(time() - strtotime($tStart))) ?></span><?php else: ?><span class="muted rt-hide">-</span><?php endif ?></td>
+      <td class="rt-main"><div class="flex"><?= avatar($r['name'], $r['avatar'], 'sm') ?><div><b><?= e($r['name']) ?></b><?php if ($r['designation'] ?: ($r['department'] ?? '')): ?><span class="t-sub"><?= e($r['designation'] ?: ($r['department'] ?? '')) ?></span><?php endif ?><?php if ($tStart): ?><span class="t-sub"><span class="pill pill-mint"><?= icon('timer', 'sm') ?> <?= e(str_limit($tProj ?: 'Tracking', 18)) ?> · <?= e(hours(time() - strtotime($tStart))) ?></span></span><?php endif ?></div></div></td>
+      <td class="rt-wide" data-l="Worked"><b><?= $r['clock_in'] ? e(hours($worked)) : '-' ?></b><?php if ($r['clock_in']): ?><span class="t-sub">In <b><?= e(ftime($r['clock_in'])) ?></b> · Out <b><?= e($r['clock_out'] ? ftime($r['clock_out']) : '-') ?></b><?php if ($r['att_id']): ?> · <?= e(hours($r['break_seconds'])) ?> breaks<?php endif ?></span><?php elseif ($r['att_id'] && (int) $r['break_seconds']): ?><span class="t-sub"><?= e(hours($r['break_seconds'])) ?> breaks</span><?php endif ?></td>
+      <td class="rt-st"><span class="flex small b"><span class="dotc <?= e($dot) ?>"></span><?= e($st) ?></span><?php if ($r['note']): ?><span class="t-sub"><?= e(str_limit($r['note'], 40)) ?></span><?php endif ?></td>
       <td class="actions"><?php if (can('attendance.manage')): ?><button class="btn icon sm ghost" data-modal="att-dialog" data-att-edit="<?= e(json_encode($json)) ?>" aria-label="Edit <?= e($r['name']) ?>'s record" title="Edit record"><?= icon('edit', 'sm') ?></button><?php endif ?>
         <?php if (can('attendance.screenshots.view') && setting('attendance.screenshots_enabled')): ?><a class="btn icon sm ghost" href="<?= e(url('/time/screenshots?user='.$r['id'].'&date='.$date)) ?>" aria-label="<?= e($r['name']) ?>'s screenshots" title="Screenshots"><?= icon('image', 'sm') ?></a><?php endif ?></td>
     </tr><?php endforeach ?></tbody>

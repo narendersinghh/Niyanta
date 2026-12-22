@@ -22,14 +22,12 @@ $hasFilter = (bool) array_filter($f);
   </form>
   <?php if (!$p['items']): ?><?= empty_state('No audit entries', $hasFilter ? 'Nothing matches these filters.' : 'Activity will appear here.', 'security-shield') ?><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>When</th><th>User</th><th>Action</th><th>Entity</th><th>Details</th><th>IP</th></tr></thead>
+    <thead><tr><th>Action</th><th>User</th><th>Details</th><th>When</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $a): $meta = AuditController::meta($a['meta']); ?><tr>
-      <td class="nowrap small"><?= e(fdatetime($a['created_at'])) ?><div class="xs muted"><?= e(ago($a['created_at'])) ?></div></td>
-      <td><?php if ($a['user_name']): ?><div class="flex"><?= avatar($a['user_name'], null, 'sm') ?><div><div class="small b"><?= e($a['user_name']) ?></div><div class="xs muted"><?= e($a['user_email']) ?></div></div></div><?php else: ?><span class="muted small"><?= $a['user_id'] ? 'User #'.(int) $a['user_id'] : 'System' ?></span><?php endif ?></td>
-      <td><span class="pill pill-<?= $colorFor($a['action']) ?> act"><?= e($a['action']) ?></span></td>
-      <td class="small nowrap"><?= $a['entity_type'] ? e($a['entity_type']).($a['entity_id'] ? ' <span class="muted">#'.(int) $a['entity_id'].'</span>' : '') : '<span class="muted">-</span>' ?></td>
-      <td><?php if ($meta): ?><div class="meta-kv"><?php foreach (array_slice($meta, 0, 6, true) as $k => $v): ?><span title="<?= e($k.': '.$v) ?>"><i><?= e($k) ?></i><?= e(str_limit($v, 60)) ?></span><?php endforeach ?><?= count($meta) > 6 ? '<span>+'.(count($meta) - 6).'</span>' : '' ?></div><?php else: ?><span class="muted">-</span><?php endif ?></td>
-      <td class="xs muted mono" title="<?= e($a['user_agent'] ?? '') ?>"><?= e($a['ip'] ?? '') ?></td>
+      <td class="nowrap"><span class="pill pill-<?= $colorFor($a['action']) ?> act"><?= e($a['action']) ?></span><span class="t-sub"><?= $a['entity_type'] ? e($a['entity_type']).($a['entity_id'] ? ' #'.(int) $a['entity_id'] : '') : '-' ?></span></td>
+      <td><?php if ($a['user_name']): ?><div class="flex"><?= avatar($a['user_name'], null, 'sm') ?><div><div class="small b"><?= e($a['user_name']) ?></div><span class="t-sub"><?= e($a['user_email']) ?><?php if ($a['ip'] ?? ''): ?> · <span class="mono" title="<?= e($a['user_agent'] ?? '') ?>"><?= e($a['ip'] ?? '') ?></span><?php endif ?></span></div></div><?php else: ?><span class="muted small"><?= $a['user_id'] ? 'User #'.(int) $a['user_id'] : 'System' ?></span><?php if ($a['ip'] ?? ''): ?><span class="t-sub mono" title="<?= e($a['user_agent'] ?? '') ?>"><?= e($a['ip'] ?? '') ?></span><?php endif ?><?php endif ?></td>
+      <td class="wrap"><?php if ($meta): ?><div class="meta-kv"><?php foreach (array_slice($meta, 0, 6, true) as $k => $v): ?><span title="<?= e($k.': '.$v) ?>"><i><?= e($k) ?></i><?= e(str_limit($v, 60)) ?></span><?php endforeach ?><?= count($meta) > 6 ? '<span>+'.(count($meta) - 6).'</span>' : '' ?></div><?php else: ?><span class="muted">-</span><?php endif ?></td>
+      <td class="nowrap small"><?= e(fdatetime($a['created_at'])) ?><span class="t-sub"><?= e(ago($a['created_at'])) ?></span></td>
     </tr><?php endforeach ?></tbody>
   </table></div>
   <?= pager($p) ?><?php endif ?>

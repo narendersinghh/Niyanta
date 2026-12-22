@@ -183,12 +183,10 @@ $moreMenu = Ui::more([
       <div class="crm-bar"><div class="grow"><h3 class="mb0">Documents</h3><div class="crm-sub">Contracts, briefs, brand guidelines and reports</div></div><span class="crm-count"><?= count($docs) ?></span></div>
       <?php if (!$docs): ?><?= empty_state('No documents yet', 'Contracts, briefs and reports shared with this client will live here.', 'empty-box') ?><?php else: ?>
       <div class="table-wrap"><table class="table crm-rt">
-        <thead><tr><th>File</th><th>Uploaded by</th><th class="amt">Size</th><th><span class="sr">Actions</span></th></tr></thead>
+        <thead><tr><th>File</th><th><span class="sr">Actions</span></th></tr></thead>
         <tbody><?php foreach ($docs as $f): ?>
           <tr>
-            <td class="rt-main"><a class="crm-cell" href="<?= e(url('/files/'.$f['id'].'/view')) ?>" target="_blank" rel="noopener"><?= Ui::ext($f['original_name']) ?><div class="grow"><b class="truncate"><?= e(str_limit($f['original_name'], 60)) ?></b><div class="crm-sub"><?= e(fdatetime($f['created_at'])) ?></div></div></a></td>
-            <td data-l="Uploaded by" class="small"><?= e($f['uploader'] ?? '-') ?></td>
-            <td class="amt small muted" data-l="Size"><?= e(Ui::size($f['size'])) ?></td>
+            <td class="rt-main wrap"><a class="crm-cell" href="<?= e(url('/files/'.$f['id'].'/view')) ?>" target="_blank" rel="noopener"><?= Ui::ext($f['original_name']) ?><div class="grow"><b class="truncate"><?= e(str_limit($f['original_name'], 60)) ?></b><span class="t-sub"><?= e(fdatetime($f['created_at'])) ?> · by <?= e($f['uploader'] ?? '-') ?> · <?= e(Ui::size($f['size'])) ?></span></div></a></td>
             <td class="actions rt-side"><span class="crm-row-actions"><a class="crm-go" href="<?= e(url('/files/'.$f['id'])) ?>" title="Download" aria-label="Download"><?= icon('download', 'sm') ?></a><?php if ($docManage): ?><form method="post" action="<?= e(url('/files/'.$f['id'].'/delete')) ?>" data-confirm="Delete this document permanently?"><?= csrf_field() ?><button class="crm-go" title="Delete" aria-label="Delete"><?= icon('trash', 'sm') ?></button></form><?php endif ?></span></td>
           </tr>
         <?php endforeach ?></tbody>
@@ -213,13 +211,11 @@ $moreMenu = Ui::more([
     <div class="crm-bar"><div class="grow"><h3 class="mb0">Invoices</h3><div class="crm-sub"><?= count($invoices) ?> most recent</div></div><?php if ($finManage): ?><a class="btn sm primary" href="<?= e(url('/invoices/create?client_id='.$cid)) ?>"><?= icon('plus', 'sm') ?> New invoice</a><?php endif ?></div>
     <?php if (!$invoices): ?><?= empty_state('No invoices yet', 'Bill this client for work delivered'.(feature_on('quotations') ? ', or convert an accepted quotation' : '').'.', 'invoice-paper', $finManage ? '<a class="btn primary" href="'.e(url('/invoices/create?client_id='.$cid)).'">'.icon('plus', 'sm').' Create invoice</a>' : '') ?><?php else: ?>
     <div class="table-wrap"><table class="table crm-rt">
-      <thead><tr><th>Invoice</th><th>Issued</th><th>Due</th><th class="amt">Total</th><th class="amt">Balance</th><th>Status</th></tr></thead>
+      <thead><tr><th>Invoice</th><th>Dates</th><th class="amt">Amount</th><th>Status</th></tr></thead>
       <tbody><?php foreach ($invoices as $i): $b = $i['status'] === 'cancelled' ? 0 : (float) $i['total'] - (float) $i['amount_paid']; ?><tr>
-        <td class="rt-main"><a class="crm-num-link" href="<?= e(url('/invoices/'.$i['id'])) ?>"><?= e($i['number']) ?></a><div class="crm-sub"><?= e(str_limit($i['title'] ?? '', 40) ?: '-') ?></div></td>
-        <td class="small" data-l="Issued"><?= e(fdate($i['issue_date'])) ?></td>
-        <td class="small <?= $i['status'] === 'overdue' ? 'crm-late' : '' ?>" data-l="Due"><?= e(fdate($i['due_date'])) ?></td>
-        <td class="amt" data-l="Total"><?= e(money($i['total'])) ?></td>
-        <td class="amt" data-l="Balance"><b class="<?= $b > 0 ? '' : 'muted' ?>"><?= e(money($b)) ?></b></td>
+        <td class="rt-main wrap"><a class="crm-num-link" href="<?= e(url('/invoices/'.$i['id'])) ?>"><?= e($i['number']) ?></a><span class="t-sub"><?= e(str_limit($i['title'] ?? '', 40) ?: '-') ?></span></td>
+        <td data-l="Due"><div><span class="small <?= $i['status'] === 'overdue' ? 'crm-late' : '' ?>">Due <?= e(fdate($i['due_date'])) ?></span><span class="t-sub">Issued <?= e(fdate($i['issue_date'])) ?></span></div></td>
+        <td class="amt" data-l="Amount"><div><b><?= e(money($i['total'])) ?></b><span class="t-sub"><span class="<?= $b > 0 ? '' : 'muted' ?>">Balance <?= e(money($b)) ?></span></span></div></td>
         <td class="rt-side"><?= badge($i['status']) ?></td>
       </tr><?php endforeach ?></tbody>
     </table></div>

@@ -22,16 +22,14 @@ $actions = (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/
   </form>
   <?php if (!$p['items']): ?><?= empty_state($filtered ? 'No employees match' : 'No employees yet', $filtered ? 'Try a different search or clear the filters.' : 'Invite your first team member to get started.', 'people-hr', $filtered ? '<a class="btn ghost" href="'.e(url('/hr/employees')).'">Clear filters</a>' : (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/admin/users/create')).'">'.icon('user-plus', 'sm').' Add employee</a>' : '')) ?><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Employee</th><th>Department</th><th class="t-opt">Type</th><th class="t-opt">Work week</th><th>Joined</th><th>Onboarding</th><th>Status</th></tr></thead>
+    <thead><tr><th>Employee</th><th>Role</th><th class="t-opt">Work week</th><th>Onboarding</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $u): $uid = (int) $u['id']; $pr = $prog[$uid]['onboarding'] ?? null; $pct = $pr ? (int) round($pr['done'] / max(1, $pr['total']) * 100) : null; $sc = $sched[$uid] ?? null; ?>
       <tr>
-        <td><a class="hr-who" href="<?= e(url('/hr/employees/'.$uid)) ?>"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div><b class="small row-link"><?= e($u['name']) ?></b><div class="xs muted"><?= e($u['employee_code'] ? $u['employee_code'].' · '.$u['email'] : $u['email']) ?></div></div></a></td>
-        <td class="small"><?= e($u['department'] ?: ($u['designation'] ?: '-')) ?><div class="xs muted"><?= e(implode(' · ', array_filter([$u['department'] ? $u['designation'] : null, $u['manager_name'] ? 'reports to '.$u['manager_name'] : null]))) ?></div></td>
-        <td><span class="pill pill-gray"><?= e($types[$u['employment_type'] ?? 'full_time'] ?? 'Full-time') ?></span></td>
-        <td class="small nowrap"><?php if ($sc): ?><?= e(LS::num($sc['hours_per_day'])) ?> h/day<div class="xs muted">Off <?= e(LS::daysLabel($sc['off_days'], $sc['saturday'] ?? null)) ?><?= $sc['custom_hours'] || $sc['custom_days'] ? ' · <span class="pill pill-lav">Custom</span>' : '' ?></div><?php endif ?></td>
-        <td class="small nowrap"><?= fdate($u['joined_on']) ?></td>
+        <td><a class="hr-who" href="<?= e(url('/hr/employees/'.$uid)) ?>"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div><b class="small row-link"><?= e($u['name']) ?></b><span class="t-sub"><?= e($u['employee_code'] ? $u['employee_code'].' · '.$u['email'] : $u['email']) ?></span></div></a></td>
+        <td class="small"><?= e($u['department'] ?: ($u['designation'] ?: '-')) ?><span class="t-sub"><?= e(implode(' · ', array_filter([$u['department'] ? $u['designation'] : null, $types[$u['employment_type'] ?? 'full_time'] ?? 'Full-time', $u['manager_name'] ? 'reports to '.$u['manager_name'] : null]))) ?></span></td>
+        <td class="small nowrap"><?php if ($sc): ?><?= e(LS::num($sc['hours_per_day'])) ?> h/day<span class="t-sub">Off <?= e(LS::daysLabel($sc['off_days'], $sc['saturday'] ?? null)) ?><?= $sc['custom_hours'] || $sc['custom_days'] ? ' · <span class="pill pill-lav">Custom</span>' : '' ?></span><?php endif ?></td>
         <td class="hr-prog"><?php if ($pct === null): ?><span class="xs muted">Not started</span><?php else: ?><div class="flex"><div class="progress grow" role="progressbar" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100"><span style="width:<?= $pct ?>%"></span></div><span class="xs b"><?= $pct ?>%</span></div><?php endif ?></td>
-        <td class="nowrap"><?= badge($u['status']) ?><?php if (isset($out[$uid])): ?> <span class="pill pill-peach"><?= icon('plane', 'sm') ?> Out</span><?php endif ?><?php if ($u['exit_date']): ?><div class="xs muted">Exit <?= fdate($u['exit_date']) ?></div><?php endif ?></td>
+        <td class="nowrap"><?= badge($u['status']) ?><?php if (isset($out[$uid])): ?> <span class="pill pill-peach"><?= icon('plane', 'sm') ?> Out</span><?php endif ?><span class="t-sub">Joined <?= fdate($u['joined_on']) ?><?php if ($u['exit_date']): ?> · <span class="t-late">exit <?= fdate($u['exit_date']) ?></span><?php endif ?></span></td>
       </tr>
     <?php endforeach ?></tbody>
   </table></div>

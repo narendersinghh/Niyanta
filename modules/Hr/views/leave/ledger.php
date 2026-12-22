@@ -30,14 +30,11 @@ $paid = array_values(array_filter($balances, static fn ($b) => (int) $b['paid'] 
   <div class="card-head"><h3><?= icon('list') ?> Ledger <?= (int) $year ?></h3><span class="small muted"><?= count($rows) ?> entr<?= count($rows) === 1 ? 'y' : 'ies' ?></span></div>
   <?php if (!$rows): ?><?= empty_state('No entries yet', 'Accruals, allocations, leave taken and adjustments for '.(int) $year.' will appear here.', 'empty-box') ?><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Date</th><th>Leave type</th><th>Entry</th><th>Details</th><th class="num">Days</th><th>By</th></tr></thead>
+    <thead><tr><th>Entry</th><th>Details</th><th class="num">Days</th></tr></thead>
     <tbody><?php foreach ($rows as $r): $d = (float) $r['days']; ?><tr>
-      <td class="nowrap small"><?= e(fdate($r['created_at'])) ?></td>
-      <td><span class="pill pill-<?= e($r['color']) ?>"><?= e($r['code']) ?></span></td>
-      <td><span class="pill pill-<?= e($kindPill[$r['kind']] ?? 'gray') ?>"><?= e(LS::KINDS[$r['kind']] ?? $r['kind']) ?></span><?php if ($r['period'] && preg_match('/^\d{4}-\d{2}$/', $r['period'])): ?> <span class="xs muted"><?= e(date('M Y', strtotime($r['period'].'-01'))) ?></span><?php endif ?></td>
+      <td><span class="pill pill-<?= e($r['color']) ?>"><?= e($r['code']) ?></span> <span class="pill pill-<?= e($kindPill[$r['kind']] ?? 'gray') ?>"><?= e(LS::KINDS[$r['kind']] ?? $r['kind']) ?></span><span class="t-sub"><?= e(fdate($r['created_at'])) ?><?php if ($r['period'] && preg_match('/^\d{4}-\d{2}$/', $r['period'])): ?> · for <?= e(date('M Y', strtotime($r['period'].'-01'))) ?><?php endif ?> · by <?= e($r['by_name'] ?? 'System') ?></span></td>
       <td class="small"><?= e($r['note'] ?? '') ?></td>
       <td class="num b <?= $d < 0 ? 'hr-neg' : 'lv-pos' ?>"><?= $d > 0 ? '+' : '' ?><?= e(LS::num($d)) ?></td>
-      <td class="small muted"><?= e($r['by_name'] ?? 'System') ?></td>
     </tr><?php endforeach ?></tbody>
   </table></div>
   <?php endif ?>

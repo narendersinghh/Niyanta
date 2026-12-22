@@ -26,19 +26,18 @@ $state = ['healthy' => ['mint', 'Healthy', 'check-circle'], 'stale' => ['peach',
     <?= partial('admin::settings/_form', ['tab' => 'cron', 'fields' => $fields, 'title' => 'Web cron access', 'bar' => false]) ?>
   </div>
   <div class="card"><div class="card-head"><h3>Scheduled jobs</h3><span class="xs muted"><?= icon('lock', 'sm') ?> A file lock (storage/cache/cron.lock) prevents duplicate concurrent runs</span></div>
-    <div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Schedule</th><th>Last run</th><th>Status</th><th>Output</th><th></th></tr></thead><tbody>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Job</th><th>Last run</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
     <?php foreach ($jobs as $name => $j): $l = $j['last']; ?><tr>
-      <td class="b mono small"><?= e($name) ?></td><td class="small nowrap"><?= e($j['schedule']) ?></td>
-      <td class="small nowrap"><?= $l && $l['last_run_at'] ? e(fdatetime($l['last_run_at'])).'<div class="xs muted">'.e(ago($l['last_run_at'])).'</div>' : '<span class="muted">Never</span>' ?></td>
+      <td class="nowrap"><span class="b mono small"><?= e($name) ?></span><span class="t-sub"><?= e($j['schedule']) ?></span></td>
+      <td class="small"><?= $l && $l['last_run_at'] ? e(fdatetime($l['last_run_at'])).' <span class="xs muted">· '.e(ago($l['last_run_at'])).'</span>' : '<span class="muted">Never</span>' ?><?php if ($l['last_output'] ?? ''): ?><span class="t-sub truncate" style="max-width:260px" title="<?= e($l['last_output'] ?? '') ?>"><?= e($l['last_output'] ?? '') ?></span><?php endif ?></td>
       <td><?= $l ? badge($l['last_status']) : badge('draft', 'Waiting') ?></td>
-      <td class="xs muted"><span class="truncate" style="display:block;max-width:200px" title="<?= e($l['last_output'] ?? '') ?>"><?= e($l['last_output'] ?? '') ?></span></td>
       <td class="actions"><form method="post" action="<?= e(url('/admin/cron/run')) ?>"><?= csrf_field() ?><input type="hidden" name="job" value="<?= e($name) ?>"><button class="btn sm soft"><?= icon('play', 'sm') ?> Run now</button></form></td>
     </tr><?php endforeach ?></tbody></table></div></div>
   <div class="card"><div class="card-head"><h3>Recent runs</h3>
     <form method="get" class="filters" style="margin:0"><select name="job" data-autosubmit aria-label="Filter by job"><option value="">All jobs</option><?php foreach (array_keys($jobs) as $n): ?><option value="<?= e($n) ?>"<?= selected($n, $jobFilter) ?>><?= e($n) ?></option><?php endforeach ?></select></form></div>
     <?php if (!$logs['items']): ?><?= empty_state('No runs recorded yet', 'Runs appear here once cron starts.', 'clock-worker') ?><?php else: ?>
-    <div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>Job</th><th>Status</th><th>Duration</th><th>Output</th></tr></thead><tbody>
-    <?php foreach ($logs['items'] as $r): ?><tr><td class="small nowrap"><?= e(fdatetime($r['ran_at'])) ?></td><td class="mono small"><?= e($r['job']) ?></td><td><?= badge($r['status']) ?></td><td class="small"><?= number_format((int) $r['duration_ms']) ?> ms</td><td class="xs muted" style="max-width:340px;overflow-wrap:anywhere"><?= e(str_limit($r['output'], 200)) ?></td></tr><?php endforeach ?>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Run</th><th>Output</th><th>Status</th></tr></thead><tbody>
+    <?php foreach ($logs['items'] as $r): ?><tr><td class="nowrap"><span class="mono small b"><?= e($r['job']) ?></span><span class="t-sub"><?= e(fdatetime($r['ran_at'])) ?> · <?= number_format((int) $r['duration_ms']) ?> ms</span></td><td class="xs muted wrap" style="max-width:340px;overflow-wrap:anywhere"><?= e(str_limit($r['output'], 200)) ?></td><td><?= badge($r['status']) ?></td></tr><?php endforeach ?>
     </tbody></table></div><?= pager($logs) ?><?php endif ?></div>
 </div>
 </div>

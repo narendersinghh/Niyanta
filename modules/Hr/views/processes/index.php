@@ -22,12 +22,11 @@ $ret = '/hr/processes?view='.$view;
 <?php if (!$p['items']): ?><div class="card"><?= empty_state('Nothing here yet', $hr ? 'Open an employee and start their onboarding or exit from the Onboarding & exit tab.' : 'None of your direct reports is onboarding or leaving right now.', 'rocket', $hr ? '<a class="btn primary" href="'.e(url('/hr/employees')).'">Go to employees</a>' : '') ?></div>
 <?php else: ?>
 <div class="card pad0"><div class="table-wrap"><table class="table">
-  <thead><tr><th>Employee</th><th>Process</th><th>Key date</th><th>Progress</th><th>Status</th><th></th></tr></thead>
+  <thead><tr><th>Employee</th><th>Process</th><th>Progress</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead>
   <tbody><?php foreach ($p['items'] as $r): $pc = (int) $r['total'] ? (int) round($r['done'] / $r['total'] * 100) : 0; ?>
-    <tr><td><div class="flex"><?= avatar($r['name'], $r['avatar'], 'sm') ?><div><b class="small"><?= e($r['name']) ?></b><div class="xs muted"><?= e($r['designation'] ?: '') ?></div></div></div></td>
-      <td><span class="pill pill-<?= $r['kind'] === 'exit' ? 'peach' : 'mint' ?>"><?= e(PS::KINDS[$r['kind']]) ?></span><div class="xs muted"><?= e($r['template_name'] ?: '') ?></div></td>
-      <td class="small"><?= $r['kind'] === 'exit' ? 'Last day '.e(fdate($r['last_working_day'])) : 'Started '.e(fdate($r['start_date'])) ?></td>
-      <td class="hr-prog"><div class="flex"><div class="progress grow" role="progressbar" aria-valuenow="<?= $pc ?>" aria-valuemin="0" aria-valuemax="100"><span style="width:<?= $pc ?>%"></span></div><span class="xs b"><?= (int) $r['done'] ?>/<?= (int) $r['total'] ?></span></div><?= (int) $r['waiting'] ? '<div class="xs muted">'.(int) $r['waiting'].' waiting for review</div>' : '' ?></td>
+    <tr><td><div class="flex"><?= avatar($r['name'], $r['avatar'], 'sm') ?><div><b class="small"><?= e($r['name']) ?></b><?php if ($r['designation']): ?><span class="t-sub"><?= e($r['designation']) ?></span><?php endif ?></div></div></td>
+      <td><span class="pill pill-<?= $r['kind'] === 'exit' ? 'peach' : 'mint' ?>"><?= e(PS::KINDS[$r['kind']]) ?></span><span class="t-sub"><?= $r['template_name'] ? e($r['template_name']).' · ' : '' ?><?= $r['kind'] === 'exit' ? 'Last day '.e(fdate($r['last_working_day'])) : 'Started '.e(fdate($r['start_date'])) ?></span></td>
+      <td class="hr-prog"><div class="flex"><div class="progress grow" role="progressbar" aria-valuenow="<?= $pc ?>" aria-valuemin="0" aria-valuemax="100"><span style="width:<?= $pc ?>%"></span></div><span class="xs b"><?= (int) $r['done'] ?>/<?= (int) $r['total'] ?></span></div><?= (int) $r['waiting'] ? '<span class="t-sub t-warn">'.(int) $r['waiting'].' waiting for review</span>' : '' ?></td>
       <td><span class="pill pill-<?= e(PS::STATUS[$r['status']][1]) ?>"><?= e(PS::STATUS[$r['status']][0]) ?></span></td>
       <td><a class="btn sm ghost" href="<?= e(url('/hr/processes/'.$r['id'])) ?>">Open <?= icon('chevron-right', 'sm') ?></a></td></tr>
   <?php endforeach ?></tbody></table></div></div>
@@ -49,7 +48,7 @@ $ret = '/hr/processes?view='.$view;
 <?php endforeach ?></div></div><?php endif ?>
 <?php else: ?>
 <?php if (!$rows): ?><div class="card"><?= empty_state('Nothing due', 'No open task is due in the next three days.', 'celebrate') ?></div><?php else: ?>
-<div class="card pad0"><div class="table-wrap"><table class="table"><thead><tr><th>Task</th><th>Employee</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead><tbody>
-<?php foreach ($rows as $t): $late = $t['due_date'] < $today; ?><tr><td><a class="b small" href="<?= e(url('/hr/processes/'.$t['process_id'].'#task-'.$t['id'])) ?>"><?= e($t['title']) ?></a><div class="xs muted"><?= e(PS::KINDS[$t['kind']]) ?></div></td><td class="small"><?= e($t['name']) ?></td><td><span class="pill pill-sky"><?= e(PS::OWNERS[$t['owner']]) ?></span></td><td class="small<?= $late ? ' hr-late' : '' ?>"><?= e(fdate($t['due_date'])) ?></td><td><span class="pill pill-<?= e(PS::TASK_STATUS[$t['status']][1]) ?>"><?= e(PS::TASK_STATUS[$t['status']][0]) ?></span></td></tr><?php endforeach ?>
+<div class="card pad0"><div class="table-wrap"><table class="table"><thead><tr><th>Task</th><th>Due</th><th>Status</th></tr></thead><tbody>
+<?php foreach ($rows as $t): $late = $t['due_date'] < $today; ?><tr><td><a class="b small" href="<?= e(url('/hr/processes/'.$t['process_id'].'#task-'.$t['id'])) ?>"><?= e($t['title']) ?></a><span class="t-sub"><?= e(PS::KINDS[$t['kind']]) ?> · <b><?= e($t['name']) ?></b></span></td><td class="small"><span class="<?= $late ? 'hr-late' : '' ?>"><?= e(fdate($t['due_date'])) ?></span><span class="t-sub">Owner: <span class="pill pill-sky"><?= e(PS::OWNERS[$t['owner']]) ?></span></span></td><td><span class="pill pill-<?= e(PS::TASK_STATUS[$t['status']][1]) ?>"><?= e(PS::TASK_STATUS[$t['status']][0]) ?></span></td></tr><?php endforeach ?>
 </tbody></table></div></div><?php endif ?>
 <?php endif ?>

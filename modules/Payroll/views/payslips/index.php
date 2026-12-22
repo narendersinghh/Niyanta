@@ -27,14 +27,11 @@
 <div class="card">
   <div class="card-head"><h3>All payslips</h3></div>
   <div class="table-wrap"><table class="table pay-table">
-    <thead><tr><th>Period</th><th>Paid for</th><th class="r">Gross</th><th class="r">Deductions</th><th class="r">Net pay</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th>Period</th><th class="r">Net pay</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $s): ?>
       <tr>
-        <td><div class="pay-who"><span class="pay-ic peach"><?= icon('file-text', 'sm') ?></span><a class="row-link" href="<?= e(url('/payslips/'.$s['id'])) ?>"><?= e(date('F Y', strtotime($s['period_month']))) ?></a></div></td>
-        <td class="small muted"><?= $s['pay_type'] === 'hourly' ? e(number_format((float) $s['worked_hours'], 2)).' hours' : e(rtrim(rtrim(number_format((float) $s['paid_days'], 1), '0'), '.')).' of '.e(rtrim(rtrim(number_format((float) $s['working_days'], 1), '0'), '.')).' days' ?></td>
-        <td class="r nowrap"><?= e(money($s['gross'])) ?></td>
-        <td class="r nowrap"><?= e(money($s['total_deductions'])) ?></td>
-        <td class="r nowrap"><b><?= e(money($s['net'])) ?></b></td>
+        <td><div class="pay-who"><span class="pay-ic peach"><?= icon('file-text', 'sm') ?></span><div><a class="row-link" href="<?= e(url('/payslips/'.$s['id'])) ?>"><?= e(date('F Y', strtotime($s['period_month']))) ?></a><span class="t-sub">Paid for <?= $s['pay_type'] === 'hourly' ? e(number_format((float) $s['worked_hours'], 2)).' hours' : e(rtrim(rtrim(number_format((float) $s['paid_days'], 1), '0'), '.')).' of '.e(rtrim(rtrim(number_format((float) $s['working_days'], 1), '0'), '.')).' days' ?></span></div></div></td>
+        <td class="r"><b class="nowrap"><?= e(money($s['net'])) ?></b><span class="t-sub">Gross <?= e(money($s['gross'])) ?> · Deductions <?= e(money($s['total_deductions'])) ?></span></td>
         <td><?= badge($s['run_status'] === 'paid' ? 'paid' : 'finalized', $s['run_status'] === 'paid' ? 'Paid' : 'Published') ?></td>
         <td class="actions"><a class="btn icon sm ghost" href="<?= e(url('/payslips/'.$s['id'])) ?>" title="View"><?= icon('eye', 'sm') ?></a><a class="btn icon sm ghost" href="<?= e(url('/payslips/'.$s['id'].'/pdf')) ?>" title="Download PDF"><?= icon('download', 'sm') ?></a></td>
       </tr>

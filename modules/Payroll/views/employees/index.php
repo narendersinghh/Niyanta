@@ -15,15 +15,12 @@
   </form>
   <?php if (!$p['items']): ?><?= empty_state('No employees found', 'Try another search or filter.', 'empty-box', '<a class="btn ghost" href="'.e(url('/payroll/employees')).'">Show everyone</a>') ?><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Employee</th><th>Pay type</th><th class="num">Current pay</th><th>Work week</th><th>Effective from</th><th class="num">Personal items</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead><tr><th>Employee</th><th>Pay</th><th>Work week</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $u): $sc = $sched[(int) $u['id']] ?? null; ?>
       <tr>
-        <td><div class="pay-who"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div><a class="row-link small" href="<?= e(url('/payroll/employees/'.$u['id'])) ?>"><b><?= e($u['name']) ?></b></a><div class="xs muted"><?= e(implode(' · ', array_filter([$u['employee_code'] ?: $u['email'], $u['department']]))) ?></div></div></div></td>
-        <td><?= $u['pay_type'] ? '<span class="pill pill-'.($u['pay_type'] === 'hourly' ? 'sky' : 'lav').'">'.e(ucfirst($u['pay_type'])).'</span>' : '<span class="pill pill-peach">Not set up</span>' ?></td>
-        <td class="num"><?php if ($u['pay_type']): ?><b><?= e(money($u['amount'])) ?></b><span class="xs muted"><?= $u['pay_type'] === 'hourly' ? ' /h' : ' /mo' ?></span><?php else: ?><span class="muted">-</span><?php endif ?></td>
-        <td class="small nowrap"><?php if ($sc): ?><?= e($n($sc['hours_per_day'])) ?> h/day<div class="xs muted">Off <?= e($sc['off_days'] ? implode(', ', array_map(static fn ($d) => $dn[$d], $sc['off_days'])) : 'none') ?></div><?php else: ?><span class="muted">-</span><?php endif ?></td>
-        <td class="small nowrap"><?= e(fdate($u['effective_from'])) ?><?php if ($u['upcoming']): ?><div class="xs"><span class="pill pill-lemon">Revision <?= e(fdate($u['upcoming'])) ?></span></div><?php endif ?></td>
-        <td class="num small"><?= (int) $u['comps'] ? (int) $u['comps'] : '<span class="muted">-</span>' ?></td>
+        <td><div class="pay-who"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div><a class="row-link small" href="<?= e(url('/payroll/employees/'.$u['id'])) ?>"><b><?= e($u['name']) ?></b></a><span class="t-sub"><?= e(implode(' · ', array_filter([$u['employee_code'] ?: $u['email'], $u['department']]))) ?></span></div></div></td>
+        <td class="wrap"><?= $u['pay_type'] ? '<span class="pill pill-'.($u['pay_type'] === 'hourly' ? 'sky' : 'lav').'">'.e(ucfirst($u['pay_type'])).'</span>' : '<span class="pill pill-peach">Not set up</span>' ?><?php if ($u['pay_type']): ?> <b class="nowrap"><?= e(money($u['amount'])) ?></b><span class="xs muted"><?= $u['pay_type'] === 'hourly' ? ' /h' : ' /mo' ?></span><?php endif ?><span class="t-sub">From <?= e(fdate($u['effective_from'])) ?> · <?= (int) $u['comps'] ? (int) $u['comps'].' personal items' : 'No personal items' ?><?php if ($u['upcoming']): ?> · <span class="t-warn">Revision <?= e(fdate($u['upcoming'])) ?></span><?php endif ?></span></td>
+        <td class="small nowrap"><?php if ($sc): ?><?= e($n($sc['hours_per_day'])) ?> h/day<span class="t-sub">Off <?= e($sc['off_days'] ? implode(', ', array_map(static fn ($d) => $dn[$d], $sc['off_days'])) : 'none') ?></span><?php else: ?><span class="muted">-</span><?php endif ?></td>
         <td class="actions"><a class="btn sm <?= $u['pay_type'] ? 'ghost' : 'primary' ?>" href="<?= e(url('/payroll/employees/'.$u['id'])) ?>"><?= $u['pay_type'] ? 'Manage' : icon('plus', 'sm').' Set up' ?></a></td>
       </tr>
     <?php endforeach ?></tbody>

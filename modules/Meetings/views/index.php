@@ -74,11 +74,10 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
   </form>
   <?php if (!$p['items']): ?><?= empty_state('No meetings yet', 'Upload a transcript, forward a recap to the notes address or connect Fireflies.', 'calendar-person', '<button type="button" class="btn primary" data-modal="mt-upload">'.icon('upload', 'sm').' Upload transcript</button>') ?><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Meeting</th><th>Client › project</th><th>Source</th><th>Status</th></tr></thead>
+    <thead><tr><th>Meeting</th><th>Client › project</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $r): ?><tr>
-      <td><a class="b" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= e(str_limit($r['title'], 70)) ?></a><div class="xs muted"><?= e($when($r)) ?><?= $r['duration_min'] ? ' · '.(int) $r['duration_min'].' min' : '' ?></div></td>
+      <td><a class="b" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= e(str_limit($r['title'], 70)) ?></a><span class="t-sub"><?= e($when($r)) ?><?= $r['duration_min'] ? ' · '.(int) $r['duration_min'].' min' : '' ?> · <?= e($src($r)) ?></span></td>
       <td class="small"><?= e(implode(' › ', array_filter([$r['client_name'], $r['project_name']])) ?: '-') ?></td>
-      <td class="small"><?= e($src($r)) ?></td>
       <td><?= $r['status'] === 'linked' ? '<span class="pill pill-mint">Logged</span>' : ($r['status'] === 'dismissed' ? '<span class="pill pill-gray">Dismissed</span>' : '<span class="pill pill-lemon">To sort</span>') ?> <?= Ui::summaryBadge($r['summary_status']) ?></td>
     </tr><?php endforeach ?></tbody>
   </table></div>

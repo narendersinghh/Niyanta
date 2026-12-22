@@ -22,20 +22,20 @@ $pct = $budget ? min(100, (int) round($tot['tokens'] * 100 / $budget)) : 0;
 <div class="grid g2 mb">
   <div class="card"><div class="card-head"><h3>By user</h3><span class="pill pill-gray"><?= (int) $tot['users'] ?></span></div>
     <?php if (!$byUser): ?><?= empty_state('No usage yet', 'Requests will appear here.', 'reports-chart') ?><?php else: ?>
-    <div class="table-wrap"><table class="table"><thead><tr><th>User</th><th class="right">Requests</th><th class="right">Tokens</th><th class="right">Errors</th><th class="right">Blocked</th></tr></thead><tbody>
-    <?php foreach ($byUser as $r): ?><tr><td><div class="flex"><?= avatar($r['name'] ?? 'System', null, 'sm') ?><b class="small"><?= e($r['name'] ?? 'System') ?></b></div></td><td class="right"><?= (int) $r['requests'] ?></td><td class="right"><?= e(number_format((int) $r['tokens'])) ?></td><td class="right"><?= (int) $r['errors'] ?></td><td class="right"><?= (int) $r['blocked'] ?></td></tr><?php endforeach ?>
+    <div class="table-wrap"><table class="table"><thead><tr><th>User</th><th class="right">Requests</th><th class="right">Errors</th></tr></thead><tbody>
+    <?php foreach ($byUser as $r): ?><tr><td><div class="flex"><?= avatar($r['name'] ?? 'System', null, 'sm') ?><b class="small"><?= e($r['name'] ?? 'System') ?></b></div></td><td class="right"><b><?= (int) $r['requests'] ?></b><span class="t-sub"><?= e(number_format((int) $r['tokens'])) ?> tokens</span></td><td class="right"><?= (int) $r['errors'] ?><span class="t-sub <?= (int) $r['blocked'] ? 't-warn' : '' ?>"><?= (int) $r['blocked'] ?> blocked</span></td></tr><?php endforeach ?>
     </tbody></table></div><?php endif ?>
   </div>
   <div class="card"><div class="card-head"><h3>By feature</h3></div>
     <?php if (!$byFeature): ?><?= empty_state('No usage yet', 'Requests will appear here.', 'reports-chart') ?><?php else: $fmax = max(1, ...array_map(static fn ($r) => (int) $r['tokens'], $byFeature)); ?>
-    <div class="table-wrap"><table class="table"><thead><tr><th>Feature</th><th class="right">Requests</th><th>Tokens</th><th class="right">Errors</th></tr></thead><tbody>
-    <?php foreach ($byFeature as $r): ?><tr><td><b class="small"><?= e(ucwords(str_replace('_', ' ', $r['feature']))) ?></b></td><td class="right"><?= (int) $r['requests'] ?></td><td style="min-width:140px"><div class="flex"><div class="progress grow"><span style="width:<?= (int) round((int) $r['tokens'] * 100 / $fmax) ?>%"></span></div><span class="xs"><?= e(number_format((int) $r['tokens'])) ?></span></div></td><td class="right"><?= (int) $r['errors'] + (int) $r['blocked'] ?></td></tr><?php endforeach ?>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Feature</th><th>Tokens</th></tr></thead><tbody>
+    <?php foreach ($byFeature as $r): $fe = (int) $r['errors'] + (int) $r['blocked']; ?><tr><td><b class="small"><?= e(ucwords(str_replace('_', ' ', $r['feature']))) ?></b><span class="t-sub"><?= (int) $r['requests'] ?> requests · <span class="<?= $fe ? 't-late' : '' ?>"><?= $fe ?> errors</span></span></td><td style="min-width:140px"><div class="flex"><div class="progress grow"><span style="width:<?= (int) round((int) $r['tokens'] * 100 / $fmax) ?>%"></span></div><span class="xs"><?= e(number_format((int) $r['tokens'])) ?></span></div></td></tr><?php endforeach ?>
     </tbody></table></div><?php endif ?>
   </div>
 </div>
 <div class="card"><div class="card-head"><h3>Errors &amp; blocked requests</h3><span class="xs muted">Latest 25 this month</span></div>
   <?php if (!$errors): ?><?= empty_state('All clear', 'No failed or blocked requests this month.', 'celebrate') ?><?php else: ?>
-  <div class="table-wrap"><table class="table"><thead><tr><th>When</th><th>User</th><th>Feature</th><th>Provider</th><th>Status</th><th>Detail</th></tr></thead><tbody>
-  <?php foreach ($errors as $r): ?><tr><td class="small nowrap"><?= e(fdatetime($r['created_at'])) ?></td><td class="small"><?= e($r['name'] ?? 'System') ?></td><td class="small"><?= e(str_replace('_', ' ', $r['feature'])) ?></td><td class="small"><?= e($r['provider']) ?><div class="xs muted"><?= e($r['model']) ?></div></td><td><?= badge($r['status'] === 'error' ? 'failed' : 'pending', ucfirst($r['status'])) ?></td><td class="xs muted" style="max-width:360px;overflow-wrap:anywhere"><?= e($r['error'] ?? '') ?></td></tr><?php endforeach ?>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Request</th><th>Provider</th><th>Detail</th><th>Status</th></tr></thead><tbody>
+  <?php foreach ($errors as $r): ?><tr><td class="nowrap"><b class="small"><?= e(str_replace('_', ' ', $r['feature'])) ?></b><span class="t-sub"><?= e($r['name'] ?? 'System') ?> · <?= e(fdatetime($r['created_at'])) ?></span></td><td class="small"><?= e($r['provider']) ?><span class="t-sub"><?= e($r['model']) ?></span></td><td class="xs muted wrap" style="max-width:360px;overflow-wrap:anywhere"><?= e($r['error'] ?? '') ?></td><td><?= badge($r['status'] === 'error' ? 'failed' : 'pending', ucfirst($r['status'])) ?></td></tr><?php endforeach ?>
   </tbody></table></div><?php endif ?>
 </div>

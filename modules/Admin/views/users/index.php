@@ -20,15 +20,12 @@ $actions = ($manage ? '<a class="btn primary" href="'.e(url('/admin/users/create
   </form>
   <?php if (!$p['items']): ?><?= empty_state($filtered ? 'No users match' : 'No users yet', $filtered ? 'Try another search or clear the filters.' : 'Add your team to get started.', 'team', $manage && !$filtered ? '<a class="btn primary" href="'.e(url('/admin/users/create')).'">'.icon('user-plus', 'sm').' Add user</a>' : '') ?><?php else: ?>
   <div class="table-wrap"><table class="table users-table">
-    <thead><tr><th>User</th><th>Role</th><th class="hide-sm">Team</th><th class="hide-sm">Reports to</th><th class="hide-sm">Last sign-in</th><th>Status</th><th aria-label="Actions"></th></tr></thead>
-    <tbody><?php foreach ($p['items'] as $u): $me = (int) $u['id'] === (int) user()['id']; ?>
+    <thead><tr><th>User</th><th>Role &amp; manager</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
+    <tbody><?php foreach ($p['items'] as $u): $me = (int) $u['id'] === (int) user()['id']; $org = array_filter([$u['designation'], $u['department']]); ?>
       <tr>
-        <td><div class="user-cell"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div class="who"><b><?= e($u['name']) ?><?= $me ? ' <span class="pill pill-lav">You</span>' : '' ?></b><div class="xs muted truncate"><?= e($u['email']) ?></div></div></div></td>
-        <td><?= badge($u['role_slug'] === 'super_admin' ? 'urgent' : 'review', $u['role_name']) ?></td>
-        <td class="hide-sm"><?= $u['designation'] ? e($u['designation']) : '<span class="muted">-</span>' ?><?= $u['department'] ? '<div class="xs muted">'.e($u['department']).'</div>' : '' ?></td>
-        <td class="hide-sm small"><?= e($u['manager_name'] ?? '-') ?></td>
-        <td class="hide-sm small muted nowrap"><?= e($u['last_login_at'] ? ago($u['last_login_at']) : 'Never') ?></td>
-        <td><?= badge($u['status']) ?><?php if ($u['locked_until'] && strtotime($u['locked_until']) > time()): ?> <span class="pill pill-red" title="Too many wrong passwords. Unlock from the menu.">Locked</span><?php endif ?></td>
+        <td class="wrap"><div class="user-cell"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div class="who"><b><?= e($u['name']) ?><?= $me ? ' <span class="pill pill-lav">You</span>' : '' ?></b><span class="t-sub truncate"><?= e($u['email']) ?></span><?php if ($org): ?><span class="t-sub"><?= e(implode(' · ', $org)) ?></span><?php endif ?></div></div></td>
+        <td><?= badge($u['role_slug'] === 'super_admin' ? 'urgent' : 'review', $u['role_name']) ?><span class="t-sub">Reports to <?= e($u['manager_name'] ?? '-') ?></span></td>
+        <td><?= badge($u['status']) ?><?php if ($u['locked_until'] && strtotime($u['locked_until']) > time()): ?> <span class="pill pill-red" title="Too many wrong passwords. Unlock from the menu.">Locked</span><?php endif ?><span class="t-sub"><?= e($u['last_login_at'] ? 'Signed in '.ago($u['last_login_at']) : 'Never signed in') ?></span></td>
         <td class="actions"><?php if ($manage && ($u['role_slug'] !== 'super_admin' || $sa)): ?>
           <details class="dd"><summary class="btn icon sm ghost" aria-label="Actions for <?= e($u['name']) ?>"><?= icon('more', 'sm') ?></summary><div class="dd-menu">
             <a href="<?= e(url('/admin/users/'.$u['id'].'/edit')) ?>"><?= icon('edit', 'sm') ?> Edit</a>

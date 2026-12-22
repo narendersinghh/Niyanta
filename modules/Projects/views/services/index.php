@@ -23,14 +23,12 @@ $form = static function (?array $s): string {
 <?php else: ?>
 <div class="card">
   <div class="table-wrap"><table class="table svc-table">
-    <thead><tr><th>Service</th><th class="num-r">Default price</th><th class="num-r">Open projects</th><th class="num-r">All projects</th><?php if ($crm): ?><th class="num-r">Clients</th><?php endif ?><th></th></tr></thead>
+    <thead><tr><th>Service</th><th class="num-r">Default price</th><th class="num-r">Projects</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($services as $s): $c = $n[$s['id']] ?? ['total' => 0, 'open' => 0, 'clients' => 0]; $sid = (int) $s['id']; ?>
       <tr>
-        <td class="wrap"><div class="svc-name"><i class="svc-dot c-<?= e($s['color']) ?>"></i><div><b><?= e($s['name']) ?></b><?php if ($s['description']): ?><div class="xs muted"><?= e(str_limit($s['description'], 120)) ?></div><?php endif ?></div></div></td>
+        <td class="wrap"><div class="svc-name"><i class="svc-dot c-<?= e($s['color']) ?>"></i><div><b><?= e($s['name']) ?></b><?php if ($s['description']): ?><span class="t-sub"><?= e(str_limit($s['description'], 120)) ?></span><?php endif ?></div></div></td>
         <td class="num-r"><?= $s['price'] !== null ? e(money($s['price'])) : '<span class="muted">-</span>' ?></td>
-        <td class="num-r"><a href="<?= e(url('/projects?service='.$sid)) ?>"><?= (int) $c['open'] ?></a></td>
-        <td class="num-r muted" title="Including completed and inactive"><?= (int) $c['total'] ?></td>
-        <?php if ($crm): ?><td class="num-r"><?= (int) $c['clients'] ?></td><?php endif ?>
+        <td class="num-r nowrap"><a class="b" href="<?= e(url('/projects?service='.$sid)) ?>"><?= (int) $c['open'] ?> open</a><span class="t-sub"><span title="Including completed and inactive"><?= (int) $c['total'] ?> in total</span><?php if ($crm): ?> · <?= (int) $c['clients'] ?> client<?= (int) $c['clients'] === 1 ? '' : 's' ?><?php endif ?></span></td>
         <td class="num-r"><details class="dd"><summary class="btn icon sm ghost" aria-label="Service actions" title="Actions"><?= icon('more') ?></summary><div class="dd-menu">
           <?php if (!$arch): ?><a href="<?= e(url('/projects/create?service_id='.$sid)) ?>"><?= icon('plus', 'sm') ?> New project</a><?php if ($bulk): ?><button type="button" data-modal="svc-bulk" data-check="service_ids[]:<?= $sid ?>"><?= icon('copy', 'sm') ?> Projects for clients</button><?php endif ?><?php endif ?>
           <button type="button" data-modal="sv-<?= $sid ?>"><?= icon('edit', 'sm') ?> Edit service</button>

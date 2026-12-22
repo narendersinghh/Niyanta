@@ -37,13 +37,11 @@ $holForm = static function (array $h, bool $opt): string { ob_start(); $mov = is
   <div class="card-head"><div><h3><?= icon('sparkles') ?> AI date check for <?= (int) $year ?></h3><p class="small muted mb0"><?= $changed ? (int) $changed.' date(s) differ from your list. Tick the ones to apply; nothing changes until you save.' : 'The AI agrees with every date on your list.' ?> AI answers can be wrong, please double-check festival dates with your local calendar.</p></div></div>
   <form method="post" action="<?= e(url('/hr/holidays/ai-apply')) ?>"><?= csrf_field() ?><input type="hidden" name="year" value="<?= (int) $year ?>">
     <div class="table-wrap"><table class="table">
-      <thead><tr><th><span class="sr">Apply</span></th><th>Holiday</th><th>Current date</th><th>AI date</th><th></th></tr></thead>
+      <thead><tr><th><span class="sr">Apply</span></th><th>Holiday</th><th>Date</th></tr></thead>
       <tbody><?php foreach ($aiFix['rows'] as $r): ?><tr class="<?= $r['changed'] ? 'lv-diff' : '' ?>">
         <td><?php if ($r['changed']): ?><input type="checkbox" name="apply[]" value="<?= (int) $r['id'] ?>" checked aria-label="Apply new date for <?= e($r['name']) ?>"><?php endif ?></td>
         <td><b class="small"><?= e($r['name']) ?></b><?= $r['optional'] ? ' <span class="pill pill-sky">Optional</span>' : '' ?></td>
-        <td class="nowrap small<?= $r['changed'] ? ' lv-old' : '' ?>"><?= e(fdate($r['old'], 'D, d M Y')) ?></td>
-        <td class="nowrap small"><?= $r['new'] ? ($r['changed'] ? '<b>'.e(fdate($r['new'], 'D, d M Y')).'</b>' : e(fdate($r['new'], 'D, d M Y'))) : '<span class="muted">Not sure</span>' ?></td>
-        <td><?= $r['changed'] ? '<span class="pill pill-lemon">Changed</span>' : ($r['new'] ? '<span class="pill pill-mint">Same</span>' : '') ?></td>
+        <td class="nowrap small"><span class="<?= $r['changed'] ? 'lv-old' : '' ?>"><?= e(fdate($r['old'], 'D, d M Y')) ?></span><span class="t-sub">AI: <?= $r['new'] ? ($r['changed'] ? '<b>'.e(fdate($r['new'], 'D, d M Y')).'</b>' : e(fdate($r['new'], 'D, d M Y'))) : 'Not sure' ?><?= $r['changed'] ? ' <span class="pill pill-lemon">Changed</span>' : ($r['new'] ? ' <span class="pill pill-mint">Same</span>' : '') ?></span></td>
       </tr><?php endforeach ?></tbody>
     </table></div>
     <div class="form-actions"><button class="btn ghost" name="discard" value="1">Discard</button><?php if ($changed): ?><button class="btn primary"><?= icon('check', 'sm') ?> Apply ticked dates</button><?php endif ?></div>

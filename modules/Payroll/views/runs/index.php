@@ -18,15 +18,12 @@ $claimsOn = feature_on('reimbursements');
       <?= empty_state('No payroll runs yet', 'Create your first monthly run. Payslips are generated automatically for everyone with a salary or hourly rate.', 'money-wallet', '<button class="btn primary" type="button" data-modal="newRun">'.icon('plus', 'sm').' Create '.e($nextLabel).' run</button>') ?>
     <?php else: ?>
     <div class="table-wrap"><table class="table">
-      <thead><tr><th>Month</th><th>Status</th><th class="num">Employees</th><th class="num">Gross</th><th class="num">Deductions</th><th class="num">Net payout</th><th><span class="sr">Open</span></th></tr></thead>
+      <thead><tr><th>Payroll month</th><th class="num">Net payout</th><th>Status</th><th><span class="sr">Open</span></th></tr></thead>
       <tbody><?php foreach ($p['items'] as $r): ?>
         <tr>
-          <td class="nowrap"><a class="row-link" href="<?= e(url('/payroll/runs/'.$r['id'])) ?>"><?= e(PayrollService::monthLabel($r['period_month'])) ?></a><div class="xs muted">Created <?= e(fdate($r['created_at'])) ?><?= $r['auto_created'] ? ' · automatically' : ($r['creator'] ? ' · '.e($r['creator']) : '') ?></div></td>
+          <td class="wrap"><a class="row-link" href="<?= e(url('/payroll/runs/'.$r['id'])) ?>"><?= e(PayrollService::monthLabel($r['period_month'])) ?></a><span class="t-sub"><?= (int) $r['slips'] ?> employees · Created <?= e(fdate($r['created_at'])) ?><?= $r['auto_created'] ? ' · automatically' : ($r['creator'] ? ' · '.e($r['creator']) : '') ?></span></td>
+          <td class="num"><b><?= e(money($r['total_net'])) ?></b><span class="t-sub">Gross <?= e(money($r['gross'])) ?> · Deductions <?= e(money($r['deductions'])) ?></span></td>
           <td class="nowrap"><?= badge($r['status']) ?><?php if ((int) $r['flagged']): ?> <span class="pill pill-red" title="Deductions exceed gross"><?= icon('alert', 'sm') ?> <?= (int) $r['flagged'] ?></span><?php endif ?></td>
-          <td class="num"><?= (int) $r['slips'] ?></td>
-          <td class="num"><?= e(money($r['gross'])) ?></td>
-          <td class="num"><?= e(money($r['deductions'])) ?></td>
-          <td class="num"><b><?= e(money($r['total_net'])) ?></b></td>
           <td class="actions"><a class="btn sm ghost" href="<?= e(url('/payroll/runs/'.$r['id'])) ?>">Open <?= icon('arrow-right', 'sm') ?></a></td>
         </tr>
       <?php endforeach ?></tbody>
