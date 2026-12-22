@@ -99,6 +99,19 @@ final class EmployeeController extends Controller {
       'monthDays' => LeaveService::workingDaysFor($id, date('Y-m-01'), date('Y-m-t')), 'companyMonthDays' => LeaveService::workingDays(date('Y-m-01'), date('Y-m-t'))]; }
 
   /** HR: employee-specific hours per day, weekly off days and yearly quota overrides (current-year balances follow the change). */
+  /** HR sets or removes an employee's profile photo (only a Super Admin changes a Super Admin's). */
+  public function avatar(int $id): Response {
+    $emp = $this->employee($id);
+    if ($emp['role_slug'] === 'super_admin' && $this->user()['role_slug'] !== 'super_admin') { $this->abort(403, 'Only a Super Admin can change a Super Admin\'s photo.'); }
+    $old = $emp['avatar'];
+    if ($this->request->str('remove') === '1') { $path = null; }
+    else { $f = $this->request->file('photo') ?? throw new ValidationException(['photo' => 'Choose an image.']); $path = Storage::avatar($f); }
+    DB::update('users', ['avatar' => $path], 'id=?', [$id]);
+    if ($old && $old !== $path) { @unlink(Storage::path($old)); }
+    Audit::log('hr.employee.photo', 'user', $id, ['removed' => $path === null]);
+    $this->flash($path ? 'Photo updated.' : 'Photo removed.');
+    return $this->redirect('/hr/employees/'.$id); }
+
   public function updateSchedule(int $id): Response {
     $emp = $this->employee($id);
     $in = $this->request->all();

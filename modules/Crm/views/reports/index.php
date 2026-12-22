@@ -49,7 +49,7 @@ $more = Ui::more([can('crm.finance.view') ? Ui::link('/invoices', 'receipt', 'In
     <?php if (!$top): ?><?= empty_state('All settled', 'No client owes you anything right now.', 'money-wallet') ?><?php else: ?>
     <div class="list"><?php foreach ($top as $i => $t): $tag = $clientsLink ? 'a' : 'div'; ?>
       <<?= $tag ?> class="list-item"<?= $clientsLink ? ' href="'.e(url('/clients/'.$t['id'].'#finance')).'"' : '' ?>>
-        <span class="crm-rank"><?= $i + 1 ?></span><?= avatar($t['company'] ?: $t['name'], null, 'sm') ?>
+        <span class="crm-rank"><?= $i + 1 ?></span><?= avatar($t['company'] ?: $t['name'], $t['logo'] ?? null, 'sm') ?>
         <div class="grow"><div class="flex between"><b class="truncate"><?= e($t['company'] ?: $t['name']) ?></b><b class="amt"><?= e(money($t['outstanding'])) ?></b></div>
           <div class="progress crm-mini-progress" style="max-width:none"><span class="<?= (int) $t['overdue_n'] ? 'crm-bar-late' : '' ?>" style="width:<?= round((float) $t['outstanding'] / $topMax * 100, 1) ?>%"></span></div>
           <div class="meta"><?= (int) $t['n'] ?> open invoice<?= (int) $t['n'] === 1 ? '' : 's' ?><?= (int) $t['overdue_n'] ? ' · <span class="crm-late">'.(int) $t['overdue_n'].' overdue</span>' : '' ?><?= $t['oldest_due'] ? ' · oldest due '.e(fdate($t['oldest_due'])) : '' ?></div></div>

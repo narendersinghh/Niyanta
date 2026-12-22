@@ -10,7 +10,7 @@ $icons = ['overview' => 'user', 'schedule' => 'clock', 'leave' => 'umbrella', 'd
 <div class="card hr-banner mb">
   <div class="hr-banner-bg"></div>
   <div class="hr-banner-body">
-    <?= avatar($emp['name'], $emp['avatar'], 'xl') ?>
+    <?= $self ? avatar_upload($emp['name'], $emp['avatar'], '/account/avatar') : ($manage && ($emp['role_slug'] !== 'super_admin' || user()['role_slug'] === 'super_admin') ? avatar_upload($emp['name'], $emp['avatar'], '/hr/employees/'.$id.'/photo') : avatar($emp['name'], $emp['avatar'], 'xl')) ?>
     <div class="hr-banner-id">
       <h2><?= e($emp['name']) ?></h2>
       <div class="muted small"><?= e(trim(($emp['designation'] ?: 'Team member').($emp['department'] ? ' · '.$emp['department'] : ''))) ?></div>

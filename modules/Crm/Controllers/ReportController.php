@@ -30,7 +30,7 @@ final class ReportController extends CrmController {
       COALESCE(SUM(CASE WHEN DATEDIFF(?, COALESCE(i.due_date,i.issue_date)) BETWEEN 31 AND 60 THEN i.total-i.amount_paid END),0) AS b60,
       COALESCE(SUM(CASE WHEN DATEDIFF(?, COALESCE(i.due_date,i.issue_date)) BETWEEN 61 AND 90 THEN i.total-i.amount_paid END),0) AS b90,
       COALESCE(SUM(CASE WHEN DATEDIFF(?, COALESCE(i.due_date,i.issue_date))>90 THEN i.total-i.amount_paid END),0) AS b90p FROM invoices i WHERE i.status IN ".Finance::OPEN." AND $wi", [$today, $today, $today, $today, $today, ...$pi]);
-    $top = DB::all("SELECT c.id, c.name, c.company, SUM(i.total-i.amount_paid) AS outstanding, COUNT(*) AS n, SUM(i.status='overdue') AS overdue_n, MIN(i.due_date) AS oldest_due FROM invoices i JOIN clients c ON c.id=i.client_id WHERE i.status IN ".Finance::OPEN." AND $wi GROUP BY c.id, c.name, c.company HAVING outstanding>0 ORDER BY outstanding DESC LIMIT 10", $pi);
+    $top = DB::all("SELECT c.id, c.name, c.company, c.logo, SUM(i.total-i.amount_paid) AS outstanding, COUNT(*) AS n, SUM(i.status='overdue') AS overdue_n, MIN(i.due_date) AS oldest_due FROM invoices i JOIN clients c ON c.id=i.client_id WHERE i.status IN ".Finance::OPEN." AND $wi GROUP BY c.id, c.name, c.company, c.logo HAVING outstanding>0 ORDER BY outstanding DESC LIMIT 10", $pi);
     $tot = DB::first("SELECT COALESCE(SUM(CASE WHEN i.status NOT IN ('draft','cancelled') THEN i.total END),0) AS invoiced, COUNT(CASE WHEN i.status NOT IN ('draft','cancelled') THEN 1 END) AS n FROM invoices i WHERE i.issue_date BETWEEN ? AND ? AND $wi", [$from, $to, ...$pi]);
     $tot['collected'] = array_sum($collected);
     $tot['outstanding'] = array_sum($aging);

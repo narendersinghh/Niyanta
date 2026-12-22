@@ -8,7 +8,7 @@ final class QuotationController extends CrmController {
   public function index(): Response {
     $q = mb_substr($this->request->str('q'), 0, 100); $status = $this->request->str('status'); $client = $this->request->int('client_id');
     [$w, $p] = $this->scope('d.client_id');
-    $sql = "SELECT d.id, d.number, d.title, d.issue_date, d.valid_until, d.status, d.total, d.currency, d.invoice_id, c.id AS client_id, c.name AS client_name, c.company AS client_company FROM quotations d JOIN clients c ON c.id=d.client_id WHERE $w";
+    $sql = "SELECT d.id, d.number, d.title, d.issue_date, d.valid_until, d.status, d.total, d.currency, d.invoice_id, c.id AS client_id, c.name AS client_name, c.company AS client_company, c.logo AS client_logo FROM quotations d JOIN clients c ON c.id=d.client_id WHERE $w";
     if ($q !== '') { $sql .= ' AND (d.number LIKE ? OR d.title LIKE ? OR c.name LIKE ? OR c.company LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q), DB::like($q)); }
     if (in_array($status, Finance::QUOTE_STATUSES, true)) { $sql .= ' AND d.status=?'; $p[] = $status; }
     if ($client) { $sql .= ' AND d.client_id=?'; $p[] = $client; }

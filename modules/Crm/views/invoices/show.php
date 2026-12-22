@@ -52,7 +52,7 @@ $balClass = match (true) { $st === 'cancelled' => 'is-muted', $st === 'paid' || 
     <div class="card">
       <div class="card-head"><h3>Client</h3></div>
       <?php if (can('crm.clients.view')): ?><a class="crm-party" href="<?= e(url('/clients/'.(int) $client['id'])) ?>"><?php else: ?><div class="crm-party"><?php endif ?>
-        <?= avatar($client['company'] ?: $client['name'], null) ?><div class="grow"><b><?= e($client['company'] ?: $client['name']) ?></b><div class="crm-sub"><?= e($client['email'] ?: $client['phone'] ?: '') ?></div></div><?= can('crm.clients.view') ? icon('chevron-right', 'sm').'</a>' : '</div>' ?>
+        <?= avatar($client['company'] ?: $client['name'], $client['logo'] ?? null) ?><div class="grow"><b><?= e($client['company'] ?: $client['name']) ?></b><div class="crm-sub"><?= e($client['email'] ?: $client['phone'] ?: '') ?></div></div><?= can('crm.clients.view') ? icon('chevron-right', 'sm').'</a>' : '</div>' ?>
       <dl class="crm-facts">
         <?php if ($quote && feature_on('quotations')): ?><dt>From quotation</dt><dd><?= can('crm.quotations.view') ? '<a href="'.e(url('/quotations/'.$quote['id'])).'">'.e($quote['number']).'</a>' : e($quote['number']) ?></dd><?php endif ?>
         <dt>Created</dt><dd><?= e(fdatetime($doc['created_at'])) ?></dd>

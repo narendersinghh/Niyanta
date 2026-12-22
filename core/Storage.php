@@ -21,6 +21,12 @@ final class Storage {
    * Re-encode a raster image with GD when available (strips embedded scripts, EXIF and polyglot payloads) and cap its longer
    * side at $max pixels. Returns false when GD is missing or the file is not a decodable image. Animated GIFs lose animation.
    */
+  /** Profile photo or logo: image only, 2 MB max, re-encoded to 512px (drops metadata and anything hidden in the file). Returns the stored path. */
+  public static function avatar(array $file): string {
+    $s = self::store($file, 'avatars', self::IMAGES, 2 * 1048576);
+    self::reencodeImage(self::path($s['path']), 512);
+    return $s['path']; }
+
   public static function reencodeImage(string $path, int $max = 1024, int $quality = 85): bool {
     if (!function_exists('imagecreatefromstring')) { return false; }
     $raw = @file_get_contents($path);

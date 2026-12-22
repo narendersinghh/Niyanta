@@ -28,7 +28,7 @@ $moreMenu = Ui::more([
 <section class="card crm-prof">
   <div class="crm-prof-cover"></div>
   <div class="crm-prof-main">
-    <?= avatar($label, null, 'xl') ?>
+    <?= $manage ? avatar_upload($label, $c['logo'] ?? null, '/clients/'.$cid.'/logo') : avatar($label, $c['logo'] ?? null, 'xl') ?>
     <div class="crm-prof-id">
       <div class="flex wrap"><h1><?= e($label) ?></h1><?= Ui::status($c, $manage, $open) ?></div>
       <div class="crm-sub"><?= e(implode(' · ', array_filter([$c['company'] ? $c['name'] : null, $c['industry'], $place ?: null, $c['source'] ? 'via '.$c['source'] : null])) ?: 'No details yet') ?></div>

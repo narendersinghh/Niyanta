@@ -35,7 +35,7 @@ $more = Ui::more([can('crm.finance.view') ? Ui::link('/invoices', 'receipt', 'In
     <thead><tr><th>Quotation</th><th>Validity</th><th class="amt">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $q): $late = $q['valid_until'] && $q['valid_until'] < $today && in_array($q['status'], ['draft', 'sent'], true); ?>
       <tr>
-        <td class="rt-main wrap"><span class="crm-cell"><?= avatar($q['client_company'] ?: $q['client_name'], null, 'sm') ?><span class="grow"><a class="crm-num-link" href="<?= e(url('/quotations/'.$q['id'])) ?>"><?= e($q['number']) ?></a><span class="t-sub"><?= e($q['client_company'] ?: $q['client_name']) ?> · <?= e(str_limit($q['title'] ?? '', 40) ?: '-') ?></span></span></span></td>
+        <td class="rt-main wrap"><span class="crm-cell"><?= avatar($q['client_company'] ?: $q['client_name'], $q['client_logo'] ?? null, 'sm') ?><span class="grow"><a class="crm-num-link" href="<?= e(url('/quotations/'.$q['id'])) ?>"><?= e($q['number']) ?></a><span class="t-sub"><?= e($q['client_company'] ?: $q['client_name']) ?> · <?= e(str_limit($q['title'] ?? '', 40) ?: '-') ?></span></span></span></td>
         <td data-l="Valid until"><div><span class="small <?= $late ? 'crm-late' : '' ?>">Until <?= e(fdate($q['valid_until'])) ?><?= $late ? ' · lapsed' : '' ?></span><span class="t-sub">Issued <?= e(fdate($q['issue_date'])) ?></span></div></td>
         <td class="amt" data-l="Amount"><b><?= e(money($q['total'])) ?></b></td>
         <td class="rt-side"><?= badge($q['status']) ?><?= $q['invoice_id'] ? '<span class="t-sub">'.icon('receipt', 'sm').(feature_on('invoices') ? ' Invoiced' : ' Converted').'</span>' : '' ?></td>

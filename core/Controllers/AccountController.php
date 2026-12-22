@@ -1,6 +1,6 @@
 <?php
 namespace Core\Controllers;
-use Core\{Audit, Auth, Controller, DB, Response, Storage};
+use Core\{Audit, Auth, Controller, DB, Response, Storage, ValidationException};
 
 final class AccountController extends Controller {
   public function edit(): Response { return $this->view('account/edit', ['title' => 'My account', 'u' => $this->user()]); }
@@ -33,19 +33,20 @@ final class AccountController extends Controller {
     return $this->json(['ok' => true]); }
 
   public function avatar(): Response {
-    $f = $this->request->file('avatar') ?? $this->abort(422, 'Choose an image.');
-    $s = Storage::store($f, 'avatars', Storage::IMAGES, 2 * 1048576);
-    Storage::reencodeImage(Storage::path($s['path']), 512);
     $old = $this->user()['avatar'];
-    DB::update('users', ['avatar' => $s['path']], 'id=?', [$this->uid()]);
-    if ($old) { @unlink(Storage::path($old)); }
-    $this->flash('Photo updated.');
+    if ($this->request->str('remove') === '1') { $path = null; }
+    else { $f = $this->request->file('photo') ?? $this->request->file('avatar') ?? throw new ValidationException(['photo' => 'Choose an image.']); $path = Storage::avatar($f); }
+    DB::update('users', ['avatar' => $path], 'id=?', [$this->uid()]);
+    if ($old && $old !== $path) { @unlink(Storage::path($old)); }
+    $this->flash($path ? 'Photo updated.' : 'Photo removed.');
     return $this->back(); }
 
-  /** Avatars are private files; any signed-in user may view colleagues' avatars. */
+  /** Avatars and client logos are private files; any signed-in user may view them. */
   public function showAvatar(string $file): Response {
     if (!preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp|gif)$/', $file)) { return Response::error(404, 'Not found'); }
     \Core\Session::release(); /* read-only: a page of avatars loads in parallel and must not queue on the session lock */
-    $row = DB::first('SELECT avatar FROM users WHERE avatar LIKE ? LIMIT 1', ['avatars/%/'.$file]);
-    if (!$row) { return Response::error(404, 'Not found'); }
-    return Response::file(Storage::path($row['avatar']), $file, null, true)->header('Cache-Control', 'private, max-age=86400'); } }
+    $like = 'avatars/%/'.$file;
+    $path = DB::value('SELECT avatar FROM users WHERE avatar LIKE ? LIMIT 1', [$like]);
+    if (!$path) { try { $path = DB::value('SELECT logo FROM clients WHERE logo LIKE ? LIMIT 1', [$like]); } catch (\Throwable) { $path = null; } }
+    if (!$path || !is_file(Storage::path($path))) { return Response::error(404, 'Not found'); }
+    return Response::file(Storage::path($path), $file, null, true)->header('Cache-Control', 'private, max-age=86400'); } }

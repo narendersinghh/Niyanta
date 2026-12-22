@@ -63,6 +63,11 @@ function avatar(?string $name, ?string $img = null, string $size = ''): string {
   if ($img) { return '<span class="avatar '.$size.'"><img src="'.e(url('avatar/'.basename($img))).'" alt="'.e($name).'" loading="lazy" decoding="async"></span>'; }
   return '<span class="avatar bg-'.$c.' '.$size.'" title="'.e($name).'">'.e(initials($name)).'</span>'; }
 
+/** Avatar with a camera button that uploads a new photo (field "photo") to $action; a remove button when a photo is set. */
+function avatar_upload(?string $name, ?string $img, string $action, string $size = 'xl'): string {
+  $f = '<form method="post" action="'.e(url($action)).'" enctype="multipart/form-data" class="av-up">'.csrf_field();
+  return $f.avatar($name, $img, $size).'<label class="av-up-btn" title="'.($img ? 'Change photo' : 'Add photo').'">'.icon('camera', 'sm').'<span class="sr">'.($img ? 'Change photo' : 'Add photo').'</span><input type="file" name="photo" accept="image/png,image/jpeg,image/webp" data-autosubmit hidden></label>'.($img ? '<button class="av-up-rm" name="remove" value="1" title="Remove photo" data-confirm="Remove this photo?">'.icon('x', 'sm').'<span class="sr">Remove photo</span></button>' : '').'</form>'; }
+
 /** Status pill with a colour mapped from common statuses. */
 function badge(?string $status, ?string $label = null): string {
   $map = ['active' => 'mint', 'done' => 'mint', 'paid' => 'mint', 'approved' => 'mint', 'completed' => 'mint', 'accepted' => 'mint', 'present' => 'mint', 'success' => 'mint', 'finalized' => 'mint', 'won' => 'mint',

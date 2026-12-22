@@ -15,7 +15,7 @@ final class ClientController extends CrmController {
     $tab = $this->request->str('tab') ?: $status;
     if (!isset(self::STATUSES[$tab])) { $tab = 'active'; }
     [$w, $p] = $this->scope();
-    $sql = "SELECT c.id, c.name, c.company, c.email, c.phone, c.whatsapp, c.industry, c.status, c.city, c.country, c.created_at FROM clients c WHERE $w AND c.status=?";
+    $sql = "SELECT c.id, c.name, c.company, c.logo, c.email, c.phone, c.whatsapp, c.industry, c.status, c.city, c.country, c.created_at FROM clients c WHERE $w AND c.status=?";
     $p[] = $tab;
     if ($q !== '') { $sql .= ' AND (c.name LIKE ? OR c.company LIKE ? OR c.email LIKE ? OR c.phone LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q), DB::like($q)); }
     if ($tag) { $sql .= ' AND EXISTS (SELECT 1 FROM client_tags ct WHERE ct.client_id=c.id AND ct.tag_id=?)'; $p[] = $tag; }
@@ -62,14 +62,28 @@ final class ClientController extends CrmController {
     $c = $this->client($id);
     if (DB::value('SELECT 1 FROM invoices WHERE client_id=? LIMIT 1', [$id])) { $this->flash('This client has invoices and cannot be deleted. Mark the client inactive instead.', 'error'); return $this->redirect('/clients/'.$id); }
     $files = DB::column("SELECT id FROM files WHERE module='crm' AND entity_type='client' AND entity_id=?", [$id]);
+    $logo = $c['logo'] ?? null;
     DB::transaction(static function () use ($id) {
       DB::delete('quotations', 'client_id=?', [$id]);
       DB::delete('clients', 'id=?', [$id]); });
     foreach ($files as $f) { Storage::remove((int) $f); }
+    if ($logo) { @unlink(Storage::path($logo)); }
     ClientAccess::flush();
     Audit::log('crm.client.delete', 'client', $id, ['name' => $c['name'], 'company' => $c['company']]);
     $this->flash('Client deleted.');
     return $this->redirect('/clients'); }
+
+  /** Upload, replace or remove the client's logo or photo. */
+  public function logo(int $id): Response {
+    $c = $this->client($id);
+    $old = $c['logo'] ?? null;
+    if ($this->request->str('remove') === '1') { $path = null; }
+    else { $f = $this->request->file('photo') ?? throw new ValidationException(['photo' => 'Choose an image.']); $path = Storage::avatar($f); }
+    DB::update('clients', ['logo' => $path, 'updated_at' => $this->now()], 'id=?', [$id]);
+    if ($old && $old !== $path) { @unlink(Storage::path($old)); }
+    Audit::log('crm.client.logo', 'client', $id, ['removed' => $path === null]);
+    $this->flash($path ? 'Logo updated.' : 'Logo removed.');
+    return $this->redirect('/clients/'.$id); }
 
   /** Quick status change from the profile header or the list; projects of an inactive client are inactive too (derived, see ProjectService::activeSql). */
   public function status(int $id): Response {

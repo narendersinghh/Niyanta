@@ -44,7 +44,7 @@ $tel = static fn (string $p) => 'tel:'.preg_replace('/[^\d+]/', '', $p);
     <?php foreach ($p['items'] as $c): $cid = (int) $c['id']; $wa = $c['whatsapp'] ?: $c['phone']; ?>
     <div class="crm-ccard">
       <div class="crm-ccard-top">
-        <?= avatar($c['company'] ?: $c['name'], null, 'lg') ?>
+        <?= avatar($c['company'] ?: $c['name'], $c['logo'] ?? null, 'lg') ?>
         <a class="grow" href="<?= e(url('/clients/'.$cid)) ?>"><b class="truncate"><?= e($c['company'] ?: $c['name']) ?></b><div class="crm-sub truncate"><?= e(implode(' · ', array_filter([$c['company'] ? $c['name'] : null, $c['industry'], $c['city']])) ?: '-') ?></div></a>
         <?= Ui::status($c, $manage, $open[$cid] ?? 0) ?>
       </div>
@@ -70,7 +70,7 @@ $tel = static fn (string $p) => 'tel:'.preg_replace('/[^\d+]/', '', $p);
     <thead><tr><th>Client</th><th>Contact</th><th><?= $fin ? 'Team &amp; dues' : 'Team' ?></th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($p['items'] as $c): $cid = (int) $c['id']; ?>
       <tr>
-        <td class="rt-main wrap"><a class="crm-cell" href="<?= e(url('/clients/'.$cid)) ?>"><?= avatar($c['company'] ?: $c['name'], null) ?><div class="grow"><b><?= e($c['company'] ?: $c['name']) ?></b><span class="t-sub"><?= e(implode(' · ', array_filter([$c['company'] ? $c['name'] : null, $c['industry']])) ?: '-') ?></span></div></a><?php if (!empty($tags[$cid])): ?><div class="chips rt-hide" style="margin-top:5px"><?php foreach (array_slice($tags[$cid], 0, 3) as $t): ?><span class="pill pill-<?= e($t['color']) ?>"><?= e($t['name']) ?></span><?php endforeach ?><?php if (count($tags[$cid]) > 3): ?><span class="pill pill-gray">+<?= count($tags[$cid]) - 3 ?></span><?php endif ?></div><?php endif ?></td>
+        <td class="rt-main wrap"><a class="crm-cell" href="<?= e(url('/clients/'.$cid)) ?>"><?= avatar($c['company'] ?: $c['name'], $c['logo'] ?? null) ?><div class="grow"><b><?= e($c['company'] ?: $c['name']) ?></b><span class="t-sub"><?= e(implode(' · ', array_filter([$c['company'] ? $c['name'] : null, $c['industry']])) ?: '-') ?></span></div></a><?php if (!empty($tags[$cid])): ?><div class="chips rt-hide" style="margin-top:5px"><?php foreach (array_slice($tags[$cid], 0, 3) as $t): ?><span class="pill pill-<?= e($t['color']) ?>"><?= e($t['name']) ?></span><?php endforeach ?><?php if (count($tags[$cid]) > 3): ?><span class="pill pill-gray">+<?= count($tags[$cid]) - 3 ?></span><?php endif ?></div><?php endif ?></td>
         <td data-l="Contact"><div><span class="small"><?= e($c['email'] ?: '-') ?></span><?php if ($c['phone']): ?><span class="t-sub rt-hide"><?= e($c['phone']) ?></span><?php endif ?></div></td>
         <td data-l="Team"><div><div class="avatars"><?php foreach (array_slice($managers[$cid] ?? [], 0, 4) as $m): ?><?= avatar($m['name'], $m['avatar'], 'sm') ?><?php endforeach ?><?php if (empty($managers[$cid])): ?><span class="t-sub">Unassigned</span><?php endif ?></div><?php if ($fin): ?><span class="t-sub"><?= !empty($due[$cid]) ? 'Due <b>'.e(money($due[$cid])).'</b>' : 'Nothing due' ?></span><?php endif ?></div></td>
         <td class="rt-side"><?= Ui::status($c, $manage, $open[$cid] ?? 0) ?></td>
