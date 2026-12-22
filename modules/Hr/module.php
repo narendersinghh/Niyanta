@@ -14,7 +14,7 @@ return [
     'hr.employees.manage' => ['label' => 'Edit employee records & checklists', 'roles' => ['hr']],
     'hr.documents.manage' => ['label' => 'Upload & view ID proofs and agreements', 'roles' => ['hr']],
     'hr.leave.request' => ['label' => 'Request leave', 'roles' => ['manager', 'hr', 'employee']],
-    'hr.leave.approve' => ['label' => 'Approve leave (HR: all, Manager: direct reports)', 'roles' => ['manager', 'hr']],
+    'hr.leave.approve' => ['label' => 'Approve leave (HR and Super Admins; reporting managers do not approve)', 'roles' => ['hr']],
     'hr.company_docs.view' => ['label' => 'View company documents', 'roles' => ['manager', 'hr', 'employee']],
     'hr.company_docs.manage' => ['label' => 'Publish & manage company documents', 'roles' => ['hr']],
     'hr.leave.manage' => ['label' => 'Manage leave types, balances & holidays', 'roles' => ['hr']],

@@ -158,6 +158,7 @@ final class LeaveController extends Controller {
     foreach ($ids as $id) {
       try { LeaveChanges::decide($id, $approve, (string) $d['review_note'], $this->user()); $ok++; }
       catch (ValidationException $e) { $fail[] = (string) current($e->errors); }
+      catch (\Core\AlreadyDone $e) { $fail[] = $e->getMessage(); }
       catch (\Core\HttpException $e) { $fail[] = $e->getMessage(); } }
     Audit::log('hr.leave.bulk_'.$d['decision'], 'leave_request', null, ['ids' => $ids, 'done' => $ok, 'failed' => count($fail)]);
     if ($ok) { $this->flash(($approve ? 'Approved ' : 'Rejected ').$ok.' request'.($ok === 1 ? '' : 's').'. Everyone has been notified.'.($fail ? ' '.count($fail).' skipped: '.implode(' ', array_unique($fail)) : '')); }
@@ -169,7 +170,7 @@ final class LeaveController extends Controller {
     $lr = DB::first('SELECT lr.*, u.name, u.avatar, u.designation, u.department, u.employee_code, u.manager_id, m.name AS manager, t.name AS type_name, t.code, t.color, t.paid, t.needs_approval, t.allow_half_day, r.name AS reviewer, c.name AS creator FROM leave_requests lr JOIN users u ON u.id=lr.user_id LEFT JOIN users m ON m.id=u.manager_id JOIN leave_types t ON t.id=lr.leave_type_id LEFT JOIN users r ON r.id=lr.reviewed_by LEFT JOIN users c ON c.id=lr.created_by WHERE lr.id=?', [$id]) ?? $this->abort(404, 'Leave request not found.');
     $own = (int) $lr['user_id'] === $this->uid();
     $approver = HrAccess::canReview($lr);
-    if (!$own && !$approver) { Audit::logLimited('access.denied', 'leave_request', $id, ['action' => 'view']); $this->abort(403, 'You can only open your own leave or leave of people you approve.'); }
+    if (!$own && !$approver) { Audit::logLimited('access.denied', 'leave_request', $id, ['action' => 'view']); $this->abort(403, 'Only HR and Super Admins can open other people\'s leave requests. Ask HR if you need to know about this one.'); }
     $year = (int) substr($lr['start_date'], 0, 4);
     $all = LeaveService::balances((int) $lr['user_id'], $year);
     $bal = array_column($all, null, 'id')[(int) $lr['leave_type_id']] ?? null;

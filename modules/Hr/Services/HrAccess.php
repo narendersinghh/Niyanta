@@ -13,7 +13,7 @@ final class HrAccess {
     $u ??= Auth::user();
     return $u && (Gate::allows('hr.documents.manage', $u) || (int) $u['id'] === $userId); }
 
-  /** HR role, leave managers and Super Admins review every request; other approvers only their direct reports. */
+  /** Leave is reviewed by HR (the HR role or anyone who manages leave) and Super Admins only, for everyone; reporting managers do not approve. */
   public static function seesAllLeave(?array $u = null): bool {
     $u ??= Auth::user();
     return $u && ($u['role_slug'] === 'super_admin' || $u['role_slug'] === 'hr' || Gate::allows('hr.leave.manage', $u)); }
@@ -21,13 +21,12 @@ final class HrAccess {
   /** SQL condition (aliases lr = leave_requests, u = requester) limiting requests the current approver may review. */
   public static function reviewScope(): array {
     $me = (int) Auth::id();
-    if (!Gate::allows('hr.leave.approve')) { return ['1=0', []]; }
-    return self::seesAllLeave() ? ['lr.user_id<>?', [$me]] : ['lr.user_id<>? AND u.manager_id=?', [$me, $me]]; }
+    return Gate::allows('hr.leave.approve') && self::seesAllLeave() ? ['lr.user_id<>?', [$me]] : ['1=0', []]; }
 
   /** $lr must carry user_id and the requester's manager_id. */
   public static function canReview(array $lr): bool {
     $me = (int) Auth::id();
-    return Gate::allows('hr.leave.approve') && (int) $lr['user_id'] !== $me && (self::seesAllLeave() || (int) $lr['manager_id'] === $me); }
+    return Gate::allows('hr.leave.approve') && (int) $lr['user_id'] !== $me && self::seesAllLeave(); }
 
   /** "••••1234" style mask of an encrypted value. */
   public static function mask(?string $enc): string {

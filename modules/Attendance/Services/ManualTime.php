@@ -65,7 +65,7 @@ final class ManualTime {
   public static function decide(array $by, int $id, string $to, ?string $note = null): array {
     if (!in_array($to, ['approved', 'rejected'], true)) { throw new \DomainException('Choose approve or reject.'); }
     $e = DB::first('SELECT * FROM time_entries WHERE id=? LIMIT 1', [$id]) ?? throw new \DomainException('Time entry not found.');
-    if ($e['status'] !== 'pending') { throw new \DomainException('This entry was already '.($e['status'] === 'rejected' ? 'rejected' : 'approved').'.'); }
+    if ($e['status'] !== 'pending') { throw \Core\AlreadyDone::by('time entry', $e['status'] === 'rejected' ? 'rejected' : 'approved', $e['reviewed_by'] ?? null, $e['reviewed_at'] ?? null); }
     if (!self::canDecide($by, $e)) { Audit::log('access.denied', 'time_entry', $id, ['area' => 'time.manual_approval'], (int) $by['id']); throw new \DomainException('You cannot approve this time entry.'); }
     $d = substr($e['started_at'], 0, 10);
     if (Timesheets::payrollLocked($d)) { throw new \DomainException('Payroll for that month is finalized, so its time can no longer change.'); }

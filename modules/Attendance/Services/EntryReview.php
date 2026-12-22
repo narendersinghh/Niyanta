@@ -27,7 +27,7 @@ final class EntryReview {
   public static function reject(array $by, int $id, string $note): array {
     $note = self::note($note);
     $e = self::guard($by, $id);
-    if ($e['status'] === 'rejected' && $e['review_note'] === $note) { throw new \DomainException('This entry is already rejected.'); }
+    if ($e['status'] === 'rejected' && $e['review_note'] === $note) { throw \Core\AlreadyDone::by('entry', 'rejected', $e['reviewed_by'] ?? null, $e['reviewed_at'] ?? null); }
     self::set([$id], 'rejected', $by, $note);
     Audit::log('time.entry_reject', 'time_entry', $id, ['user_id' => (int) $e['user_id'], 'date' => substr($e['started_at'], 0, 10), 'seconds' => (int) $e['duration_seconds'], 'note' => $note], (int) $by['id']);
     self::tell($e, $by, 'rejected', 1, (int) $e['duration_seconds'], $note);
@@ -36,7 +36,7 @@ final class EntryReview {
   /** Approve a rejected entry again; the owner is notified. */
   public static function approve(array $by, int $id): array {
     $e = self::guard($by, $id);
-    if ($e['status'] !== 'rejected') { throw new \DomainException('This entry is already approved.'); }
+    if ($e['status'] !== 'rejected') { throw \Core\AlreadyDone::by('entry', 'approved', $e['reviewed_by'] ?? null, $e['reviewed_at'] ?? null); }
     self::set([$id], 'approved', $by, null);
     Audit::log('time.entry_approve', 'time_entry', $id, ['user_id' => (int) $e['user_id'], 'date' => substr($e['started_at'], 0, 10), 'was' => $e['review_note']], (int) $by['id']);
     self::tell($e, $by, 'approved', 1, (int) $e['duration_seconds']);
@@ -54,7 +54,7 @@ final class EntryReview {
     $rows = DB::all('SELECT id, user_id, started_at, duration_seconds, status FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<? AND is_running=0', [$uid, $date.' 00:00:00', date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00']);
     if (!$rows) { throw new \DomainException('There is no stopped time on this day to review.'); }
     $ids = array_map(static fn ($r) => (int) $r['id'], $to === 'approved' ? array_filter($rows, static fn ($r) => $r['status'] === 'rejected') : $rows);
-    if (!$ids) { throw new \DomainException('Every entry of this day is already approved.'); }
+    if (!$ids) { throw new \Core\AlreadyDone('Every entry of this day is already approved. Nothing was changed.'); }
     self::set($ids, $to, $by, $note);
     $secs = (int) array_sum(array_map(static fn ($r) => in_array((int) $r['id'], $ids, true) ? (int) $r['duration_seconds'] : 0, $rows));
     Audit::log('time.day_'.($to === 'approved' ? 'approve' : 'reject'), 'user', $uid, ['date' => $date, 'entries' => $ids, 'seconds' => $secs, 'note' => $note], (int) $by['id']);

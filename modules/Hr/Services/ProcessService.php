@@ -342,7 +342,7 @@ final class ProcessService {
     return $id; }
 
   public static function decideDeletion(array $req, string $decision, string $note = ''): void {
-    if ($req['status'] !== 'pending') { throw new ValidationException(['decision' => 'This request was already decided.']); }
+    if ($req['status'] !== 'pending') { throw \Core\AlreadyDone::by('deletion request', $req['status'], $req['decided_by'] ?? null, $req['decided_at'] ?? null); }
     $up = DB::find('hr_uploads', (int) $req['upload_id']);
     $ctx = $up ?? ['user_id' => $req['user_id'], 'task_id' => $req['task_id'], 'company_doc_id' => null];
     if (!self::canModerateUpload($ctx + ['company_doc_id' => null])) { throw new HttpException(403, 'You cannot decide this request.'); }

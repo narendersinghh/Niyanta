@@ -42,7 +42,7 @@ final class ReimbursementController extends Controller {
 
   private function reviewable(int $id): array {
     $r = $this->findOr404('reimbursements', $id);
-    if ($r['status'] !== 'pending') { throw new \DomainException('This claim has already been reviewed.'); }
+    if ($r['status'] !== 'pending') { throw \Core\AlreadyDone::by('claim', $r['status'], $r['reviewed_by'] ?? null, $r['reviewed_at'] ?? null); }
     if ((int) $r['user_id'] === $this->uid() && !Auth::isSuperAdmin()) { throw new \DomainException('You cannot review your own claim.'); }
     return $r; }
 

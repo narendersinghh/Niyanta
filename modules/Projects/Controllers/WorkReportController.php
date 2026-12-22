@@ -130,7 +130,7 @@ final class WorkReportController extends Controller {
   public function review(int $id): Response {
     $r = $this->report($id);
     if ((int) $r['user_id'] === $this->uid() || !$this->canReview($r)) { $this->abort(403, 'You cannot review this report.'); }
-    if ($r['status'] !== 'submitted') { $this->flash('This report was already reviewed.', 'error'); return $this->redirect('/work-reports/'.$id); }
+    if ($r['status'] !== 'submitted') { $this->flash(\Core\AlreadyDone::by('report', $r['status'], $r['reviewed_by'] ?? null, $r['reviewed_at'] ?? null)->getMessage(), 'info'); return $this->redirect('/work-reports/'.$id); }
     $d = $this->validate(['decision' => 'required|in:approved,rejected', 'review_note' => ($this->request->str('decision') === 'rejected' ? 'required' : 'nullable').'|max:500'], ['review_note' => 'Note']);
     DB::update('work_reports', ['status' => $d['decision'], 'reviewed_by' => $this->uid(), 'reviewed_at' => date('Y-m-d H:i:s'), 'review_note' => $d['review_note']], 'id=?', [$id]);
     Audit::log('projects.report.'.$d['decision'], 'work_report', $id);

@@ -14,8 +14,9 @@ abstract class BaseController extends Controller {
   protected function act(callable $fn, ?string $redirect = null): Response {
     try { $res = $fn(); }
     catch (\DomainException $e) {
-      if ($this->request->wantsJson()) { return $this->json(['error' => $e->getMessage()], 422); }
-      $this->flash($e->getMessage(), 'error');
+      $done = $e instanceof \Core\AlreadyDone;
+      if ($this->request->wantsJson()) { return $this->json($done ? ['ok' => true, 'already' => true, 'message' => $e->getMessage()] : ['error' => $e->getMessage()], $done ? 200 : 422); }
+      $this->flash($e->getMessage(), $done ? 'info' : 'error');
       return $redirect ? $this->redirect($redirect) : $this->back(); }
     $msg = is_array($res) ? ($res['message'] ?? 'Done.') : (string) $res;
     if ($this->request->wantsJson()) { return $this->json(is_array($res) ? $res + ['ok' => true] : ['ok' => true, 'message' => $msg]); }

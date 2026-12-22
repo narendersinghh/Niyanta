@@ -64,7 +64,7 @@ final class PlanController extends Controller {
     $doc = Attach::fromRequest($this->request, $u) ?? throw new ValidationException(['mt_text' => 'Paste notes, choose a file or pick a Fireflies meeting.']);
     if (empty($doc['meeting_at'])) { $doc['meeting_at'] = $a['occurred_at']; }
     $doc['title'] = $a['title'];
-    if ($dup = Attach::duplicateLog($doc, $u, $id)) { $this->flash('These notes are already logged as "'.$dup['title'].'".', 'error'); return $this->redirect('/meetings/'.$dup['transcript_id']); }
+    if ($dup = Attach::duplicateLog($doc, $u, $id)) { $this->flash('These notes are already logged as "'.$dup['title'].'". Opened them instead.', 'info'); return $this->redirect('/meetings/'.$dup['transcript_id']); }
     $msg = Attach::save($doc, $u, $id, $a['client_id'] ? (int) $a['client_id'] : null, $a['project_id'] ? (int) $a['project_id'] : null);
     Audit::log('meetings.schedule.notes', 'meeting_log', $id);
     $this->flash($msg);

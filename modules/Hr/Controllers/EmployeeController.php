@@ -305,7 +305,7 @@ final class EmployeeController extends Controller {
     $emp = $this->employee($id);
     if ($id === $this->uid()) { $this->abort(422, 'You cannot deactivate your own account.'); }
     if ($emp['role_slug'] === 'super_admin' && !Auth::isSuperAdmin()) { $this->abort(403, 'Only a Super Admin can deactivate a Super Admin.'); }
-    if ($emp['status'] === 'inactive') { $this->flash('This account is already inactive.', 'error'); return $this->redirect('/hr/employees/'.$id.'?tab=checklists'); }
+    if ($emp['status'] === 'inactive') { $this->flash('This account is already inactive. Nothing was changed.', 'info'); return $this->redirect('/hr/employees/'.$id.'?tab=checklists'); }
     PS::deactivateUser($id);
     Audit::log('hr.employee.deactivate', 'employee', $id);
     $this->flash($emp['name'].' has been deactivated and signed out.');

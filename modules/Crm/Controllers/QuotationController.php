@@ -53,7 +53,7 @@ final class QuotationController extends CrmController {
     $doc = $this->doc('quotations', $id);
     $s = $this->request->str('status');
     if (!in_array($s, Finance::QUOTE_STATUSES, true)) { $this->abort(422, 'Invalid status.'); }
-    if ($doc['invoice_id']) { $this->flash('This quotation has already been converted to an invoice.', 'error'); return $this->redirect('/quotations/'.$id); }
+    if ($doc['invoice_id']) { $this->flash('This quotation has already been converted to an invoice. Nothing was changed.', 'info'); return $this->redirect('/quotations/'.$id); }
     Documents::quoteStatus($doc, $s);
     $this->flash('Quotation marked '.str_replace('_', ' ', $s).'.');
     return $this->redirect('/quotations/'.$id); }
@@ -73,7 +73,7 @@ final class QuotationController extends CrmController {
       DB::update('quotations', ['invoice_id' => $invId, 'updated_at' => $this->now()], 'id=?', [$id]);
       return $invId; });
     if ($invId === 0) { $this->flash('Only accepted quotations can be converted to an invoice.', 'error'); return $this->redirect('/quotations/'.$id); }
-    if ($invId < 0) { $this->flash('This quotation was already converted.', 'error'); return $this->redirect($this->can('crm.finance.view') ? '/invoices/'.(-$invId) : '/quotations/'.$id); }
+    if ($invId < 0) { $this->flash('This quotation was already converted to an invoice. Nothing was changed.', 'info'); return $this->redirect($this->can('crm.finance.view') ? '/invoices/'.(-$invId) : '/quotations/'.$id); }
     Audit::log('crm.quotation.convert', 'quotation', $id, ['invoice_id' => $invId]);
     $this->flash('Invoice created from quotation. Review it and mark it as sent.');
     return $this->redirect($this->can('crm.finance.view') ? '/invoices/'.$invId : '/quotations/'.$id); }

@@ -39,7 +39,7 @@ abstract class CrmController extends Controller {
   protected function meetingDuplicate(array $doc, ?int $activityId): ?\Core\Response {
     $dup = \Modules\Meetings\Services\Attach::duplicateLog($doc, $this->user(), $activityId);
     if (!$dup) { return null; }
-    $this->flash('This meeting is already logged as "'.$dup['title'].'". Opened the existing entry instead of creating a second one.', 'error');
+    $this->flash('This meeting is already logged as "'.$dup['title'].'". Opened the existing entry instead of creating a second one.', 'info');
     return $this->redirect($dup['url']); }
 
   /** Store the transcript on the saved entry; returns a short note for the flash message. */

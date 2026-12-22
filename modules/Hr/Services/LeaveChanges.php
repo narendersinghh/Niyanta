@@ -247,10 +247,9 @@ final class LeaveChanges {
   /** Detail page of a request (links in notifications, lists and widgets). */
   public static function url(int $id): string { return '/hr/leave/requests/'.$id; }
 
-  /** Who decides a request: the requester's active manager plus everyone who manages leave, never $except (the actor). */
+  /** Who decides a request: HR (everyone who manages leave) and Super Admins, never $except (the actor) or the requester. Reporting managers are not asked. */
   public static function approvers(array $lr, int $except): array {
     $to = array_map('intval', array_column(Gate::usersWith('hr.leave.manage'), 'id'));
-    if (!empty($lr['manager_id']) && DB::value("SELECT 1 FROM users WHERE id=? AND status='active'", [$lr['manager_id']])) { $to[] = (int) $lr['manager_id']; }
     return array_values(array_filter(array_unique($to), static fn ($u) => $u !== $except && $u !== (int) $lr['user_id'])); }
 
   /**
@@ -263,8 +262,8 @@ final class LeaveChanges {
     $by = (int) $actor['id'];
     $lr = DB::transaction(static function () use ($id, $approve, $note, $by): array {
       $lr = self::find($id, true) ?? throw new ValidationException(['review_note' => 'Request not found.']);
+      if ($lr['status'] !== 'pending') { throw \Core\AlreadyDone::by('leave request', $lr['status'], $lr['reviewed_by'], $lr['reviewed_at']); }
       if (!self::canManage($lr)) { Audit::logLimited('access.denied', 'leave_request', $id, ['action' => 'review']); throw new \Core\HttpException(403, (int) $lr['user_id'] === $by ? 'You cannot approve your own leave.' : 'You can only review leave of your direct reports.'); }
-      if ($lr['status'] !== 'pending') { throw new ValidationException(['review_note' => 'This request was already '.$lr['status'].'.']); }
       if ($approve) {
         $year = (int) substr($lr['start_date'], 0, 4);
         if ((int) $lr['paid'] === 1) {
@@ -330,11 +329,9 @@ final class LeaveChanges {
     $rows = DB::all("SELECT lr.id, lr.user_id, lr.start_date, lr.end_date, lr.half_day, lr.days, lr.created_at, u.name, u.manager_id, t.name AS type_name FROM leave_requests lr JOIN users u ON u.id=lr.user_id JOIN leave_types t ON t.id=lr.leave_type_id WHERE lr.status='pending' AND lr.created_at<=? AND lr.end_date>=? ORDER BY lr.start_date", [date('Y-m-d H:i:s', strtotime($now.' -'.$n.' days')), substr($now, 0, 10)]);
     if (!$rows) { return 'No pending requests older than '.$n.' day(s)'; }
     $hr = array_map('intval', array_column(Gate::usersWith('hr.leave.manage'), 'id'));
-    $active = array_fill_keys(array_map('intval', DB::column("SELECT id FROM users WHERE status='active'")), true);
     $per = [];
     foreach ($rows as $r) {
       $to = $hr;
-      if ($r['manager_id'] && isset($active[(int) $r['manager_id']])) { $to[] = (int) $r['manager_id']; }
       foreach (array_unique($to) as $u) { if ($u !== (int) $r['user_id']) { $per[$u][] = $r; } } }
     foreach ($per as $u => $list) {
       $lines = array_map(static fn ($r) => '- '.$r['name'].': '.$r['type_name'].', '.self::range($r['start_date'], $r['end_date'], (bool) $r['half_day']).' ('.LeaveService::num($r['days']).' day(s)), waiting since '.date('d M', strtotime($r['created_at'])), array_slice($list, 0, 10));

@@ -103,7 +103,7 @@ final class MeetingController extends Controller {
     $u = $this->user();
     $doc = Attach::fromRequest($this->request, $u) ?? throw new ValidationException(['mt_text' => 'Paste notes, choose a file or pick a Fireflies meeting.']);
     $r = MeetingService::upload($u, $doc, $this->request->all());
-    if (isset($r['logged'])) { $this->flash('This meeting is already logged as "'.$r['logged']['title'].'".', 'error'); return $this->redirect('/meetings/'.$r['logged']['transcript_id']); }
+    if (isset($r['logged'])) { $this->flash('This meeting is already logged as "'.$r['logged']['title'].'". Opened it instead.', 'info'); return $this->redirect('/meetings/'.$r['logged']['transcript_id']); }
     $this->flash($r['duplicate'] ? 'Merged with the copy of this meeting that arrived earlier.' : ($r['created_log'] ? 'Meeting logged.' : 'Saved to To sort: pick the client and project.'));
     return $this->redirect('/meetings/'.$r['id']); }
 

@@ -54,6 +54,16 @@ final class Router {
         if ($req->method() === 'GET' && $req->wantsJson() && empty($o['session_write'])) { Session::release(); } }
       try { $res = is_array($h) ? (new $h[0]($req))->{$h[1]}(...array_values($params)) : $h($req, ...array_values($params)); }
       catch (HttpException $e) { return Response::error($e->status, $e->getMessage() ?: 'Request failed.', $req); }
+      /* already done: nothing changed, nothing wrong (a second click, an old email link): a note, not an error */
+      catch (AlreadyDone $e) {
+        if ($req->wantsJson()) { return Response::json(['ok' => true, 'already' => true, 'message' => $e->getMessage()]); }
+        Session::flash('toast', ['type' => 'info', 'msg' => $e->getMessage()]);
+        return Response::back(); }
+      /* a rule the action broke, written for people: shown as it is (it used to end as "Server error") */
+      catch (\DomainException $e) {
+        if ($req->wantsJson()) { return Response::json(['error' => $e->getMessage()], 422); }
+        Session::flash('toast', ['type' => 'error', 'msg' => $e->getMessage()]);
+        return Response::back(); }
       catch (ValidationException $e) {
         if ($req->wantsJson()) { return Response::json(['errors' => $e->errors, 'error' => array_values($e->errors)[0] ?? 'Invalid input'], 422); }
         Session::flash('errors', $e->errors);

@@ -60,6 +60,7 @@ final class WriteTools {
       $m = 'w_'.$name;
       try { $r = self::$m($u, array_intersect_key($args, $d[2])); }
       catch (ValidationException $e) { $r = ['error' => implode(' ', array_map('strval', $e->errors))]; }
+      catch (\Core\AlreadyDone $e) { $r = ['ok' => true, 'already_done' => $e->getMessage()]; }
       catch (\DomainException $e) { $r = ['error' => $e->getMessage()]; }
       catch (HttpException $e) { $r = ['error' => $e->getMessage() ?: 'The request was refused.']; }
       catch (\Throwable $e) { $ref = substr(bin2hex(random_bytes(4)), 0, 8); error_log("[$ref] MCP $name: ".$e->getMessage().' @ '.$e->getFile().':'.$e->getLine()); $r = ['error' => 'The change could not be completed (reference '.$ref.'). Check it in Niyanta before trying again.']; } }

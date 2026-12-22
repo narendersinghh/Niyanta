@@ -14,7 +14,7 @@ abstract class Controller {
   protected function user(): array { return Auth::user() ?? throw new HttpException(401, 'Unauthenticated'); }
   protected function uid(): int { return (int) $this->user()['id']; }
   protected function can(string $perm): bool { return Gate::allows($perm); }
-  protected function flash(string $msg, string $type = 'success'): void { Session::flash('toast', ['type' => $type, 'msg' => $msg]); }
+  protected function flash(string $msg, string $type = 'success'): void { Session::flash('toast', ['type' => $type === 'error' && isset(AlreadyDone::$seen[$msg]) ? 'info' : $type, 'msg' => $msg]); }
   protected function abort(int $code, string $msg = ''): never { throw new HttpException($code, $msg); }
   /** Find a row or 404. */
   protected function findOr404(string $table, int $id): array { return DB::find($table, $id) ?? $this->abort(404, 'Record not found.'); } }

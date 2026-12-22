@@ -9,7 +9,7 @@ let r;try{r=await fetch(p.startsWith("http")?p:N.url(p),{method:o.method||(b?"PO
 if(!r.ok){throw Object.assign(new Error(j.error||("Request failed: HTTP "+r.status+(r.statusText?" "+r.statusText:"")+(r.status===413?" (the upload is too large)":r.status===419?" (your session expired, reload the page)":r.status>=500?" (server error)":""))),{status:r.status,data:j})}return j},
 /* shared GET for polls: callers on one page share the request in flight and an answer younger than age ms */
 poll(p,age=15e3){const c=N._pc||(N._pc={}),x=c[p];if(x&&(x.w||Date.now()-x.t<age))return x.w||Promise.resolve(x.j);const e=c[p]={t:0};e.w=N.req(p).then(j=>{e.t=Date.now();e.j=j;e.w=null;return j},er=>{delete c[p];throw er});return e.w},
-toast(m,t="ok"){const w=$("[data-toasts]");if(!w)return;const el=d.createElement("div");el.className="toast"+(t==="error"?" error":"");el.innerHTML='<span class="t-ic">'+(t==="error"?"!":"✓")+"</span>";el.append(m);w.append(el);setTimeout(()=>el.remove(),4500)},
+toast(m,t="ok"){const w=$("[data-toasts]");if(!w)return;const el=d.createElement("div");el.className="toast"+(t==="error"||t==="info"?" "+t:"");el.innerHTML='<span class="t-ic">'+(t==="error"?"!":t==="info"?"i":"✓")+"</span>";el.append(m);w.append(el);setTimeout(()=>el.remove(),4500)},
 esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))},
 fmtMoney(v){return(Number(v)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}};
 /* report JavaScript errors to Audit log > Error logs (max 5 per page) */
@@ -88,5 +88,5 @@ const add=()=>{const h=tpl.innerHTML.replace(/__i__/g,idx++);body.insertAdjacent
 form.addEventListener("input",calc);form.addEventListener("click",e=>{if(e.target.closest("[data-add-line]")){e.preventDefault();add()}const rm=e.target.closest("[data-remove-line]");if(rm){e.preventDefault();if(body.children.length>1){rm.closest("tr").remove();calc()}}});
 if(!body.children.length)add();calc()});
 /* simple fetch-forms: form[data-ajax] posts and shows toast, optional data-reload */
-d.addEventListener("submit",async e=>{const f=e.target;if(!f.matches("form[data-ajax]"))return;e.preventDefault();const b=f.querySelector("[type=submit]");try{const j=await N.req(f.action,{body:new FormData(f)});N.toast(j.message||"Saved");if(f.dataset.reload!==undefined)location.reload();f.dispatchEvent(new CustomEvent("ajax:done",{detail:j,bubbles:true}))}catch(err){N.toast(err.message,"error")}finally{if(b)b.disabled=false}});
+d.addEventListener("submit",async e=>{const f=e.target;if(!f.matches("form[data-ajax]"))return;e.preventDefault();const b=f.querySelector("[type=submit]");try{const j=await N.req(f.action,{body:new FormData(f)});N.toast(j.message||"Saved",j.already?"info":"ok");if(f.dataset.reload!==undefined)location.reload();f.dispatchEvent(new CustomEvent("ajax:done",{detail:j,bubbles:true}))}catch(err){N.toast(err.message,"error")}finally{if(b)b.disabled=false}});
 })();

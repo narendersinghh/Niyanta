@@ -89,6 +89,7 @@ final class SettingsSchema {
       'general' => ['General', 'globe', 'Region, formats, currency and your company identity.', $g('workspace'), 'sky', 'workspace', null],
       'appearance' => ['Branding & appearance', 'palette', 'Company logo, colours, typography and theme.', $g('workspace'), 'pink', 'workspace', null],
       'email' => ['Email', 'mail', 'Email provider, SMTP credentials and sender identity.', $g('workspace'), 'peach', 'workspace', null],
+      'notifications' => ['Email notifications', 'bell', 'Which notifications are also sent by email. All off by default.', $g('workspace'), 'sky', 'workspace', null],
       'users' => ['Users & security', 'shield', 'Password policy, sessions and sign-in protection.', $g('workspace'), 'lav', 'workspace', null],
       'features' => ['Features', 'puzzle', 'Which bundles and features are switched on.', $g('workspace'), 'mint', 'workspace', null],
       'ai' => ['AI assistant', 'sparkles', 'Goraiya chat assistant, AI models, budgets and privacy.', $g('workspace'), 'pink', 'workspace', null],
@@ -115,6 +116,7 @@ final class SettingsSchema {
     return match ($tab) {
       'general' => ['Region' => 'Timezone and how dates and times are displayed everywhere.', 'Money' => 'Currency used on '.self::join([feature_on('invoices') ? 'invoices' : (feature_on('quotations') ? 'quotations' : null), feature_on('payroll') ? 'payroll' : null, 'reports']).'.', 'Company' => self::documents() ? 'Your legal identity, printed on '.self::documents().'.' : 'Your legal identity, used in emails and across the workspace.'],
       'appearance' => ['Brand' => 'How your workspace is named across the app, emails and the sign-in page.', 'Colours' => 'Leave a colour at its default to follow the built-in palette (and future design updates).', 'Typography & shape' => 'Font, base size, corner radius and the default light/dark theme.'],
+      'notifications' => ['Send by email' => 'Every notification always appears in the app (bell icon). Switch a kind on to also email it to the person. Password resets, invitations and documents you send to clients are always emailed.'],
       'email' => ['SMTP server' => 'Filled in by the provider you pick, adjust if your provider says otherwise.', 'Sender' => 'Use an address on a domain you verified with your provider (SPF/DKIM).', 'Delivery' => 'In-app notifications are always on; email copies are optional.'],
       'users' => ['Passwords & sessions' => 'Applies to every user the next time they sign in or change their password.', 'AI apps (MCP)' => 'People connect Claude, ChatGPT and other MCP apps under My profile › AI apps. An app acts with exactly that person\'s permissions. Super Admins see and revoke every connection under System › AI apps (MCP).'],
       'employees' => ['Work schedule' => 'Company defaults.'.(feature_on('employees') ? ' Hours per day and weekly offs can be overridden per employee on their HR profile.' : ''), 'Joining' => 'Defaults used when onboarding new employees.', 'Onboarding & exit' => 'Task templates (documents to upload, agreements to sign, policies, handover and settlement) are managed by HR under Employees › Onboarding & exit › Templates (/hr/process-templates).'],
@@ -173,7 +175,8 @@ final class SettingsSchema {
         ['key' => 'email.smtp_password', 'label' => 'Password / SMTP key', 'type' => 'secret', 'rules' => 'nullable|max:500', 'show' => 'smtp', 'span' => true],
         ['key' => 'email.from_address', 'label' => 'From address', 'type' => 'email', 'rules' => 'nullable|email|max:190', 'section' => 'Sender', 'placeholder' => 'hello@yourcompany.com'],
         ['key' => 'email.from_name', 'label' => 'From name', 'type' => 'text', 'rules' => 'nullable|max:100'],
-        ['key' => 'email.notifications', 'label' => 'Send email copies of notifications', 'type' => 'toggle', 'default' => '1', 'section' => 'Delivery', 'span' => true]],
+        ['key' => 'email.notifications', 'label' => 'Send email copies of notifications', 'type' => 'toggle', 'default' => '1', 'section' => 'Delivery', 'span' => true, 'hint' => 'Master switch. Choose which kinds under Settings > Email notifications.']],
+      'notifications' => array_values(array_map(static fn ($k, $v) => ['key' => 'email.notify.'.$k, 'label' => $v[0], 'type' => 'toggle', 'default' => '0', 'hint' => $v[1], 'section' => 'Send by email'], array_keys(\Core\Notify::KINDS), \Core\Notify::KINDS)),
       'employees' => [
         ['key' => 'hr.work_hours_per_day', 'label' => 'Work hours per day', 'type' => 'number', 'rules' => 'required|numeric|min:1|max:24', 'step' => '0.5', 'section' => 'Work schedule', 'default' => '8', 'hint' => ($use = self::join([feature_on('attendance') ? 'attendance targets, timesheets' : null, feature_on('payroll') ? 'hourly payroll' : null])) ? 'Used for '.$use.'.' : 'The standard working day of the company.'],
         ['key' => 'general.weekend_days', 'label' => 'Weekly off days', 'type' => 'days', 'hint' => 'Company default.'.(feature_on('employees') ? ' Override per employee on their profile (Work schedule'.(feature_on('leave') ? ' & leave' : '').').' : ''), 'span' => true, 'default' => '6,7'],

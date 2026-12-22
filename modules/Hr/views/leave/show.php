@@ -14,6 +14,7 @@ $actions = '<a class="btn ghost" href="'.e(url($back[0])).'">'.icon('arrow-left'
 ?>
 <?= partial('partials/page_head', ['title' => $own ? 'My leave request' : 'Leave request of '.$r['name'], 'subtitle' => $r['type_name'].' · '.LC::range($r['start_date'], $r['end_date'], (bool) $r['half_day']).' · '.LS::num($r['days']).' day(s)', 'crumbs' => $own ? [['My HR'], ['Leave', '/hr/leave'], ['Request']] : [['HR Admin'], ['Leave approvals', '/hr/leave/approvals'], [$r['name']]], 'actions' => $actions]) ?>
 <?= partial('hr::leave/_tabs', ['tab' => $own ? 'index' : 'approvals', 'pendingCount' => $pendingCount]) ?>
+<?php if ($approver && in_array($st, ['approved', 'rejected'], true)): ?><div class="alert info"><?= icon('info', 'sm') ?><div>This request was already <?= e($st) ?><?= $r['reviewer'] ? ' by '.e($r['reviewer']) : '' ?><?= $r['reviewed_at'] ? ' on '.e(fdatetime($r['reviewed_at'])) : '' ?>. No action is needed.</div></div><?php endif ?>
 <div class="grid g-side hr-top">
   <div class="stack">
     <div class="card lv-detail lv-st-<?= e($st) ?>">
