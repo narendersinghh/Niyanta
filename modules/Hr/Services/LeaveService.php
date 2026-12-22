@@ -37,7 +37,7 @@ final class LeaveService {
   public const ALLOWANCES = ['none' => 'No automatic allowance', 'yearly' => 'Yearly quota', 'monthly' => 'Monthly accrual'];
   public const CARRY = ['none' => 'Lapses at year end', 'limit' => 'Carry forward up to a limit', 'all' => 'Carry forward everything'];
   public const EMPLOYMENT = ['full_time' => 'Full-time', 'part_time' => 'Part-time', 'contract' => 'Contract', 'intern' => 'Intern', 'consultant' => 'Consultant'];
-  public const KINDS = ['opening' => 'Opening balance', 'allocation' => 'Yearly allocation', 'accrual' => 'Monthly accrual', 'adjustment' => 'Adjustment', 'usage' => 'Leave taken', 'carry_forward' => 'Carry forward', 'expiry' => 'Expired', 'shortage' => 'Hours shortage cover', 'reversal' => 'Leave returned'];
+  public const KINDS = ['opening' => 'Opening balance', 'allocation' => 'Yearly allocation', 'accrual' => 'Monthly accrual', 'adjustment' => 'Adjustment', 'usage' => 'Leave taken', 'carry_forward' => 'Carry forward', 'expiry' => 'Expired', 'shortage' => 'Hours shortage cover', 'reversal' => 'Leave returned', 'extra_hours' => 'Extra hours credit'];
   public const DAY_NAMES = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
   private static array $holidays = [];
   private static ?array $weekend = null;
@@ -263,6 +263,53 @@ final class LeaveService {
           return $amt; });
         if ($amt !== null) { $n++; $total += $amt; } } }
     return ['credited' => $n, 'days' => round($total, 2)]; }
+
+  /** Extra-hours credit is on, the minimum extra time (hours) and the leave type it goes to (the paid type that covers shortages). */
+  public static function extraOn(): bool { return Settings::bool('hr.leave.extra_hours_credit', true) && (!function_exists('feature_on') || feature_on('leave')) && class_exists(\Modules\Payroll\Services\PayrollService::class); }
+  public static function extraMin(): float { return max(0.5, min(100.0, (float) (Settings::get('hr.leave.extra_hours_min', 3.5) ?: 3.5))); }
+
+  /**
+   * Credit extra working hours of a month (Y-m, a past month) as leave: approved hours above the expected hours (schedule, holidays and
+   * paid leave taken into account, like payroll). From extraMin() hours on, every half working day of extra time (hours per day ÷ 2)
+   * adds 0.5 day to the shortage-cover leave type in the current year's balance; the rest under half a day is not credited.
+   * Idempotent: a later run (time approved late) only tops up the same month's entry, it never takes days back.
+   * Returns [uid => ['hours' => extra, 'days' => credited now]] for the people who got something now.
+   */
+  public static function creditExtraHours(string $ym, ?array $userIds = null): array {
+    if (!self::extraOn() || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $ym) || $ym >= date('Y-m') || !($t = self::shortageType())) { return []; }
+    $from = $ym.'-01'; $to = date('Y-m-t', strtotime($from)); $year = (int) date('Y'); $min = self::extraMin();
+    $sql = "SELECT u.id, COALESCE(p.employment_type,'full_time') AS et FROM users u LEFT JOIN employee_profiles p ON p.user_id=u.id WHERE u.status='active' AND (u.joined_on IS NULL OR u.joined_on<=?)";
+    $p = [$to];
+    if ($userIds !== null) { $userIds = array_values(array_unique(array_map('intval', $userIds))); if (!$userIds) { return []; } $sql .= ' AND u.id IN '.DB::in($userIds); array_push($p, ...$userIds); }
+    $ids = array_map('intval', array_column(array_filter(DB::all($sql, $p), static fn ($u) => self::typeAllows($t, $u['et'])), 'id'));
+    if (!$ids) { return []; }
+    $P = \Modules\Payroll\Services\PayrollService::class;
+    $plan = $P::hoursPlan($ids, $from, $to); $worked = $P::approvedHoursByDay($ids, $from, $to); $hpd = $P::hoursPerDay($ids);
+    $had = DB::pairs("SELECT user_id, days FROM leave_ledger WHERE kind='extra_hours' AND period=? AND leave_type_id=? AND user_id IN ".DB::in($ids), [$ym, $t['id'], ...$ids]);
+    $out = [];
+    foreach ($ids as $uid) {
+      if (!isset($plan[$uid]) || $plan[$uid]['expected'] <= 0) { continue; }
+      $extra = $P::payable($plan[$uid]['days'], $worked[$uid] ?? [], 'monthly')['overtime'];
+      $half = max(0.25, (float) ($hpd[$uid] ?? self::companyHours()) / 2);
+      $days = $extra >= $min ? floor(round($extra / $half, 4)) * 0.5 : 0.0;
+      $add = round($days - (float) ($had[$uid] ?? 0), 2);
+      if ($add <= 0) { continue; }
+      $note = self::num($extra).' h above the expected '.self::num($plan[$uid]['expected']).' h in '.date('M Y', strtotime($from)).': '.self::num($days).' day(s) ('.self::num($half).' h = half a day)';
+      DB::transaction(static function () use ($uid, $t, $year, $ym, $days, $add, $note, $had): void {
+        self::ensureRow($uid, (int) $t['id'], $year);
+        if (isset($had[$uid])) { DB::query("UPDATE leave_ledger SET days=?, note=? WHERE user_id=? AND leave_type_id=? AND kind='extra_hours' AND period=?", [$days, $note, $uid, $t['id'], $ym]); }
+        else { self::ledger($uid, (int) $t['id'], $year, 'extra_hours', $days, $ym, null, $note); }
+        DB::query('UPDATE leave_balances SET allocated=allocated+? WHERE user_id=? AND leave_type_id=? AND year=?', [$add, $uid, $t['id'], $year]); });
+      \Core\Notify::user($uid, self::num($add).' day(s) of '.$t['name'].' added for extra hours', 'You worked '.self::num($extra).' h more than expected in '.date('M Y', strtotime($from)).'.', '/hr/leave/ledger', false, 'plane');
+      $out[$uid] = ['hours' => $extra, 'days' => $add]; }
+    return $out; }
+
+  /** Cron (daily): during the first 10 days of a month, credit last month's extra hours; later runs top up time approved late. */
+  public static function extraHoursCron(): string {
+    if ((int) date('j') > 10) { return 'Waiting for next month'; }
+    $ym = date('Y-m', strtotime('first day of last month'));
+    $r = self::creditExtraHours($ym);
+    return $r ? 'Credited '.self::num(array_sum(array_column($r, 'days'))).' day(s) of extra hours for '.count($r).' people ('.$ym.')' : 'No extra hours to credit for '.$ym; }
 
   /** Cron: credit this month's accrual to everyone still missing it (new joiners up to the cut-off day are picked up on the next run). */
   public static function accrualCron(): string {

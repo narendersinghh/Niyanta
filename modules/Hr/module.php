@@ -161,6 +161,7 @@ return [
     'hr_exit_deactivate' => ['feature' => 'employees', 'daily' => '23:50', 'run' => [ProcessService::class, 'autoDeactivate']],
     'leave_year_rollover' => ['feature' => 'leave', 'monthly' => '1 00:20', 'run' => [LeaveService::class, 'yearRollover']],
     'leave_accrual' => ['feature' => 'leave', 'daily' => '00:35', 'run' => [LeaveService::class, 'accrualCron']],
+    'leave_extra_hours' => ['feature' => 'leave', 'daily' => '01:25', 'run' => [LeaveService::class, 'extraHoursCron']],
     'leave_pending_reminders' => ['feature' => 'leave', 'daily' => '09:20', 'run' => [Modules\Hr\Services\LeaveChanges::class, 'remindPending']],
     'holidays_next_year' => ['feature' => 'leave', 'daily' => '01:15', 'run' => [Modules\Hr\Services\HolidayService::class, 'cronNextYear']],
   ],
