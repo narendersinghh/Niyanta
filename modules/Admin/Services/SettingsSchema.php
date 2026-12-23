@@ -234,7 +234,8 @@ final class SettingsSchema {
         ['key' => 'meetings.fathom_key', 'label' => 'Company Fathom API key (optional)', 'type' => 'secret', 'rules' => 'nullable|max:300', 'span' => true, 'hint' => 'From Fathom › Settings › API Access. Stored encrypted. Synced every 15 minutes; meetings arrive for meetings managers to sort.'],
         ['key' => 'meetings.tldv_key', 'label' => 'Company tl;dv API key (optional)', 'type' => 'secret', 'rules' => 'nullable|max:300', 'span' => true, 'hint' => 'From tl;dv › Settings › Personal settings › API keys (Business plan). Stored encrypted. Synced every 15 minutes.']],
       'retention' => [
-        $days('retention.audit_days', 'Audit log', 'Who changed what. Keep at least a year for accountability.', (int) Settings::get('security.audit_retention_days', 365)) + ['section' => 'Logs & activity'],
+        $days('retention.audit_days', 'Audit log: important activity', 'Who changed what. Keep at least a year for accountability.', (int) Settings::get('security.audit_retention_days', 365)) + ['section' => 'Logs & activity'],
+        $days('retention.audit_other_days', 'Audit log: other activity', 'Background and tracking entries (timers, sign-ins, desktop app, backups, connection issues). They are rarely needed after a few months.', 90) + ['section' => 'Logs & activity'],
         $days('retention.notifications_days', 'Read notifications', 'Unread notifications are never deleted.', 90),
         $days('retention.mail_queue_days', 'Sent & failed emails', 'Copies of outgoing emails in the mail queue. Pending emails are kept.', 30),
         $days('retention.cron_logs_days', 'Scheduler run history', 'One row per background job run.', 30),

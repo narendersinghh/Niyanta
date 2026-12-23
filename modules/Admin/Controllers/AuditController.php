@@ -8,8 +8,8 @@ final class AuditController extends Controller {
 
   /** Build the WHERE clause from the current filters. */
   private function filters(): array {
-    $f = ['user' => $this->request->int('user'), 'action' => mb_substr($this->request->str('action'), 0, 100), 'entity' => mb_substr($this->request->str('entity'), 0, 60), 'from' => $this->request->str('from'), 'to' => $this->request->str('to')];
-    $w = ['1=1']; $p = [];
+    $f = ['kind' => in_array($k = $this->request->str('kind'), ['other', 'all'], true) ? $k : 'important', 'user' => $this->request->int('user'), 'action' => mb_substr($this->request->str('action'), 0, 100), 'entity' => mb_substr($this->request->str('entity'), 0, 60), 'from' => $this->request->str('from'), 'to' => $this->request->str('to')];
+    $w = [$f['kind'] === 'all' ? '1=1' : 'a.important='.($f['kind'] === 'important' ? 1 : 0)]; $p = [];
     if ($f['user']) { $w[] = 'a.user_id=?'; $p[] = $f['user']; }
     if ($f['action'] !== '') { $w[] = 'a.action LIKE ?'; $p[] = addcslashes($f['action'], '%_\\').'%'; }
     if ($f['entity'] !== '') { $w[] = 'a.entity_type=?'; $p[] = $f['entity']; }
@@ -29,8 +29,8 @@ final class AuditController extends Controller {
 
   /** Streamed row by row (DB::cursor + Response::csv), so even the full 10,000-row export stays small in memory. */
   private function export(array $f, string $sql, array $p): Response {
-    return Response::csv(['ID', 'Date', 'User', 'Email', 'Action', 'Entity', 'Entity ID', 'Details', 'IP', 'User agent'], DB::cursor($sql.' LIMIT '.self::EXPORT_CAP, $p), 'audit-log-'.date('Ymd-His').'.csv',
-      static fn ($r) => [$r['id'], $r['created_at'], $r['user_name'] ?? 'System', $r['user_email'] ?? '', $r['action'], $r['entity_type'] ?? '', $r['entity_id'] ?? '', $r['meta'] ?? '', $r['ip'] ?? '', $r['user_agent'] ?? ''],
+    return Response::csv(['ID', 'Date', 'User', 'Email', 'Action', 'Entity', 'Entity ID', 'Details', 'IP', 'User agent', 'Type'], DB::cursor($sql.' LIMIT '.self::EXPORT_CAP, $p), 'audit-log-'.date('Ymd-His').'.csv',
+      static fn ($r) => [$r['id'], $r['created_at'], $r['user_name'] ?? 'System', $r['user_email'] ?? '', $r['action'], $r['entity_type'] ?? '', $r['entity_id'] ?? '', $r['meta'] ?? '', $r['ip'] ?? '', $r['user_agent'] ?? '', (int) $r['important'] ? 'Important' : 'Other'],
       static fn (int $n) => Audit::log('audit.export', 'audit', null, ['rows' => $n, 'filters' => array_filter($f)])); }
 
   /** Render JSON meta as compact key/value chips (used by the view). */

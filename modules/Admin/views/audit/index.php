@@ -1,7 +1,8 @@
 <?php
 use Modules\Admin\Controllers\AuditController;
 $colorFor = static fn (string $a) => match (true) { str_starts_with($a, 'auth.failed'), str_starts_with($a, 'access.denied'), str_ends_with($a, 'delete'), str_contains($a, 'failed') => 'red', str_starts_with($a, 'auth.') => 'sky', str_starts_with($a, 'settings.'), str_starts_with($a, 'security.') => 'lav', str_starts_with($a, 'backup.'), str_starts_with($a, 'update.') => 'mint', str_ends_with($a, 'create') => 'lemon', default => 'gray' };
-$hasFilter = (bool) array_filter($f);
+$hasFilter = (bool) array_filter(array_diff_key($f, ['kind' => 1]));
+$kt = static fn (string $k, string $label, string $hint) => '<a class="'.($f['kind'] === $k ? 'active' : '').'" href="'.e(url('/admin/audit').query_merge(['kind' => $k === 'important' ? null : $k, 'page' => null])).'" title="'.e($hint).'">'.e($label).'</a>';
 ?>
 <?= partial('partials/page_head', ['title' => 'Audit log', 'subtitle' => 'Who did what, when and from where. '.(($ad = (int) (setting('retention.audit_days') ?? setting('security.audit_retention_days', 365))) ? 'Entries older than '.$ad.' days are pruned nightly (Settings › Data retention).' : 'Entries are kept forever (Settings › Data retention).'), 'crumbs' => [['System'], ['Audit log']],
   'actions' => '<a class="btn ghost" href="'.e(url('/admin/audit').query_merge(['export' => 'csv', 'page' => null])).'">'.icon('download', 'sm').' Export CSV</a>']) ?>
@@ -12,13 +13,14 @@ $hasFilter = (bool) array_filter($f);
   <div class="tile bg-mint"><span class="tile-ic"><?= icon('log-in') ?></span><div><div class="num"><?= (int) ($week['auth.login'] ?? 0) ?></div><div class="lbl">Sign-ins (7 days)</div></div></div>
   <div class="tile bg-peach"><span class="tile-ic"><?= icon('shield') ?></span><div><div class="num"><?= (int) ($week['auth.failed'] ?? 0) + (int) ($week['access.denied'] ?? 0) ?></div><div class="lbl">Failed sign-ins & denials (7 days)</div></div></div>
 </div>
+<nav class="tabs mb" aria-label="Activity type"><?= $kt('important', 'Important', 'What people did: records created, changed or deleted, approvals, leave, payroll, settings, users and roles, clock in and out, manual time') ?><?= $kt('other', 'Other', 'Background and tracking: timers, pauses and breaks, sign-ins, desktop app, backups, updates, scheduled jobs, connection and system issues') ?><?= $kt('all', 'All', 'Everything') ?></nav>
 <div class="card">
-  <form class="filters" method="get">
+  <form class="filters" method="get"><?php if ($f['kind'] !== 'important'): ?><input type="hidden" name="kind" value="<?= e($f['kind']) ?>"><?php endif ?>
     <select name="user" aria-label="User"><option value="">All users</option><?php foreach ($users as $id => $n): ?><option value="<?= (int) $id ?>"<?= selected($id, $f['user'] ?: '') ?>><?= e($n) ?></option><?php endforeach ?></select>
     <input type="text" name="action" list="audit-prefixes" value="<?= e($f['action']) ?>" placeholder="Action starts with… (e.g. auth.)" aria-label="Action prefix"><datalist id="audit-prefixes"><?php foreach ($prefixes as $px): ?><option value="<?= e($px) ?>."><?php endforeach ?></datalist>
     <select name="entity" aria-label="Entity"><option value="">Any entity</option><?php foreach ($entities as $en): ?><option<?= selected($en, $f['entity']) ?>><?= e($en) ?></option><?php endforeach ?></select>
     <input type="date" name="from" value="<?= e($f['from']) ?>" aria-label="From date"><input type="date" name="to" value="<?= e($f['to']) ?>" aria-label="To date">
-    <button class="btn sm primary"><?= icon('filter', 'sm') ?> Filter</button><?php if ($hasFilter): ?><a class="btn sm ghost" href="<?= e(url('/admin/audit')) ?>"><?= icon('x', 'sm') ?> Clear</a><?php endif ?>
+    <button class="btn sm primary"><?= icon('filter', 'sm') ?> Filter</button><?php if ($hasFilter): ?><a class="btn sm ghost" href="<?= e(url('/admin/audit').($f['kind'] !== 'important' ? '?kind='.$f['kind'] : '')) ?>"><?= icon('x', 'sm') ?> Clear</a><?php endif ?>
   </form>
   <?php if (!$p['items']): ?><?= empty_state('No audit entries', $hasFilter ? 'Nothing matches these filters.' : 'Activity will appear here.', 'security-shield') ?><?php else: ?>
   <div class="table-wrap"><table class="table">

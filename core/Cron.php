@@ -70,6 +70,7 @@ final class Cron {
     $del = static fn (string $t, string $w, array $p): int => self::chunkedDelete($t, $w, $p, $end);
     $c = ['rate_limits' => RateLimiter::prune(), 'password_resets' => $del('password_resets', 'expires_at < ?', [date('Y-m-d H:i:s')])];
     if ($d = $days('retention.audit_days', 365, 'security.audit_retention_days')) { $c['audit'] = $del('audit_logs', 'created_at < ?', [$cut($d)]); }
+    if ($d = $days('retention.audit_other_days', 90)) { $c['audit_other'] = $del('audit_logs', 'important=0 AND created_at < ?', [$cut($d)]); }
     if ($d = $days('retention.notifications_days', 90)) { $c['notifications'] = $del('notifications', 'read_at IS NOT NULL AND read_at < ?', [$cut($d)]); }
     if ($d = $days('retention.mail_queue_days', 30)) { $c['mail_queue'] = $del('mail_queue', "status IN ('sent','failed') AND COALESCE(sent_at, created_at) < ?", [$cut($d)]); }
     if ($d = $days('retention.cron_logs_days', 30)) { $c['cron_logs'] = $del('cron_logs', 'ran_at < ?', [$cut($d)]); }

@@ -4,6 +4,9 @@ namespace Core;
 /**
  * Records errors from the server, the browser and the desktop tracker in error_logs (Audit log › Error logs).
  * Identical errors (same source, message, file and line) are grouped: occurrences++ and last_seen updated.
+ * Only problems a developer can fix are kept here (code errors, crashes, failed jobs). Problems outside the code (a person's
+ * connection, a busy database host, email delivery, missing permissions or antivirus on a computer, GitHub unreachable) go to
+ * the activity log as "other" entries instead, see environmental() and Audit::issue().
  * Never throws: logging must not cause a second failure.
  */
 final class ErrorLog {
@@ -15,8 +18,16 @@ final class ErrorLog {
     $s = preg_replace('#([?&](?:k|token|key|password|api_key|secret|_token)=)[^&\s]*#i', '$1[redacted]', $s);
     return preg_replace('#\b(nyt_[a-f0-9]{8})[a-f0-9]+\b|\b(Bearer\s+)\S+#i', '$1$2[redacted]', $s); }
 
+  /** True when the problem is not in the code: nothing a developer can change would prevent it. */
+  public static function environmental(string $source, string $level, string $message): bool {
+    if ($source === 'desktop' && in_array($level, ['warning', 'info'], true)) { return true; }
+    if (preg_match('/Cannot reach your workspace|net::ERR_|not connected to the internet|could not be found \(DNS\)|secure connection was rejected|antivirus|company proxy|permission missing|Screen Recording permission|The server did not answer in time|The connection was interrupted/i', $message)) { return true; }
+    if ($source === 'server' && preg_match('/^(Database briefly unavailable|\d+ emails? could not be sent|Desktop app (release lookup|mirror) failed)/', $message)) { return true; }
+    return $source === 'browser' && preg_match('/^(Script error\.?|Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.?|The network connection was lost\.?|cancelled|AbortError.*)$/i', $message) === 1; }
+
   public static function record(string $source, string $level, string $message, ?string $file = null, ?int $line = null, array $context = [], ?string $url = null, ?string $version = null, ?int $uid = null): void {
     if (self::$busy || !App::installed()) { return; }
+    if (self::environmental($source, $level, $message)) { Audit::issue($source, $level, self::redact(trim(preg_replace('/\s+/', ' ', $message))), $context, $uid); return; }
     self::$busy = true;
     try {
       $message = mb_substr(self::redact(trim(preg_replace('/\s+/', ' ', $message))), 0, 1000);
