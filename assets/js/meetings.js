@@ -27,7 +27,7 @@ const ld=e.target.closest("[data-mt-ff-load]");if(ld){ld.disabled=true;const lis
 const it=e.target.closest(".mt-ff-item");if(it){$$(".mt-ff-item",sec).forEach(b=>b.classList.toggle("on",b===it));$("[name=mt_fireflies_id]",sec).value=it.dataset.id;preview()}});
 sec.addEventListener("input",e=>{if(e.target.name==="mt_text"){clearTimeout(timer);timer=setTimeout(preview,900)}});
 sec.addEventListener("change",e=>{if(e.target.name==="mt_file"){const l=$("[data-mt-file-label]",sec);if(l)l.textContent=e.target.files.length?e.target.files[0].name:"Choose a transcript file";preview()}});
-form.addEventListener("change",e=>{if(e.target.name==="type")vis();if(e.isTrusted&&e.target.matches("[data-meeting-project],[data-mt-project],[data-mt-client]"))e.target.dataset.mtUser="1"});
+form.addEventListener("change",e=>{if(e.target.name==="type")vis();if((e.isTrusted||e.userPick)&&e.target.matches("[data-meeting-project],[data-mt-project],[data-mt-client]"))e.target.dataset.mtUser="1"});
 form.addEventListener("input",e=>{if(e.target.matches("[name=title],[name=occurred_at]"))e.target.dataset.mtAuto=""});
 form.addEventListener("reset",()=>setTimeout(()=>{mode("paste");box.innerHTML="";$$("[data-mt-auto],[data-mt-user]",form).forEach(x=>{x.dataset.mtAuto="";x.dataset.mtUser=""});vis()},0));
 d.addEventListener("click",e=>{if(e.target.closest("[data-activity-new],[data-activity]"))setTimeout(vis,0)});vis()});

@@ -66,6 +66,31 @@ if(e.target.tagName==="DIALOG"&&e.target.classList.contains("modal")){const r=e.
 $$("dialog[data-open]").forEach(m=>m.showModal());
 /* auto-submit selects in filter bars */
 d.addEventListener("change",e=>{if(e.target.matches("[data-autosubmit]"))e.target.form.requestSubmit()});
+/* searchable project and task dropdowns: the select stays the field (value, label, validation, change event), its list opens with a search box on top. Any other select: data-find */
+const SF='select[name=project],select[name=project_id],select[name=task_id],select[name=depends_on_id],select[data-find]';let sf=null,sfY=null;
+const sfOpts=()=>[...sf.el.options].filter(o=>!o.hidden&&!o.disabled&&o.style.display!=="none"),
+sfMark=i=>{sf.at=i;[...sf.ul.children].forEach((x,n)=>{x.classList.toggle("at",n===i);if(n===i&&x.dataset.i)x.scrollIntoView({block:"nearest"})});const x=sf.ul.children[i];x&&x.dataset.i?sf.q.setAttribute("aria-activedescendant",x.id):sf.q.removeAttribute("aria-activedescendant")},
+sfDraw=()=>{const w=sf.q.value.trim().toLowerCase().split(/\s+/).filter(Boolean),l=sfOpts().filter(o=>!w.length||(o.value!==""&&w.every(x=>o.text.toLowerCase().includes(x))));
+sf.ul.innerHTML=l.map((o,n)=>'<li id="sf-'+n+'" role="option" data-i="'+o.index+'" aria-selected="'+o.selected+'"'+(o.value===""?' class="none"':"")+">"+N.esc(o.text)+"</li>").join("")||'<li class="none empty">Nothing found</li>';sfMark(w.length?0:Math.max(0,l.findIndex(o=>o.selected)))},
+sfClose=f=>{if(!sf)return;const{el,box}=sf;sf=null;box.remove();el.classList.remove("sf-on");if(f)el.focus()},
+sfPlace=()=>{const r=sf.el.getBoundingClientRect(),v=window.visualViewport,H=v?v.height:innerHeight,W=d.documentElement.clientWidth;if(!r.width||r.bottom<0||r.top>innerHeight)return sfClose();
+const w=Math.min(Math.max(r.width,270),W-16),b=H-r.bottom-14,t=r.top-14,dn=b>=260||b>=t;Object.assign(sf.box.style,{width:w+"px",left:Math.max(8,Math.min(r.left,W-w-8))+"px",maxHeight:Math.max(150,Math.min(340,dn?b:t))+"px",top:dn?r.bottom+6+"px":"auto",bottom:dn?"auto":innerHeight-r.top+6+"px"})},
+/* userPick: a person chose it (scripts that fill selects send untrusted events too) */
+sfPick=i=>{const{el}=sf,same=el.selectedIndex===i;sfClose(1);if(same)return;el.selectedIndex=i;["input","change"].forEach(t=>el.dispatchEvent(Object.assign(new Event(t,{bubbles:true}),{userPick:true})))},
+sfOpen=(el,c="")=>{sfClose();const box=d.createElement("div"),n=/task|depends/.test(el.name)?" tasks":/project/.test(el.name)?" projects":"";box.className="sf-pop";box.setAttribute("popover","manual");
+box.innerHTML='<input type="search" role="combobox" aria-expanded="true" aria-controls="sf-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search'+n+'…" aria-label="Search'+n+'"><ul id="sf-list" role="listbox"></ul>';
+/* inside the open dialog: everything outside a modal dialog is inert */
+(el.closest("dialog")||d.body).append(box);sf={el,box,q:$("input",box),ul:$("ul",box)};const{q,ul}=sf;el.classList.add("sf-on");if(box.showPopover)box.showPopover();q.value=c;sfPlace();if(!sf)return;sfDraw();q.focus();
+q.addEventListener("input",sfDraw);ul.addEventListener("mousedown",e=>e.preventDefault());ul.addEventListener("click",e=>{const x=e.target.closest("[data-i]");if(x)sfPick(+x.dataset.i)});
+q.addEventListener("keydown",e=>{const k=e.key,m=$$("[data-i]",ul).length;if(k==="ArrowDown"||k==="ArrowUp"){e.preventDefault();if(m)sfMark((sf.at+(k==="ArrowDown"?1:-1)+m)%m)}
+else if(k==="Enter"){e.preventDefault();const x=ul.children[sf.at];if(x&&x.dataset.i)sfPick(+x.dataset.i)}else if(k==="Escape"){e.preventDefault();e.stopPropagation();sfClose(1)}else if(k==="Tab")sfClose(1)})},
+sfHit=e=>{const x=e.target.closest?.(SF);return x&&!x.disabled&&!x.multiple?x:null},sfTap=x=>sf&&sf.el===x?sfClose(1):sfOpen(x);
+d.addEventListener("mousedown",e=>{const x=e.button?null:sfHit(e);if(x){e.preventDefault();sfTap(x)}else if(sf&&!sf.box.contains(e.target))sfClose()});
+/* touch: a tap opens the list too (a scroll does not) and the phone's own picker stays closed */
+d.addEventListener("touchstart",e=>{sfY=sfHit(e)?e.touches[0].clientY:null},{passive:true});
+d.addEventListener("touchend",e=>{const x=sfHit(e);if(!x||sfY===null||Math.abs(e.changedTouches[0].clientY-sfY)>10)return;e.preventDefault();sfTap(x)},{passive:false});
+d.addEventListener("keydown",e=>{const x=sfHit(e);if(!x||e.ctrlKey||e.metaKey||e.altKey)return;const c=e.key.length===1&&e.key!==" ";if(c||["Enter"," ","ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();sfOpen(x,c?e.key:"")}});
+addEventListener("resize",()=>sf&&sfPlace());d.addEventListener("scroll",e=>{if(sf&&!sf.box.contains(e.target))sfPlace()},true);
 /* list search: clearing the box (typing it empty or its clear button) drops the filter at once, no Enter needed */
 const sClr=e=>{const t=e.target;if(!t.matches?.('input[type=search][name]:not([data-search]):not([data-filter-list])')||t.value!==""||!t.form||(t.form.method||"get").toLowerCase()!=="get")return;if(new URLSearchParams(location.search).get(t.name))t.form.requestSubmit()};d.addEventListener("input",sClr);d.addEventListener("search",sClr,true);
 /* bulk selection: [data-check-all=form id] toggles that form's ids[] boxes; [data-check-count] shows how many are ticked; [data-check-need] buttons need one */
