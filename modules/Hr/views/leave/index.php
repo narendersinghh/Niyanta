@@ -29,7 +29,7 @@ $extra = '<div class="tile bg-lemon"><span class="tile-ic">'.icon('clock').'</sp
         <div class="lv-side">
           <div><?= badge($r['status']) ?><?= $cxl ? ' <span class="pill pill-peach">Cancel requested</span>' : '' ?></div>
           <div class="lv-acts">
-            <?php if ($r['status'] === 'pending' || ($r['status'] === 'approved' && !(int) $r['needs_approval'] && $r['start_date'] > $today)): ?><form method="post" action="<?= e(url('/hr/leave/'.$id.'/cancel')) ?>" data-confirm="<?= $r['status'] === 'pending' ? 'Withdraw this leave request?' : 'Cancel this leave? The days go back to your balance.' ?>"><?= csrf_field() ?><button class="btn sm ghost"><?= icon('x', 'sm') ?> <?= $r['status'] === 'pending' ? 'Withdraw' : 'Cancel' ?></button></form>
+            <?php if ($r['status'] === 'pending' || ($r['status'] === 'approved' && !(int) $r['needs_approval'] && $r['start_date'] > $today)): ?><form method="post" action="<?= e(url('/hr/leave/'.$id.'/cancel')) ?>" data-confirm="<?= $r['status'] === 'pending' ? 'Withdraw this leave request?' : ((int) $r['flex'] ? 'Cancel this leave?' : 'Cancel this leave? The days go back to your balance.') ?>"><?= csrf_field() ?><button class="btn sm ghost"><?= icon('x', 'sm') ?> <?= $r['status'] === 'pending' ? 'Withdraw' : 'Cancel' ?></button></form>
             <?php elseif ($r['status'] === 'approved' && $r['start_date'] > $today && !$cxl): ?><button type="button" class="btn sm ghost" data-modal="lv-askcxl" data-lv-act="<?= e(url('/hr/leave/'.$id.'/cancel-request')) ?>" data-lv="<?= e(LC::dialogData($r + ['name' => ''])) ?>"><?= icon('x', 'sm') ?> Request cancellation</button><?php endif ?>
             <a class="btn sm ghost" href="<?= e($detail) ?>"><?= icon('history', 'sm') ?> Details</a>
           </div>
@@ -44,7 +44,7 @@ $extra = '<div class="tile bg-lemon"><span class="tile-ic">'.icon('clock').'</sp
     <?php if ($paidType): ?>
     <div class="card">
       <div class="hr-side-head"><span class="hr-ic mint"><?= icon('umbrella') ?></span><div><h4 class="mb0">How <?= e($paidType['name']) ?> works</h4><div class="xs muted"><?= $paidType['allowance'] === 'monthly' ? 'Builds up every month' : 'Yearly allowance' ?></div></div></div>
-      <p class="small mb0">Fixed holidays are off for everyone. You also get <b><?= e(LS::num($paidType['monthly_accrual'] ?: $paidType['annual_quota'])) ?> day(s) of <?= e($paidType['name']) ?></b> <?= $paidType['allowance'] === 'monthly' ? 'every month' : 'a year' ?> for any festival (Eid, Christmas, New Year...), personal work or a medical emergency.<?= $shortageOn ? ' If you work fewer hours than expected in a month, the shortage is taken from this balance first so your pay is not cut.' : '' ?></p>
+      <p class="small mb0">Fixed holidays are off for everyone. You also get <b><?= e(LS::num($paidType['monthly_accrual'] ?: $paidType['annual_quota'])) ?> day(s) of <?= e($paidType['name']) ?></b> <?= $paidType['allowance'] === 'monthly' ? 'every month' : 'a year' ?> for any festival (Eid, Christmas, New Year...), personal work or a medical emergency.<?= LS::flexible() ? ' Your hours are flexible: you can ask for leave on any day, and the hours expected in a month stay the same. Hours made up on other days, Sundays included, cost no leave. After the month, hours still missing are taken from this balance, whether or not you asked for leave.'.(LS::extraOn() ? ' Extra hours are added to it.' : '') : ($shortageOn ? ' If you work fewer hours than expected in a month, the shortage is taken from this balance first so your pay is not cut.' : '') ?></p>
       <div class="flex wrap mt"><a class="btn sm soft" href="<?= e(url('/hr/leave/ledger')) ?>"><?= icon('list', 'sm') ?> See my ledger</a></div>
     </div>
     <?php endif ?>
@@ -58,7 +58,7 @@ $extra = '<div class="tile bg-lemon"><span class="tile-ic">'.icon('clock').'</sp
     <div class="card">
       <div class="hr-side-head"><span class="hr-ic mint"><?= icon('clock') ?></span><div><h4 class="mb0">My work week</h4><div class="xs muted"><?= e(LS::num($schedule['hours_per_day'])) ?> h per day<?= $schedule['custom_hours'] || $schedule['custom_days'] ? ' · personal schedule' : ' · company default' ?></div></div></div>
       <div class="hr-days ro"><?php foreach (LS::DAY_NAMES as $n => $dn): $off = in_array($n, $schedule['off_days'], true); ?><span class="<?= $off ? 'on' : 'wk' ?>" title="<?= $off ? 'Weekly off' : 'Working day' ?>"><?= e($dn) ?></span><?php endforeach ?></div>
-      <p class="xs muted mb0 mt">Weekly off days and fixed holidays are never deducted from your balance.</p>
+      <p class="xs muted mb0 mt"><?= LS::flexible() ? 'These days set the hours expected in a month. You can work them on any day.' : 'Weekly off days and fixed holidays are never deducted from your balance.' ?></p>
     </div>
     <?php if ($upcoming): ?>
     <div class="card">

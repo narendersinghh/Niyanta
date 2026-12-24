@@ -93,11 +93,11 @@ final class Timesheets {
       $s['rows']['attendance']['total'] += $a['secs']; $s['rows']['attendance']['days'][$d] = $a['secs'];
       $s['days'][$d] += $a['secs']; $s['total'] += $a['secs']; $s['added'] += $a['secs']; }
     $s['attendance'] = DB::pairs('SELECT work_date, worked_seconds FROM attendance WHERE user_id=? AND work_date BETWEEN ? AND ?', [$uid, $ws, end($dates)]);
-    // Expected hours: the employee's schedule (HR) on working days, minus fixed holidays and approved leave.
+    // Expected hours: the employee's schedule (HR) on working days, minus fixed holidays and approved leave (flexible leave does not lower them).
     $perDay = AttendanceService::workSeconds($uid);
     $off = AttendanceService::offDays($uid);
     $hol = AttendanceService::holidays($ws, end($dates));
-    $leave = AttendanceService::leaveMap([$uid], $ws, end($dates))[$uid] ?? [];
+    $leave = AttendanceService::leaveMap([$uid], $ws, end($dates), true)[$uid] ?? [];
     $s['off'] = []; $s['expected'] = 0; $s['workdays'] = 0;
     foreach ($dates as $d) {
       $w = AttendanceService::dayWeight($uid, $d);

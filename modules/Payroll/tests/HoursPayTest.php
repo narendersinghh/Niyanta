@@ -11,7 +11,7 @@ function hp_time(int $u, string $date, float $h, string $status = 'approved'): v
 /** Payroll settings for one scenario (flex mode, overtime off / multiplier / 'manual:1.25'). */
 function hp_settings(string $mode, ?string $ot = null): void {
   Settings::set('payroll.flex_mode', $mode);
-  Settings::set('payroll.overtime_enabled', $ot === null ? '0' : '1');
+  Settings::set('payroll.extra_hours', $ot === null ? 'leave' : 'pay');
   if ($ot !== null && str_starts_with($ot, 'manual:')) { Settings::set('payroll.overtime_rate', 'manual'); Settings::set('payroll.overtime_manual', substr($ot, 7)); }
   elseif ($ot !== null) { Settings::set('payroll.overtime_rate', $ot); } }
 
@@ -146,14 +146,15 @@ return [
     assert_eq('monthly', PayrollService::flexMode()); assert_eq(null, PayrollService::overtimeMultiplier());
     act_as($GLOBALS['ADMIN_ID']);
     $html = (string) http('GET', '/admin/settings/payroll')->body();
-    foreach (['Calculate monthly salary from tracked time', 'Flexible hours: over the month (default)', 'Flexible hours: over the week', 'Off: fixed daily hours', 'Pay overtime for extra hours', 'data-when="s[payroll.overtime_enabled]"', 'data-when-value="manual"'] as $t) { assert_true(str_contains($html, $t), "settings page shows $t"); }
+    foreach (['Calculate monthly salary from tracked time', 'Flexible hours: over the month (default)', 'Flexible hours: over the week', 'Off: fixed daily hours', 'Credit them as leave', 'Pay them as extra salary', 'Discard them', 'data-when="s[payroll.extra_hours]"', 'data-when-value="manual"'] as $t) { assert_true(str_contains($html, $t), "settings page shows $t"); }
     assert_true(!str_contains((string) http('GET', '/admin/settings/attendance')->body(), 'payroll.salary_from_tracked_time'), 'toggle moved to the payroll tab');
-    $post = ['s' => ['payroll.salary_from_tracked_time' => '1', 'payroll.flex_mode' => 'weekly', 'payroll.overtime_enabled' => '1', 'payroll.overtime_rate' => 'manual', 'payroll.overtime_manual' => '1.25', 'payroll.payslip_footer' => '']];
+    $post = ['s' => ['payroll.salary_from_tracked_time' => '1', 'payroll.flex_mode' => 'weekly', 'payroll.extra_hours' => 'pay', 'payroll.overtime_rate' => 'manual', 'payroll.overtime_manual' => '1.25', 'payroll.payslip_footer' => '']];
     http('POST', '/admin/settings/payroll', $post);
     assert_eq('weekly', PayrollService::flexMode()); assert_eq(1.25, PayrollService::overtimeMultiplier());
     http('POST', '/admin/settings/payroll', ['s' => ['payroll.flex_mode' => 'yearly'] + $post['s']]);
     assert_eq('weekly', PayrollService::flexMode(), 'invalid mode rejected');
     $post['s']['payroll.overtime_rate'] = '2'; http('POST', '/admin/settings/payroll', $post);
     assert_eq(2.0, PayrollService::overtimeMultiplier());
+    foreach (['discard', 'leave'] as $x) { $post['s']['payroll.extra_hours'] = $x; http('POST', '/admin/settings/payroll', $post); assert_eq($x, PayrollService::extraMode()); assert_eq(null, PayrollService::overtimeMultiplier(), "$x: not paid"); }
     hp_settings('monthly'); },
 ];

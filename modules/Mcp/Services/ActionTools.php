@@ -371,16 +371,16 @@ final class ActionTools {
     $dec = self::s($a, 'decision');
     if (!in_array($dec, ['approve', 'reject'], true)) { throw new \DomainException('decision must be approve or reject.'); }
     $note = self::s($a, 'note', 500);
-    $days = (float) $lr['days'];
+    $flex = LeaveService::flexible(); $days = $dec === 'approve' && $flex !== (bool) $lr['flex'] ? LeaveService::requestDaysFor((int) $lr['user_id'], $lr['start_date'], $lr['end_date'], (bool) $lr['half_day'], $flex) : (float) $lr['days'];
     $info = ['id' => $id, 'person' => $lr['name'], 'type' => $lr['type_name'], 'dates' => LeaveChanges::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']), 'from' => $lr['start_date'], 'to' => $lr['end_date'], 'days' => $days, 'reason' => $lr['reason'], 'url' => absolute_url(LeaveChanges::url($id))];
     if (!self::confirmed($a)) {
-      $paid = (int) $lr['paid'] === 1;
+      $paid = (int) $lr['paid'] === 1 && !$flex; /* flexible hours: approval uses no balance */
       $b = $paid ? DB::first('SELECT allocated, used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=?', [$lr['user_id'], $lr['leave_type_id'], (int) substr($lr['start_date'], 0, 4)]) : null;
       $left = $b ? round((float) $b['allocated'] - (float) $b['used'], 2) : null;
       $warn = [];
       if ($dec === 'reject' && $note === '') { $warn[] = 'A note is required to reject: the employee sees it.'; }
       if ($dec === 'approve' && $paid && ($left === null || $left < $days)) { $warn[] = 'Not enough '.$lr['type_name'].' balance: approving will be refused.'; }
-      return ['preview' => true, 'decision' => $dec, 'request' => $info, 'balance' => $paid ? ['left_now' => $left, 'left_after' => $left === null ? null : ($dec === 'approve' ? round($left - $days, 2) : $left)] : 'unpaid leave: no balance is used',
+      return ['preview' => true, 'decision' => $dec, 'request' => $info, 'balance' => $paid ? ['left_now' => $left, 'left_after' => $left === null ? null : ($dec === 'approve' ? round($left - $days, 2) : $left)] : ($flex ? LeaveService::FLEX_NOTE : 'unpaid leave: no balance is used'),
         'will' => ($dec === 'approve' ? 'Approve' : 'Reject').' '.$lr['name'].'\'s '.$lr['type_name'].' ('.$info['dates'].', '.LeaveService::num($days).' day(s))'.($dec === 'approve' && $paid ? ', charge it to their balance' : '').' and notify them by e-mail.', 'warnings' => $warn, 'next' => 'Call decide_leave again with the same arguments and confirm=true once the user agrees.']; }
     $lr = LeaveChanges::decide($id, $dec === 'approve', $note, $u);
     return ['ok' => true, 'message' => 'Leave '.($dec === 'approve' ? 'approved' : 'rejected').' for '.$lr['name'].'. They have been notified.', 'request' => ['status' => $dec === 'approve' ? 'approved' : 'rejected'] + $info, '_entity' => ['leave_request', $id]]; }

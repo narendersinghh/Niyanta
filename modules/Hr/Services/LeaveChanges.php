@@ -12,6 +12,8 @@ use Core\{Audit, DB, Gate, Notify, ValidationException, Validator};
  *  - book (approvers): leave applied on behalf of an employee, booked as approved.
  *  - decide (approvers, pending only): approve (optional note, charged to the balance) or reject (reason required); recorded in the history.
  * Day counts always come from LeaveService::requestDaysFor (the employee's own weekly off days, Saturday rule and fixed holidays).
+ * With flexible hours (LeaveService::flexible()) leave can be on any date and is stored as flex=1: no balance is checked, charged or returned here;
+ * the month's missing hours are settled at month end. Requests approved before flexible hours keep flex=0 and their charge.
  */
 final class LeaveChanges {
   public const ACTIONS = ['approve' => 'Approved', 'reject' => 'Rejected', 'withdraw' => 'Withdrawn', 'edit' => 'Edited', 'revoke' => 'Revoked', 'cancel' => 'Cancelled', 'cancel_request' => 'Cancellation requested', 'cancel_approve' => 'Cancellation approved', 'cancel_decline' => 'Cancellation declined', 'on_behalf' => 'Applied on behalf'];
@@ -58,9 +60,21 @@ final class LeaveChanges {
 
   /** Give the days of an approved request back to its type/year ('reversal' ledger entry). Call inside a transaction. */
   public static function giveBack(array $lr, ?int $by, string $note): void {
+    if (!empty($lr['flex'])) { return; } /* flexible leave was never charged */
     $year = (int) substr($lr['start_date'], 0, 4);
     DB::query('UPDATE leave_balances SET used=GREATEST(0, used-?) WHERE user_id=? AND leave_type_id=? AND year=?', [$lr['days'], $lr['user_id'], $lr['leave_type_id'], $year]);
     LeaveService::ledger((int) $lr['user_id'], (int) $lr['leave_type_id'], $year, 'reversal', (float) $lr['days'], null, (int) $lr['id'], $note, $by); }
+
+  /** Flexible leave of a past month changed: settle its months again (people paid by payroll are settled when their payslip is generated). */
+  private static function settle(array ...$rows): void {
+    $todo = [];
+    foreach ($rows as $r) { if (!empty($r['flex'])) { for ($m = substr($r['start_date'], 0, 7), $e = min(substr($r['end_date'], 0, 7), date('Y-m', strtotime('first day of last month'))); $m <= $e; $m = date('Y-m', strtotime($m.'-01 +1 month'))) { $todo[$m][] = (int) $r['user_id']; } } }
+    foreach ($todo as $m => $ids) {
+      try { LeaveService::settleLeave($m, $ids); }
+      catch (\Throwable $e) { \Core\ErrorLog::exception($e); } } }
+
+  /** Sentence after a cancellation: "N day(s) returned to X.", or that nothing was charged (flexible leave). */
+  public static function returned(array $lr, string $to): string { return !empty($lr['flex']) ? 'No balance had been used.' : LeaveService::num($lr['days']).' day(s) returned to '.$to.'.'; }
 
   public static function event(int $id, ?int $by, string $action, ?string $note = null, array $changes = []): void {
     DB::insert('leave_request_events', ['request_id' => $id, 'actor_id' => $by, 'action' => $action, 'note' => $note === null || $note === '' ? null : mb_substr($note, 0, 500), 'changes' => $changes ? json_encode($changes, JSON_UNESCAPED_UNICODE) : null, 'created_at' => date('Y-m-d H:i:s')]); }
@@ -72,8 +86,9 @@ final class LeaveChanges {
   public static function edit(int $id, array $in, string $note, array $actor): array {
     $note = trim($note);
     if ($note === '') { throw new ValidationException(['note' => 'Add a note explaining the change. The employee sees it.']); }
-    return DB::transaction(static function () use ($id, $in, $note, $actor): array {
-      $lr = self::find($id, true) ?? throw new ValidationException(['note' => 'Request not found.']);
+    $was = null;
+    $res = DB::transaction(static function () use ($id, $in, $note, $actor, &$was): array {
+      $lr = $was = self::find($id, true) ?? throw new ValidationException(['note' => 'Request not found.']);
       if (!self::canManage($lr)) { throw new \Core\HttpException(403, 'You can only correct leave of people you approve.'); }
       if (!in_array($lr['status'], ['pending', 'approved'], true)) { throw new ValidationException(['note' => 'Only pending or approved leave can be edited. This one is '.$lr['status'].'.']); }
       $type = DB::first('SELECT * FROM leave_types WHERE id=? AND active=1', [(int) $in['leave_type_id']]) ?? throw new ValidationException(['leave_type_id' => 'This leave type is not available.']);
@@ -90,15 +105,15 @@ final class LeaveChanges {
       if ((string) $reason !== (string) ($lr['reason'] ?? '')) { $changes['Reason'] = [(string) ($lr['reason'] ?? ''), (string) $reason]; }
       if (!$changes) { throw new ValidationException(['start_date' => 'Nothing changed. Change the dates, type, half day or reason.']); }
       self::clash($uid, $from, $to, $id);
-      $year = (int) substr($from, 0, 4); $by = (int) $actor['id'];
-      $row = ['leave_type_id' => (int) $type['id'], 'start_date' => $from, 'end_date' => $to, 'half_day' => $half ? 1 : 0, 'days' => $days, 'reason' => $reason, 'updated_at' => date('Y-m-d H:i:s')];
+      $year = (int) substr($from, 0, 4); $by = (int) $actor['id']; $flex = LeaveService::flexible();
+      $row = ['leave_type_id' => (int) $type['id'], 'start_date' => $from, 'end_date' => $to, 'half_day' => $half ? 1 : 0, 'days' => $days, 'flex' => $flex ? 1 : 0, 'reason' => $reason, 'updated_at' => date('Y-m-d H:i:s')];
       if ($lr['status'] === 'approved') {
         self::giveBack($lr, $by, 'Returned: '.$old.' edited by '.$actor['name']);
-        self::chargeable($uid, $type, $year, $days);
+        if (!$flex) { self::chargeable($uid, $type, $year, $days); }
         LeaveService::recordUsage(['id' => $id, 'user_id' => $uid] + $row, $by); }
       else {
         $avail = null;
-        if ((int) $type['paid'] === 1) {
+        if ((int) $type['paid'] === 1 && !$flex) {
           $bal = array_column(LeaveService::balances($uid, $year), null, 'id')[(int) $type['id']] ?? null;
           $avail = $bal && $bal['allocated_row'] ? (float) $bal['available'] + ((int) $lr['leave_type_id'] === (int) $type['id'] && (int) substr($lr['start_date'], 0, 4) === $year ? (float) $lr['days'] : 0.0) : 0.0;
           if ($avail < $days) { throw new ValidationException(['leave_type_id' => 'Insufficient '.$type['name'].' balance for '.$year.': '.LeaveService::num($avail).' day(s) available, '.LeaveService::num($days).' needed.']); } } }
@@ -107,7 +122,9 @@ final class LeaveChanges {
       Audit::log('hr.leave.edit', 'leave_request', $id, ['user_id' => $uid, 'status' => $lr['status'], 'changes' => $changes, 'note' => $note]);
       $lr2 = self::find($id);
       Notify::user($uid, 'Your leave was edited', 'Edited by '.$actor['name'].': '.self::summary($changes)."\nNote: ".$note, self::url($id), true, 'plane');
-      return ['lr' => $lr2, 'changes' => $changes]; }); }
+      return ['lr' => $lr2, 'changes' => $changes]; });
+    if ($was['status'] === 'approved') { self::settle($was, $res['lr']); }
+    return $res; }
 
   /** "Dates: 12 Nov 2026 to 13 Nov 2026; Type: PL to Sick" */
   public static function summary(array $changes): string {
@@ -117,7 +134,7 @@ final class LeaveChanges {
   public static function revoke(int $id, string $note, array $actor, string $action = 'revoke'): array {
     $note = trim($note);
     if ($note === '' && $action === 'revoke') { throw new ValidationException(['note' => 'Add a note explaining why the leave is revoked. The employee sees it.']); }
-    return DB::transaction(static function () use ($id, $note, $actor, $action): array {
+    $lr = DB::transaction(static function () use ($id, $note, $actor, $action): array {
       $lr = self::find($id, true) ?? throw new ValidationException(['note' => 'Request not found.']);
       if (!self::canManage($lr)) { throw new \Core\HttpException(403, 'You can only change leave of people you approve.'); }
       if ($lr['status'] !== 'approved') { throw new ValidationException(['note' => 'Only approved leave can be revoked. This one is '.$lr['status'].'.']); }
@@ -125,11 +142,13 @@ final class LeaveChanges {
       $by = (int) $actor['id'];
       self::giveBack($lr, $by, ($action === 'revoke' ? 'Revoked by ' : 'Cancelled, approved by ').$actor['name']);
       DB::update('leave_requests', ['status' => 'cancelled', 'cancel_requested_at' => null, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
-      self::event($id, $by, $action, $note ?: null, ['Status' => ['Approved', 'Cancelled'], 'Days returned' => ['', LeaveService::num($lr['days']).' '.$lr['type_name']]]);
+      self::event($id, $by, $action, $note ?: null, ['Status' => ['Approved', 'Cancelled']] + (empty($lr['flex']) ? ['Days returned' => ['', LeaveService::num($lr['days']).' '.$lr['type_name']]] : []));
       Audit::log('hr.leave.'.($action === 'revoke' ? 'revoke' : 'cancel_approve'), 'leave_request', $id, ['user_id' => (int) $lr['user_id'], 'days' => (float) $lr['days'], 'note' => $note]);
       $rng = self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']);
-      Notify::user((int) $lr['user_id'], $action === 'revoke' ? 'Your approved leave was revoked' : 'Your leave cancellation was approved', $lr['type_name'].' · '.$rng.' · '.LeaveService::num($lr['days']).' day(s) returned to your balance by '.$actor['name'].($note ? "\nNote: ".$note : ''), self::url($id), true, 'plane');
-      return $lr; }); }
+      Notify::user((int) $lr['user_id'], $action === 'revoke' ? 'Your approved leave was revoked' : 'Your leave cancellation was approved', $lr['type_name'].' · '.$rng.' · by '.$actor['name'].'. '.self::returned($lr, 'your balance').($note ? "\nNote: ".$note : ''), self::url($id), true, 'plane');
+      return $lr; });
+    self::settle($lr);
+    return $lr; }
 
   /** Employee: cancel own pending request; or own approved leave of a type that needs no approval, before it starts. */
   public static function cancelOwn(int $id, array $actor): string {
@@ -144,8 +163,8 @@ final class LeaveChanges {
       if ($lr['status'] === 'approved' && !(int) $lr['needs_approval'] && $lr['start_date'] > date('Y-m-d')) {
         self::giveBack($lr, (int) $actor['id'], 'Cancelled by '.$actor['name']);
         DB::update('leave_requests', ['status' => 'cancelled', 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
-        self::event($id, (int) $actor['id'], 'cancel', null, ['Status' => ['Approved', 'Cancelled'], 'Days returned' => ['', LeaveService::num($lr['days']).' '.$lr['type_name']]]);
-        return 'Leave cancelled. '.LeaveService::num($lr['days']).' day(s) are back in your balance.'; }
+        self::event($id, (int) $actor['id'], 'cancel', null, ['Status' => ['Approved', 'Cancelled']] + (empty($lr['flex']) ? ['Days returned' => ['', LeaveService::num($lr['days']).' '.$lr['type_name']]] : []));
+        return 'Leave cancelled. '.self::returned($lr, 'your balance'); }
       throw new ValidationException(['note' => $lr['status'] === 'approved' ? 'Approved leave needs your approver to confirm the cancellation. Use "Request cancellation".' : 'Only pending requests can be cancelled.']); }); }
 
   /** Employee asks to cancel approved leave that has not started yet. Notifies the approvers. */
@@ -188,17 +207,18 @@ final class LeaveChanges {
       DB::value('SELECT id FROM users WHERE id=? FOR UPDATE', [$userId]);
       $days = self::check($userId, $type, $from, $to, $half, true);
       self::clash($userId, $from, $to, null);
-      $year = (int) substr($from, 0, 4);
+      $year = (int) substr($from, 0, 4); $flex = LeaveService::flexible();
       DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,0)', [$userId, $type['id'], $year]);
-      self::chargeable($userId, $type, $year, $days);
+      if (!$flex) { self::chargeable($userId, $type, $year, $days); }
       $now = date('Y-m-d H:i:s');
-      $row = ['user_id' => $userId, 'leave_type_id' => (int) $type['id'], 'start_date' => $from, 'end_date' => $to, 'half_day' => $half ? 1 : 0, 'days' => $days, 'reason' => trim((string) ($in['reason'] ?? '')) ?: null, 'status' => 'approved',
+      $row = ['user_id' => $userId, 'leave_type_id' => (int) $type['id'], 'start_date' => $from, 'end_date' => $to, 'half_day' => $half ? 1 : 0, 'days' => $days, 'flex' => $flex ? 1 : 0, 'reason' => trim((string) ($in['reason'] ?? '')) ?: null, 'status' => 'approved',
         'reviewed_by' => (int) $actor['id'], 'reviewed_at' => $now, 'review_note' => $note !== '' ? mb_substr($note, 0, 500) : 'Applied on behalf by '.$actor['name'], 'created_by' => (int) $actor['id'], 'created_at' => $now];
       $id = DB::insert('leave_requests', $row);
       LeaveService::recordUsage(['id' => $id] + $row, (int) $actor['id']);
       self::event($id, (int) $actor['id'], 'on_behalf', $note ?: null, ['Booked' => ['', $type['name'].' · '.self::range($from, $to, $half).' · '.LeaveService::num($days).' day(s)']]);
       return $id; });
     $lr = self::find($id);
+    self::settle($lr);
     Audit::log('hr.leave.on_behalf', 'leave_request', $id, ['user_id' => $userId, 'type' => $type['code'], 'days' => (float) $lr['days'], 'from' => $from, 'to' => $to]);
     Notify::user($userId, 'Leave booked for you', $type['name'].' · '.self::range($from, $to, $half).' · '.LeaveService::num($lr['days']).' day(s), booked by '.$actor['name'].($note !== '' ? "\nNote: ".$note : ''), self::url($id), true, 'plane');
     return $id; }
@@ -228,11 +248,12 @@ final class LeaveChanges {
       if ($clash) { throw new ValidationException(['start_date' => 'Overlaps your '.$clash['status'].' leave from '.fdate($clash['start_date']).' to '.fdate($clash['end_date']).'.']); }
       if ($err = LeaveService::balanceError($uid, $type, $year, $days)) { throw new ValidationException(['leave_type_id' => $err]); }
       $now = date('Y-m-d H:i:s');
-      $row = ['user_id' => $uid, 'leave_type_id' => $type['id'], 'start_date' => $d['start_date'], 'end_date' => $d['end_date'], 'half_day' => $d['half_day'], 'days' => $days, 'reason' => $d['reason'], 'status' => $auto ? 'approved' : 'pending', 'created_at' => $now];
+      $row = ['user_id' => $uid, 'leave_type_id' => $type['id'], 'start_date' => $d['start_date'], 'end_date' => $d['end_date'], 'half_day' => $d['half_day'], 'days' => $days, 'flex' => LeaveService::flexible() ? 1 : 0, 'reason' => $d['reason'], 'status' => $auto ? 'approved' : 'pending', 'created_at' => $now];
       if ($auto) { $row += ['reviewed_at' => $now, 'review_note' => 'Booked without approval (leave type policy)']; }
       $id = DB::insert('leave_requests', $row);
       if ($auto) { LeaveService::recordUsage(['id' => $id] + $row, $uid); }
       return $id; });
+    if ($auto) { self::settle(self::find($id)); }
     Audit::log('hr.leave.request', 'leave_request', $id, ['type' => $type['code'], 'days' => $days, 'from' => $d['start_date'], 'to' => $d['end_date']]);
     $range = self::range($d['start_date'], $d['end_date'], (bool) $d['half_day']);
     foreach (self::approvers(['user_id' => $uid, 'manager_id' => $u['manager_id'] ?? null], $uid) as $to) {
@@ -265,15 +286,19 @@ final class LeaveChanges {
       if ($lr['status'] !== 'pending') { throw \Core\AlreadyDone::by('leave request', $lr['status'], $lr['reviewed_by'], $lr['reviewed_at']); }
       if (!self::canManage($lr)) { Audit::logLimited('access.denied', 'leave_request', $id, ['action' => 'review']); throw new \Core\HttpException(403, (int) $lr['user_id'] === $by ? 'You cannot approve your own leave.' : 'You can only review leave of your direct reports.'); }
       if ($approve) {
-        $year = (int) substr($lr['start_date'], 0, 4);
-        if ((int) $lr['paid'] === 1) {
+        $year = (int) substr($lr['start_date'], 0, 4); $flex = LeaveService::flexible();
+        /* requests made under the other setting are counted again */
+        if ($flex !== (bool) $lr['flex']) { $lr['days'] = LeaveService::requestDaysFor((int) $lr['user_id'], $lr['start_date'], $lr['end_date'], (bool) $lr['half_day'], $flex); $lr['flex'] = $flex ? 1 : 0; }
+        if ($lr['days'] <= 0) { throw new ValidationException(['review_note' => 'These dates are weekly off days or fixed holidays, there are no working days to approve.']); }
+        if ((int) $lr['paid'] === 1 && !$flex) {
           $b = DB::first('SELECT allocated, used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=? FOR UPDATE', [$lr['user_id'], $lr['leave_type_id'], $year]);
           if (!$b || (float) $b['allocated'] - (float) $b['used'] < (float) $lr['days']) { throw new ValidationException(['review_note' => 'Insufficient '.$lr['type_name'].' balance to approve '.$lr['name'].'\'s leave. Adjust the balance or ask them to change the leave type.']); } }
         LeaveService::recordUsage($lr, $by); }
-      DB::update('leave_requests', ['status' => $approve ? 'approved' : 'rejected', 'reviewed_by' => $by, 'reviewed_at' => date('Y-m-d H:i:s'), 'review_note' => $note !== '' ? $note : null], 'id=?', [$id]);
+      DB::update('leave_requests', ['status' => $approve ? 'approved' : 'rejected', 'days' => $lr['days'], 'flex' => $lr['flex'], 'reviewed_by' => $by, 'reviewed_at' => date('Y-m-d H:i:s'), 'review_note' => $note !== '' ? $note : null], 'id=?', [$id]);
       self::event($id, $by, $approve ? 'approve' : 'reject', $note ?: null);
       Audit::log('hr.leave.'.($approve ? 'approve' : 'reject'), 'leave_request', $id, ['user_id' => (int) $lr['user_id'], 'days' => (float) $lr['days'], 'note' => $note]);
       return $lr; });
+    if ($approve) { self::settle($lr); }
     $word = $approve ? 'approved' : 'rejected';
     Notify::user((int) $lr['user_id'], 'Your leave was '.$word, $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).' · '.LeaveService::num($lr['days']).' day(s) '.$word.' by '.$actor['name'].'.'.($note !== '' ? "\n".($approve ? 'Note: ' : 'Reason: ').$note : ''), self::url($id), true, 'plane');
     return $lr; }
@@ -349,7 +374,7 @@ final class LeaveChanges {
     $rows = DB::all("SELECT lr.*, u.name, u.manager_id, t.name AS type_name, t.code, t.paid, t.needs_approval FROM leave_requests lr JOIN users u ON u.id=lr.user_id JOIN leave_types t ON t.id=lr.leave_type_id WHERE lr.status IN ('pending','approved') AND lr.start_date<=? AND lr.end_date>=?", [$to, $from]);
     $by = $actor ? (int) $actor['id'] : null; $n = 0;
     foreach ($rows as $lr) {
-      $days = LeaveService::requestDaysFor((int) $lr['user_id'], $lr['start_date'], $lr['end_date'], (bool) $lr['half_day']);
+      $days = LeaveService::requestDaysFor((int) $lr['user_id'], $lr['start_date'], $lr['end_date'], (bool) $lr['half_day'], (bool) $lr['flex']);
       if (abs($days - (float) $lr['days']) < 0.001) { continue; }
       $id = (int) $lr['id'];
       DB::transaction(static function () use ($lr, $days, $by, $why, $id): void {

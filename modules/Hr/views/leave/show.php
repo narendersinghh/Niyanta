@@ -2,8 +2,9 @@
 /* One leave request: who, what, balance, team overlap (approvers), timeline and the actions the viewer may take. */
 $id = (int) $r['id']; $st = $r['status']; $cxl = $st === 'approved' && $r['cancel_requested_at'];
 $future = $r['start_date'] > $today;
-$after = null; $balText = 'Unpaid, no balance needed';
-if ((int) $r['paid']) {
+$after = null; $balText = 'Unpaid, no balance needed'; $flex = $st === 'pending' ? LS::flexible() : (bool) $r['flex'];
+if ($flex && (int) $r['paid']) { $balText = 'Not used on approval. Hours still missing at month end are taken from paid leave.'; }
+elseif ((int) $r['paid']) {
   if (!$bal || !$bal['allocated_row']) { $balText = 'No '.$r['type_name'].' balance for '.$year; }
   else { $left = (float) $bal['allocated'] - (float) $bal['used']; $after = $left - (float) $r['days']; $morePending = (float) $bal['pending'] - ($st === 'pending' ? (float) $r['days'] : 0);
     $balText = $st === 'pending' ? LS::num($left).' day(s) left, '.($after < 0 ? 'not enough to approve' : LS::num($after).' after approval').($morePending > 0 ? ', '.LS::num($morePending).' more pending' : '') : LS::num($left).' day(s) of '.$r['type_name'].' left in '.$year; } }
@@ -25,7 +26,7 @@ $actions = '<a class="btn ghost" href="'.e(url($back[0])).'">'.icon('arrow-left'
       <dl class="lv-facts">
         <div><dt>Leave type</dt><dd><span class="pill pill-<?= e($r['color']) ?>"><?= e($r['type_name']) ?></span><?= (int) $r['paid'] ? '' : ' <span class="xs muted">unpaid</span>' ?></dd></div>
         <div><dt>Dates</dt><dd><b><?= e(LC::range($r['start_date'], $r['end_date'])) ?></b><?= (int) $r['half_day'] ? ' <span class="pill pill-gray">Half day</span>' : '' ?><div class="xs muted"><?= e(fdate($r['start_date'], 'l')) ?><?= $r['end_date'] !== $r['start_date'] ? ' to '.e(fdate($r['end_date'], 'l')) : '' ?></div></dd></div>
-        <div><dt>Working days</dt><dd><b><?= e(LS::num($r['days'])) ?></b> <span class="xs muted">weekly offs and fixed holidays not counted</span></dd></div>
+        <div><dt><?= $flex ? 'Leave days' : 'Working days' ?></dt><dd><b><?= e(LS::num($r['days'])) ?></b> <span class="xs muted"><?= $flex ? 'flexible hours: expected hours of the month stay the same' : 'weekly offs and fixed holidays not counted' ?></span></dd></div>
         <div><dt>Applied</dt><dd><?= e(fdatetime($r['created_at'])) ?><?= $r['creator'] && (int) $r['created_by'] !== (int) $r['user_id'] ? '<div class="xs muted">booked by '.e($r['creator']).'</div>' : '' ?></dd></div>
         <div><dt>Balance</dt><dd class="<?= $after !== null && $after < 0 && $st === 'pending' ? 'lv-warn' : '' ?>"><?= e($balText) ?></dd></div>
         <div><dt>Approver</dt><dd><?php if ($r['reviewer']): ?><?= e($r['reviewer']) ?> <span class="xs muted"><?= e(fdatetime($r['reviewed_at'])) ?></span><?php elseif ($st === 'pending'): ?><span class="muted">Waiting for <?= e($r['manager'] ?? 'HR') ?></span><?php else: ?><span class="muted">-</span><?php endif ?></dd></div>
@@ -42,7 +43,7 @@ $actions = '<a class="btn ghost" href="'.e(url($back[0])).'">'.icon('arrow-left'
         <?php if ($approver && $cxl): ?><button type="button" class="btn primary" data-modal="lv-cxl" data-lv-act="<?= e(url('/hr/leave/'.$id.'/cancellation')) ?>" data-lv="<?= e($data) ?>"><?= icon('check', 'sm') ?> Decide cancellation</button><?php endif ?>
         <?php if ($approver && in_array($st, ['pending', 'approved'], true)): ?><button type="button" class="btn ghost" data-modal="lv-edit" data-lv-edit="<?= e(url('/hr/leave/'.$id.'/edit')) ?>" data-lv="<?= e($data) ?>"><?= icon('edit', 'sm') ?> Edit</button><?php endif ?>
         <?php if ($approver && $st === 'approved'): ?><button type="button" class="btn ghost" data-modal="lv-revoke" data-lv-act="<?= e(url('/hr/leave/'.$id.'/revoke')) ?>" data-lv="<?= e($data) ?>"><?= icon('trash', 'sm') ?> Revoke</button><?php endif ?>
-        <?php if ($own && ($st === 'pending' || ($st === 'approved' && !(int) $r['needs_approval'] && $future))): ?><form method="post" action="<?= e(url('/hr/leave/'.$id.'/cancel')) ?>" data-confirm="<?= $st === 'pending' ? 'Withdraw this leave request?' : 'Cancel this leave? The days go back to your balance.' ?>"><?= csrf_field() ?><button class="btn ghost"><?= icon('x', 'sm') ?> <?= $st === 'pending' ? 'Withdraw request' : 'Cancel leave' ?></button></form>
+        <?php if ($own && ($st === 'pending' || ($st === 'approved' && !(int) $r['needs_approval'] && $future))): ?><form method="post" action="<?= e(url('/hr/leave/'.$id.'/cancel')) ?>" data-confirm="<?= $st === 'pending' ? 'Withdraw this leave request?' : ($flex ? 'Cancel this leave?' : 'Cancel this leave? The days go back to your balance.') ?>"><?= csrf_field() ?><button class="btn ghost"><?= icon('x', 'sm') ?> <?= $st === 'pending' ? 'Withdraw request' : 'Cancel leave' ?></button></form>
         <?php elseif ($own && $st === 'approved' && $future && !$cxl): ?><button type="button" class="btn ghost" data-modal="lv-askcxl" data-lv-act="<?= e(url('/hr/leave/'.$id.'/cancel-request')) ?>" data-lv="<?= e($data) ?>"><?= icon('x', 'sm') ?> Request cancellation</button>
         <?php elseif ($own && $st === 'approved' && !$future): ?><span class="xs muted">This leave has started. Ask HR if it needs a correction.</span><?php endif ?>
       </div>

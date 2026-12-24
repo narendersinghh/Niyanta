@@ -35,10 +35,11 @@ final class LeaveController extends Controller {
     if (($for = $this->request->int('user')) && $for !== $uid) { $emp = DB::first('SELECT id AS user_id, manager_id FROM users WHERE id=?', [$for]); if ($emp && LeaveChanges::canManage($emp)) { $uid = $for; } }
     $days = LeaveService::requestDaysFor($uid, $from, $to, $half && $from === $to);
     $sc = LeaveService::scheduleFor($uid); $off = LeaveService::daysLabel($sc['off_days'], $sc['saturday']);
-    $bal = null; $warn = false;
+    $bal = null; $warn = false; $flex = LeaveService::flexible();
     if ($days > 0 && ($tid = $this->request->int('type')) && ($t = DB::first('SELECT * FROM leave_types WHERE id=? AND active=1', [$tid]))) {
       $year = (int) substr($from, 0, 4);
-      if (!(int) $t['paid']) { $bal = $t['name'].' is unpaid: no balance needed, these days are not paid.'; }
+      if ($flex && (int) $t['paid']) { $bal = LeaveService::FLEX_NOTE; }
+      elseif (!(int) $t['paid']) { $bal = $t['name'].' is unpaid: no balance needed, these days are not paid.'; }
       else {
         $b = array_column(LeaveService::balances($uid, $year), null, 'id')[$tid] ?? null;
         $mine = ($ex = $this->request->int('except')) ? (float) DB::value("SELECT days FROM leave_requests WHERE id=? AND user_id=? AND leave_type_id=? AND status='pending' AND YEAR(start_date)=?", [$ex, $uid, $tid, $year]) : 0.0;
@@ -48,7 +49,7 @@ final class LeaveController extends Controller {
       if (!$warn && ($pe = LeaveService::validateRequest($uid, $t, $from, $to, $half && $from === $to, $days))) { $bal = trim($bal.' '.implode(' ', $pe)); $warn = $uid === $this->uid(); } }
     $clash = $days > 0 ? DB::first("SELECT start_date, end_date, status FROM leave_requests WHERE user_id=? AND status IN ('pending','approved') AND start_date<=? AND end_date>=?".(($ex = $this->request->int('except')) ? ' AND id<>'.(int) $ex : '').' LIMIT 1', [$uid, $to, $from]) : null;
     if ($clash) { $bal = trim(($bal ?? '').' Overlaps '.($uid === $this->uid() ? 'your' : 'their').' '.$clash['status'].' leave from '.fdate($clash['start_date']).' to '.fdate($clash['end_date']).'.'); $warn = true; }
-    return $this->json(['days' => $days, 'balance' => $bal, 'warn' => $warn, 'note' => $days ? ($days == 1 ? '1 working day' : rtrim(rtrim(number_format($days, 1), '0'), '.').' working days').($hol ? ' (excludes '.implode(', ', $hol).')' : '') : 'No working days in this range, '.($uid === $this->uid() ? 'your' : 'their').' weekly off: '.$off.'.']); }
+    return $this->json(['days' => $days, 'balance' => $bal, 'warn' => $warn, 'note' => $days && $flex ? LeaveService::num($days).' day'.($days == 1 ? '' : 's').' of leave' : ($days ? ($days == 1 ? '1 working day' : rtrim(rtrim(number_format($days, 1), '0'), '.').' working days').($hol ? ' (excludes '.implode(', ', $hol).')' : '') : 'No working days in this range, '.($uid === $this->uid() ? 'your' : 'their').' weekly off: '.$off.'.')]); }
 
   private function isDate(string $v): bool { $d = \DateTime::createFromFormat('Y-m-d', $v); return $d && $d->format('Y-m-d') === $v; }
 
@@ -83,13 +84,13 @@ final class LeaveController extends Controller {
   public function revoke(int $id): Response {
     $d = $this->validate(['note' => 'required|max:500'], ['note' => 'Note to the employee']);
     $lr = LeaveChanges::revoke($id, $d['note'], $this->user());
-    $this->flash('Leave of '.$lr['name'].' revoked. '.LeaveService::num($lr['days']).' day(s) returned to '.$lr['type_name'].'.');
+    $this->flash('Leave of '.$lr['name'].' revoked. '.LeaveChanges::returned($lr, $lr['type_name']));
     return $this->back(); }
 
   /** Approver: confirm or decline an employee's cancellation request. */
   public function cancellation(int $id): Response {
     $d = $this->validate(['decision' => 'required|in:approve,decline', 'note' => 'nullable|max:500']);
-    if ($d['decision'] === 'approve') { $lr = LeaveChanges::revoke($id, (string) $d['note'], $this->user(), 'cancel_approve'); $this->flash('Cancellation approved. '.LeaveService::num($lr['days']).' day(s) returned to '.$lr['name'].'.'); }
+    if ($d['decision'] === 'approve') { $lr = LeaveChanges::revoke($id, (string) $d['note'], $this->user(), 'cancel_approve'); $this->flash('Cancellation approved. '.LeaveChanges::returned($lr, $lr['name'])); }
     else { $lr = LeaveChanges::declineCancel($id, (string) $d['note'], $this->user()); $this->flash('Cancellation declined. The leave of '.$lr['name'].' stays approved.'); }
     return $this->back(); }
 
@@ -185,23 +186,23 @@ final class LeaveController extends Controller {
     [$w, $wp] = HrAccess::reviewScope();
     $team = $this->request->str('scope') === 'team' && $this->can('hr.leave.approve');
     $tq = $team ? ' AND (u.manager_id='.$this->uid().' OR u.id='.$this->uid().')' : '';
-    $rows = DB::all("SELECT lr.id, lr.user_id, lr.start_date, lr.end_date, lr.half_day, lr.status, u.name, t.name AS type_name, t.code, t.color FROM leave_requests lr JOIN users u ON u.id=lr.user_id JOIN leave_types t ON t.id=lr.leave_type_id WHERE u.status='active'$tq AND lr.start_date<=? AND lr.end_date>=? AND (lr.status='approved' OR (lr.status='pending' AND (lr.user_id=? OR ($w)))) ORDER BY u.name", [$end, $start, $this->uid(), ...$wp]);
+    $rows = DB::all("SELECT lr.id, lr.user_id, lr.start_date, lr.end_date, lr.half_day, lr.flex, lr.status, u.name, t.name AS type_name, t.code, t.color FROM leave_requests lr JOIN users u ON u.id=lr.user_id JOIN leave_types t ON t.id=lr.leave_type_id WHERE u.status='active'$tq AND lr.start_date<=? AND lr.end_date>=? AND (lr.status='approved' OR (lr.status='pending' AND (lr.user_id=? OR ($w)))) ORDER BY u.name", [$end, $start, $this->uid(), ...$wp]);
     $byDay = [];
     LeaveService::schedules(array_column($rows, 'user_id'));
     foreach ($rows as $r) {
       for ($t = strtotime(max($r['start_date'], $start)), $e = strtotime(min($r['end_date'], $end)); $t <= $e; $t = strtotime('+1 day', $t)) {
         $day = date('Y-m-d', $t);
-        if (LeaveService::isWorkingDayFor((int) $r['user_id'], $day)) { $byDay[$day][] = $r; } } }
+        if ((int) $r['flex'] || LeaveService::isWorkingDayFor((int) $r['user_id'], $day)) { $byDay[$day][] = $r; } } }
     $hol = [];
     foreach (DB::all('SELECT holiday_date, name, optional FROM holidays WHERE holiday_date BETWEEN ? AND ? ORDER BY holiday_date', [$start, $end]) as $h) { $hol[$h['holiday_date']][] = $h; }
     $types = $this->can('hr.leave.approve') || $this->can('hr.employees.view');
     $today = date('Y-m-d'); $ws = (int) setting('general.week_start', 1) === 7 ? 7 : 1;
     $wkFrom = date('Y-m-d', strtotime('-'.(((int) date('N') - $ws + 7) % 7).' days')); $wkTo = date('Y-m-d', strtotime($wkFrom.' +6 days'));
-    $out = DB::all("SELECT lr.id, lr.user_id, lr.start_date, lr.end_date, lr.half_day, lr.days, u.name, u.avatar, u.designation, u.department, t.name AS type_name, t.color FROM leave_requests lr JOIN users u ON u.id=lr.user_id JOIN leave_types t ON t.id=lr.leave_type_id WHERE u.status='active'$tq AND lr.status='approved' AND lr.start_date<=? AND lr.end_date>=? ORDER BY lr.start_date, u.name LIMIT 300", [$wkTo, $wkFrom]);
+    $out = DB::all("SELECT lr.id, lr.user_id, lr.start_date, lr.end_date, lr.half_day, lr.flex, lr.days, u.name, u.avatar, u.designation, u.department, t.name AS type_name, t.color FROM leave_requests lr JOIN users u ON u.id=lr.user_id JOIN leave_types t ON t.id=lr.leave_type_id WHERE u.status='active'$tq AND lr.status='approved' AND lr.start_date<=? AND lr.end_date>=? ORDER BY lr.start_date, u.name LIMIT 300", [$wkTo, $wkFrom]);
     LeaveService::schedules(array_column($out, 'user_id'));
     $who = ['today' => [], 'week' => []];
     foreach ($out as $o) {
-      if ($o['start_date'] <= $today && $o['end_date'] >= $today && LeaveService::isWorkingDayFor((int) $o['user_id'], $today)) { $who['today'][] = $o; }
+      if ($o['start_date'] <= $today && $o['end_date'] >= $today && ((int) $o['flex'] || LeaveService::isWorkingDayFor((int) $o['user_id'], $today))) { $who['today'][] = $o; }
       $o['from'] = max($o['start_date'], $wkFrom); $o['to'] = min($o['end_date'], $wkTo); $who['week'][] = $o; }
     return $this->base('calendar', ['title' => 'Team leave calendar', 'who' => $who, 'team' => $team, 'wkFrom' => $wkFrom, 'wkTo' => $wkTo, 'approver' => $this->can('hr.leave.approve'), 'start' => $start, 'end' => $end, 'byDay' => $byDay, 'hol' => $hol, 'showTypes' => $types, 'legend' => DB::all('SELECT name, code, color FROM leave_types WHERE active=1 ORDER BY id'), 'weekStart' => (int) setting('general.week_start', 1) === 7 ? 7 : 1]); }
 

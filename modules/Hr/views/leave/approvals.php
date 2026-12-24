@@ -9,6 +9,7 @@ $actions = '<a class="btn ghost" href="'.e(url('/hr/leave/calendar')).'">'.icon(
 /* balance of the request's type and year: [text, warn] */
 $balLine = static function (array $r) use ($bal): array {
   if (!(int) $r['paid']) { return ['Unpaid, no balance needed', false]; }
+  if ($r['status'] === 'pending' ? LS::flexible() : (int) $r['flex']) { return ['No balance used on approval (flexible hours)', false]; }
   $b = $bal[$r['user_id'].'-'.$r['leave_type_id'].'-'.substr($r['start_date'], 0, 4)] ?? null;
   if (!$b) { return ['No '.$r['type_name'].' balance allocated', $r['status'] === 'pending']; }
   if ($r['status'] !== 'pending') { return [LS::num($b['left']).' '.$r['type_name'].' left', false]; }

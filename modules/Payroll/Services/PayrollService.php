@@ -105,9 +105,18 @@ final class PayrollService {
 
   public static function flexMode(): string { $m = (string) Settings::get('payroll.flex_mode', 'monthly'); return isset(self::FLEX[$m]) ? $m : 'monthly'; }
 
-  /** Overtime multiplier of the hourly rate, or null while overtime pay is off (default). */
+  public const EXTRA = ['leave' => 'Credit them as leave', 'pay' => 'Pay them as extra salary', 'discard' => 'Discard them (no leave, no pay)'];
+  public const EXTRA_SHORT = ['leave' => 'Credited as leave', 'pay' => 'Paid', 'discard' => 'Discarded'];
+
+  /** What happens to hours worked above the expected hours (setting payroll.extra_hours): leave, pay or discard. Not chosen yet: the two older switches decide. */
+  public static function extraMode(): string {
+    $m = feature_on('payroll') ? (string) Settings::get('payroll.extra_hours', '') : '';
+    if (isset(self::EXTRA[$m])) { return $m; }
+    return feature_on('payroll') && Settings::bool('payroll.overtime_enabled', false) ? 'pay' : (Settings::bool('hr.leave.extra_hours_credit', true) ? 'leave' : 'discard'); }
+
+  /** Multiplier of the hourly rate for extra hours, or null unless extra hours are paid. */
   public static function overtimeMultiplier(): ?float {
-    if (!Settings::bool('payroll.overtime_enabled', false)) { return null; }
+    if (self::extraMode() !== 'pay') { return null; }
     $r = (string) Settings::get('payroll.overtime_rate', '1.5');
     if ($r === 'manual') { $v = (float) Settings::get('payroll.overtime_manual', 1); return $v > 0 ? min(10.0, $v) : 1.0; }
     return isset(self::OT_RATES[$r]) ? (float) $r : 1.5; }
@@ -127,7 +136,7 @@ final class PayrollService {
   /**
    * Expected hours per user and date of [from, to] (one query per kind for all users):
    * hours per day × day weight (weekly offs, Saturday half/alternate rule; fixed holidays 0) minus approved PAID leave
-   * (leave fraction × hours per day × weight). Unpaid leave does not reduce expected hours. Dates outside employment
+   * (leave fraction × hours per day × weight). Flexible leave (flex=1, planning only) and unpaid leave do not reduce expected hours. Dates outside employment
    * (before joining, after exit) are null. Returns [uid => ['days' => [Y-m-d => float|null], 'expected' => hours inside
    * employment, 'expected_full' => hours of the whole period, 'scheduled_full' / 'scheduled_in' => hours before leave]].
    */
@@ -139,7 +148,7 @@ final class PayrollService {
     $emp = [];
     foreach (DB::all('SELECT u.id, u.joined_on, ep.exit_date FROM users u LEFT JOIN employee_profiles ep ON ep.user_id=u.id WHERE u.id IN '.DB::in($userIds), $userIds) as $r) { $emp[(int) $r['id']] = [$r['joined_on'] ?: null, $r['exit_date'] ?: null]; }
     $leave = [];
-    foreach (DB::all("SELECT lr.user_id, lr.start_date, lr.end_date, lr.half_day FROM leave_requests lr JOIN leave_types lt ON lt.id=lr.leave_type_id WHERE lr.status='approved' AND lt.paid=1 AND lr.start_date<=? AND lr.end_date>=? AND lr.user_id IN ".DB::in($userIds), [$to, $from, ...$userIds]) as $l) {
+    foreach (DB::all("SELECT lr.user_id, lr.start_date, lr.end_date, lr.half_day FROM leave_requests lr JOIN leave_types lt ON lt.id=lr.leave_type_id WHERE lr.status='approved' AND lr.flex=0 AND lt.paid=1 AND lr.start_date<=? AND lr.end_date>=? AND lr.user_id IN ".DB::in($userIds), [$to, $from, ...$userIds]) as $l) {
       $u = (int) $l['user_id'];
       for ($t = strtotime(max($l['start_date'], $from)), $e = strtotime(min($l['end_date'], $to)); $t <= $e; $t = strtotime('+1 day', $t)) { $d = date('Y-m-d', $t); $leave[$u][$d] = min(1.0, ($leave[$u][$d] ?? 0.0) + ($l['half_day'] ? 0.5 : 1.0)); } }
     $dates = [];

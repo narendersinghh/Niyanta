@@ -30,6 +30,12 @@ use Core\{DB, Settings, WorkWeek};
  *   ledger entry and adds it to used; re-running for the same user+period first reverses that period's earlier shortage use
  *   (so a regenerated draft run replaces it). When setting hr.leave.shortage_cover is off or the leave feature is off it returns
  *   0 days (and, with $commit, still reverses an earlier cover). shortageRevert($userId, $period) undoes it (e.g. deleted run).
+ *   A year already closed (carried forward) is charged in the next year's balance.
+ *
+ * Flexible hours (payroll.flex_mode month or week, salary from tracked time, shortage cover on; see flexible()): the expected hours of a month
+ * never change with leave or with the days worked. Leave can be asked for any date and is for approval and planning (leave_requests.flex=1): no
+ * balance is needed or charged on approval. After the month, hours not made up are taken from leave, requested or not: by payroll for monthly
+ * salaries, by settleLeave() for everyone else who tracks time. With fixed daily hours leave is charged on approval, as before.
  */
 final class LeaveService {
   public const OPTIONAL_CODE = 'OH';
@@ -39,9 +45,19 @@ final class LeaveService {
   public const EMPLOYMENT = ['full_time' => 'Full-time', 'part_time' => 'Part-time', 'contract' => 'Contract', 'intern' => 'Intern', 'consultant' => 'Consultant'];
   public const KINDS = ['opening' => 'Opening balance', 'allocation' => 'Yearly allocation', 'accrual' => 'Monthly accrual', 'adjustment' => 'Adjustment', 'usage' => 'Leave taken', 'carry_forward' => 'Carry forward', 'expiry' => 'Expired', 'shortage' => 'Hours shortage cover', 'reversal' => 'Leave returned', 'extra_hours' => 'Extra hours credit'];
   public const DAY_NAMES = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
+  /** Shown wherever flexible leave is requested or approved. */
+  public const FLEX_NOTE = 'Flexible hours: no balance is used now. Hours made up on any other day of the month cost nothing; hours still missing at month end are taken from paid leave, whether or not leave was requested.';
   private static array $holidays = [];
   private static ?array $weekend = null;
   private static array $sched = [];
+  /** Test hook: forces flexible() on or off. */
+  public static ?bool $flexible = null;
+
+  /** Flexible hours are in use: leave is for planning only and the month's expected hours stay the same (see the class docblock). */
+  public static function flexible(): bool {
+    if (self::$flexible !== null) { return self::$flexible; }
+    $P = \Modules\Payroll\Services\PayrollService::class;
+    return feature_on('leave') && feature_on('payroll') && class_exists($P) && $P::flexMode() !== 'daily' && $P::trackedSalary() && $P::shortageOn(); }
 
   /** Parse an ISO-N csv ("6,7") into sorted unique day numbers. */
   public static function parseDays(?string $csv): array {
@@ -136,8 +152,17 @@ final class LeaveService {
     if ($half) { return $from === $to && self::isWorkingDay($from) ? 0.5 : 0.0; }
     return self::workingDays($from, $to); }
 
-  /** Days a request of a specific employee consumes (uses their own weekly off days). */
-  public static function requestDaysFor(int $userId, string $from, string $to, bool $half): float {
+  /** Leave days of [$a, $b] inside a flexible request [$from, $to]: every working day counts 1 (Saturday too); a request only on off days or holidays counts its dates. */
+  private static function flexDays(int $userId, string $from, string $to, string $a, string $b): float {
+    $work = 0; $in = 0; $all = 0;
+    for ($t = strtotime($from), $e = strtotime($to); $t <= $e; $t = strtotime('+1 day', $t)) {
+      $d = date('Y-m-d', $t); $w = self::isWorkingDayFor($userId, $d); $here = $d >= $a && $d <= $b;
+      $work += $w ? 1 : 0; $in += $w && $here ? 1 : 0; $all += $here ? 1 : 0; }
+    return (float) ($work ? $in : $all); }
+
+  /** Days a request of a specific employee consumes (uses their own weekly off days). $flex: count as flexible leave (null = the current setting). */
+  public static function requestDaysFor(int $userId, string $from, string $to, bool $half, ?bool $flex = null): float {
+    if ($flex ?? self::flexible()) { return $half ? ($from === $to ? 0.5 : 0.0) : self::flexDays($userId, $from, $to, $from, $to); }
     if ($half) { return $from === $to && self::isWorkingDayFor($userId, $from) ? 0.5 : 0.0; }
     return self::workingDaysFor($userId, $from, $to); }
 
@@ -148,7 +173,7 @@ final class LeaveService {
   public static function approvedLeaveDaysMany(array $userIds, string $from, string $to, ?bool $paid = null): array {
     $userIds = array_values(array_unique(array_map('intval', $userIds)));
     if (!$userIds) { return []; }
-    $sql = 'SELECT lr.user_id, lr.start_date, lr.end_date, lr.days FROM leave_requests lr JOIN leave_types t ON t.id=lr.leave_type_id WHERE lr.user_id IN '.DB::in($userIds)." AND lr.status='approved' AND lr.start_date<=? AND lr.end_date>=?";
+    $sql = 'SELECT lr.user_id, lr.start_date, lr.end_date, lr.days, lr.flex FROM leave_requests lr JOIN leave_types t ON t.id=lr.leave_type_id WHERE lr.user_id IN '.DB::in($userIds)." AND lr.status='approved' AND lr.start_date<=? AND lr.end_date>=?";
     $p = [...$userIds, $to, $from];
     if ($paid !== null) { $sql .= ' AND t.paid=?'; $p[] = $paid ? 1 : 0; }
     $out = array_fill_keys($userIds, 0.0);
@@ -160,6 +185,7 @@ final class LeaveService {
   public static function portion(array $r, string $from, string $to): float {
     $days = (float) $r['days'];
     if ($r['start_date'] >= $from && $r['end_date'] <= $to) { return $days; }
+    if (!empty($r['flex']) && isset($r['user_id'])) { return self::flexDays((int) $r['user_id'], $r['start_date'], $r['end_date'], $from, $to); }
     $sc = isset($r['user_id']) ? self::scheduleFor((int) $r['user_id']) : ['off_days' => self::weekendDays(), 'saturday' => WorkWeek::companyRule()];
     $off = $sc['off_days'];
     $full = self::countDays($r['start_date'], $r['end_date'], $off, $sc['saturday']);
@@ -186,7 +212,8 @@ final class LeaveService {
       FROM leave_types t LEFT JOIN leave_balances b ON b.leave_type_id=t.id AND b.user_id=? AND b.year=?
       LEFT JOIN (SELECT leave_type_id, SUM(days) AS pending FROM leave_requests WHERE user_id=? AND status='pending' AND start_date BETWEEN ? AND ? GROUP BY leave_type_id) p ON p.leave_type_id=t.id
       WHERE t.active=1 ORDER BY t.paid DESC, t.code=? DESC, t.id", [$userId, $year, $userId, "$year-01-01", "$year-12-31", self::PAID_CODE]);
-    foreach ($rows as &$r) { $r['available'] = round((float) $r['allocated'] - (float) $r['used'] - (float) $r['pending'], 2); }
+    $flex = self::flexible(); /* flexible leave is not charged on approval: pending requests reserve nothing */
+    foreach ($rows as &$r) { if ($flex) { $r['pending'] = 0; } $r['available'] = round((float) $r['allocated'] - (float) $r['used'] - (float) $r['pending'], 2); }
     return $rows; }
 
   /** Whether a leave type applies to an employment type (empty list = everyone). */
@@ -264,8 +291,8 @@ final class LeaveService {
         if ($amt !== null) { $n++; $total += $amt; } } }
     return ['credited' => $n, 'days' => round($total, 2)]; }
 
-  /** Extra-hours credit is on, the minimum extra time (hours) and the leave type it goes to (the paid type that covers shortages). */
-  public static function extraOn(): bool { return Settings::bool('hr.leave.extra_hours_credit', true) && (!function_exists('feature_on') || feature_on('leave')) && class_exists(\Modules\Payroll\Services\PayrollService::class); }
+  /** Extra hours become leave (PayrollService::extraMode()), the minimum extra time (hours) and the leave type it goes to (the paid type that covers shortages). */
+  public static function extraOn(): bool { $P = \Modules\Payroll\Services\PayrollService::class; return feature_on('leave') && class_exists($P) && $P::extraMode() === 'leave'; }
   public static function extraMin(): float { return max(0.5, min(100.0, (float) (Settings::get('hr.leave.extra_hours_min', 3.5) ?: 3.5))); }
 
   /**
@@ -368,8 +395,9 @@ final class LeaveService {
       self::ledger($userId, $typeId, $year, 'adjustment', $delta, null, null, $reason, $by);
       return $alloc; }); }
 
-  /** Book an approved request against the balance (used += days) with a ledger entry. Call inside the approval transaction. */
+  /** Book an approved request against the balance (used += days) with a ledger entry; flexible leave (flex=1) is not charged. Call inside the approval transaction. */
   public static function recordUsage(array $lr, ?int $by = null): void {
+    if (!empty($lr['flex'])) { return; }
     $year = (int) substr($lr['start_date'], 0, 4);
     DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,?) ON DUPLICATE KEY UPDATE used=used+VALUES(used)', [$lr['user_id'], $lr['leave_type_id'], $year, $lr['days']]);
     self::ledger((int) $lr['user_id'], (int) $lr['leave_type_id'], $year, 'usage', -(float) $lr['days'], null, (int) $lr['id'], date('d M', strtotime($lr['start_date'])).($lr['end_date'] !== $lr['start_date'] ? ' - '.date('d M', strtotime($lr['end_date'])) : '').((int) ($lr['half_day'] ?? 0) ? ' (half day)' : ''), $by); }
@@ -393,7 +421,7 @@ final class LeaveService {
 
   /** Balance problem for a paid request, or null when it fits (available = allocated - used - pending). */
   public static function balanceError(int $userId, array $t, int $year, float $days): ?string {
-    if ((int) $t['paid'] !== 1) { return null; }
+    if ((int) $t['paid'] !== 1 || self::flexible()) { return null; }
     $bal = array_column(self::balances($userId, $year), null, 'id')[(int) $t['id']] ?? null;
     if (!$bal || !$bal['allocated_row']) { return $t['allowance'] === 'monthly' ? 'You have no '.$t['name'].' balance for '.$year.' yet. It builds up by '.self::num($t['monthly_accrual']).' day(s) every month.' : 'No '.$t['name'].' balance has been allocated to you for '.$year.'. Contact HR.'; }
     if ($days > (float) $bal['available']) { return 'Insufficient '.$t['name'].' balance: '.self::num($bal['available']).' day(s) available (incl. pending requests), '.self::num($days).' requested.'; }
@@ -425,7 +453,7 @@ final class LeaveService {
     if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) { throw new \InvalidArgumentException('Period must be Y-m.'); }
     $on = Settings::bool('hr.leave.shortage_cover', true) && (!function_exists('feature_on') || feature_on('leave'));
     $year = (int) substr($period, 0, 4);
-    $fn = static function () use ($userId, $period, $shortageHours, $hoursPerDay, $commit, $on, $year): array {
+    $fn = static function () use ($userId, $period, $shortageHours, $hoursPerDay, $commit, $on, $year): array { /* $year is by value: changed locally only */
       $prev = DB::all("SELECT id, leave_type_id, year, days FROM leave_ledger WHERE user_id=? AND kind='shortage' AND period=?".($commit ? ' FOR UPDATE' : ''), [$userId, $period]);
       $t = self::shortageType();
       $out = ['days' => 0.0, 'hours' => 0.0, 'type_id' => $t ? (int) $t['id'] : null, 'balance_after' => 0.0];
@@ -433,11 +461,13 @@ final class LeaveService {
         foreach ($prev as $p) { DB::query('UPDATE leave_balances SET used=GREATEST(0, used-?) WHERE user_id=? AND leave_type_id=? AND year=?', [-(float) $p['days'], $userId, $p['leave_type_id'], $p['year']]); DB::delete('leave_ledger', 'id=?', [$p['id']]); }
         $prev = []; }
       if (!$t) { return $out; }
+      /* December is settled in January: the closed year's remainder already moved to the next year */
+      if ($t['carry_forward'] !== 'none' && DB::value("SELECT 1 FROM leave_ledger WHERE user_id=? AND leave_type_id=? AND year=? AND kind IN ('carry_forward','expiry') AND period=? LIMIT 1", [$userId, $t['id'], $year, (string) ($year + 1)])) { $year++; }
       $b = DB::first('SELECT allocated, used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=?'.($commit ? ' FOR UPDATE' : ''), [$userId, $t['id'], $year]) ?? ['allocated' => 0, 'used' => 0];
       $back = 0.0;
       foreach ($prev as $p) { if ((int) $p['leave_type_id'] === (int) $t['id'] && (int) $p['year'] === $year) { $back += -(float) $p['days']; } }
       $used = (float) $b['used'] - $back;
-      $pending = (float) DB::value("SELECT COALESCE(SUM(days),0) FROM leave_requests WHERE user_id=? AND leave_type_id=? AND status='pending' AND start_date BETWEEN ? AND ?", [$userId, $t['id'], "$year-01-01", "$year-12-31"]);
+      $pending = self::flexible() ? 0.0 : (float) DB::value("SELECT COALESCE(SUM(days),0) FROM leave_requests WHERE user_id=? AND leave_type_id=? AND status='pending' AND start_date BETWEEN ? AND ?", [$userId, $t['id'], "$year-01-01", "$year-12-31"]);
       $avail = (float) $b['allocated'] - $used - $pending;
       $need = $on && $shortageHours > 0 && $hoursPerDay > 0 ? round($shortageHours / $hoursPerDay * 2) / 2 : 0.0;
       $days = max(0.0, min($need, floor(max(0.0, $avail) * 2) / 2));
@@ -450,6 +480,55 @@ final class LeaveService {
         self::ledger($userId, (int) $t['id'], $year, 'shortage', -$days, $period, null, self::num($out['hours']).' h short in '.date('M Y', strtotime($period.'-01')).' covered ('.self::num($hoursPerDay).' h per day)'); }
       return $out; };
     return $commit ? DB::transaction($fn) : $fn(); }
+
+  /**
+   * Flexible hours: settle a past month (Y-m) for people payroll does not settle (no monthly salary set). Hours still missing after grace time are
+   * taken from the shortage-cover type in half days, up to the balance, whether or not leave was requested; hours made up on other days (a
+   * Sunday, longer days) cost nothing. People who never tracked time are skipped. Months before hr.leave.auto_shortage_from (when the rule
+   * started) and months settled after flexible hours were switched off only charge flexible leave taken (or what was charged already).
+   * Idempotent: a later run corrects the month's entry (time approved late). $commit=false only previews.
+   * Returns [uid => ['taken' => leave days, 'short' => hours, 'days' => charged, 'before' => charged earlier]] of the changes.
+   */
+  public static function settleLeave(string $ym, ?array $userIds = null, bool $commit = true): array {
+    $P = \Modules\Payroll\Services\PayrollService::class;
+    if (!class_exists($P) || !preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $ym) || $ym >= date('Y-m') || !($t = self::shortageType())) { return []; }
+    $from = $ym.'-01'; $to = date('Y-m-t', strtotime($from)); $in = ''; $ids = [];
+    if ($userIds !== null) { $ids = array_values(array_unique(array_map('intval', $userIds))); if (!$ids) { return []; } $in = ' AND x.user_id IN '.DB::in($ids); }
+    $taken = [];
+    foreach (DB::all("SELECT x.user_id, x.start_date, x.end_date, x.days, x.flex FROM leave_requests x JOIN leave_types t ON t.id=x.leave_type_id WHERE x.status='approved' AND x.flex=1 AND t.paid=1 AND x.start_date<=? AND x.end_date>=?".$in, [$to, $from, ...$ids]) as $r) {
+      $taken[(int) $r['user_id']] = ($taken[(int) $r['user_id']] ?? 0.0) + self::portion($r, $from, $to); }
+    $had = array_map('floatval', DB::pairs("SELECT x.user_id, -SUM(x.days) FROM leave_ledger x WHERE x.kind='shortage' AND x.period=?".$in.' GROUP BY x.user_id', [$ym, ...$ids]));
+    $flex = self::flexible(); $auto = $flex && $ym >= (string) Settings::get('hr.leave.auto_shortage_from', '9999-12'); $track = [];
+    if ($auto) {
+      $sql = "SELECT x.id AS user_id, COALESCE(p.employment_type,'full_time') AS et FROM users x LEFT JOIN employee_profiles p ON p.user_id=x.id WHERE x.status='active' AND (x.joined_on IS NULL OR x.joined_on<=?) AND EXISTS (SELECT 1 FROM time_entries e WHERE e.user_id=x.id AND e.started_at<=?)".str_replace('x.user_id', 'x.id', $in);
+      foreach (DB::all($sql, [$to, $to.' 23:59:59', ...$ids]) as $r) { if (self::typeAllows($t, $r['et'])) { $track[(int) $r['user_id']] = true; } } }
+    $all = array_keys($taken + $had + $track);
+    if (!$all) { return []; }
+    $pay = array_map('intval', array_column(array_filter($P::effectiveCompensations($from, $to), static fn ($c) => $c['pay_type'] === 'monthly'), 'user_id'));
+    $pay = array_merge($pay, array_map('intval', DB::column("SELECT s.user_id FROM payslips s JOIN payroll_runs r ON r.id=s.run_id WHERE r.period_month=? AND s.pay_type='monthly'", [$from])));
+    if (!($all = array_values(array_diff($all, $pay)))) { return []; }
+    $plan = $P::hoursPlan($all, $from, $to); $worked = $P::approvedHoursByDay($all, $from, $to); $hpd = $P::hoursPerDay($all); $grace = $P::graceSettings($all);
+    $mode = $P::flexMode() === 'weekly' ? 'weekly' : 'monthly'; $out = [];
+    foreach ($all as $u) {
+      $x = $P::payable($plan[$u]['days'] ?? [], $worked[$u] ?? [], $mode); $h = (float) ($hpd[$u] ?? self::companyHours()); $before = $had[$u] ?? 0.0;
+      $short = round(max(0.0, $x['expected'] - $x['payable'] - $P::graceMinutes($grace[$u] ?? null) / 60), 2);
+      $cap = isset($track[$u]) ? $short : min($short, max($taken[$u] ?? 0.0, $flex && !$auto ? 0.0 : $before) * $h);
+      $days = self::shortageCover($u, $ym, $cap, $h, false)['days'];
+      if (abs($days - $before) < 0.001) { continue; }
+      $out[$u] = ['taken' => $taken[$u] ?? 0.0, 'short' => $short, 'days' => $days, 'before' => $before];
+      if (!$commit) { continue; }
+      self::shortageCover($u, $ym, $cap, $h, true);
+      $m = date('M Y', strtotime($from)); $n = $t['name'];
+      \Core\Notify::user($u, $days > $before ? self::num($days - $before).' day(s) of '.$n.' used for '.$m : self::num($before - $days).' day(s) of '.$n.' returned for '.$m,
+        'Worked '.self::num($x['worked']).' h of the expected '.self::num($x['expected']).' h in '.$m.'. In total '.self::num($days).' day(s) are taken from your balance for this month.', '/hr/leave/ledger', false, 'plane'); }
+    return $out; }
+
+  /** Cron (daily): during the first 10 days of a month, take last month's missing hours from leave; later runs correct it for time approved late. */
+  public static function settleCron(): string {
+    if ((int) date('j') > 10) { return 'Waiting for next month'; }
+    $ym = date('Y-m', strtotime('first day of last month'));
+    $r = self::settleLeave($ym);
+    return $r ? 'Settled missing hours of '.count($r).' people for '.$ym : 'Nothing to settle for '.$ym; }
 
   /** Undo the shortage cover of a period (e.g. a deleted payroll run). Returns the days given back. */
   public static function shortageRevert(int $userId, string $period): float {

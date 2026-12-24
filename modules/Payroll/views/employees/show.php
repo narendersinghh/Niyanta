@@ -52,7 +52,7 @@ $num = static fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
         <?php if ($hl): ?>
         <div class="pay-line"><span>Flexible hours</span><span><?= e(PayrollService::FLEX_SHORT[$est['flex_mode']] ?? '') ?></span></div>
         <?php if ($current['pay_type'] === 'monthly'): ?><div class="pay-line"><span>Grace time</span><span><?= e(PayrollService::graceLabel($grace)) ?></span></div><?php endif ?>
-        <div class="pay-line"><span>Overtime</span><span><?= ($m = PayrollService::overtimeMultiplier()) ? 'Paid at '.e(PayrollService::multLabel($m)) : 'Not paid' ?></span></div>
+        <div class="pay-line"><span>Extra hours</span><span><?= e(($m = PayrollService::overtimeMultiplier()) ? 'Paid at '.PayrollService::multLabel($m) : PayrollService::EXTRA_SHORT[PayrollService::extraMode()]) ?></span></div>
         <div class="pay-line"><span>Expected hours</span><span><?= e($hn($est['expected_hours'])) ?></span></div>
         <div class="pay-line"><span><?= $current['pay_type'] === 'hourly' ? 'Hourly rate' : 'Hourly rate this month' ?></span><span><?= e(money(round((float) $est['hour_rate'], 2))) ?></span></div>
         <div class="pay-line"><span>Worked so far (approved)</span><span><?= e($hn($est['worked_hours'])) ?></span></div>
@@ -63,7 +63,7 @@ $num = static fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
         <?php endif ?>
         <div class="pay-line total"><span>Base pay so far</span><span><?= e(money((float) $est['base_pay'] + (float) $est['overtime_pay'])) ?></span></div>
       </div>
-      <p class="xs muted mt mb0"><?= $hl ? 'Expected hours: hours per day on the work schedule for each working day (Saturday rule and fixed holidays applied) minus approved paid leave. Allowances and deductions are added in the payroll run.' : (PayrollService::hoursPay() ? 'Salary from tracked time is off in Payroll settings: the salary is paid in full minus unpaid leave days.' : 'Attendance & time tracking is switched off: the salary is paid in full minus unpaid leave days.') ?><?php if (can('__super_admin')): ?> <a href="<?= e(url('/admin/settings/payroll')) ?>">Payroll settings</a><?php endif ?></p>
+      <p class="xs muted mt mb0"><?= $hl ? 'Expected hours: hours per day on the work schedule for each working day (Saturday rule and fixed holidays applied)'.(PayrollService::flexMode() === 'daily' ? ' minus approved paid leave' : '; with flexible hours, leave does not change them').'. Allowances and deductions are added in the payroll run.' : (PayrollService::hoursPay() ? 'Salary from tracked time is off in Payroll settings: the salary is paid in full minus unpaid leave days.' : 'Attendance & time tracking is switched off: the salary is paid in full minus unpaid leave days.') ?><?php if (can('__super_admin')): ?> <a href="<?= e(url('/admin/settings/payroll')) ?>">Payroll settings</a><?php endif ?></p>
     </div>
     <?php endif ?>
     <div class="card">

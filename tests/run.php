@@ -50,6 +50,7 @@ function http(string $method, string $path, array $post = [], bool $csrf = true)
   catch (Throwable $e) { return new Core\Response($e::class.': '.$e->getMessage(), 599); } }
 
 $filter = $argv[1] ?? '';
+\Modules\Hr\Services\LeaveService::$flexible = false; /* leave tests cover fixed hours; FlexLeaveTest turns flexible leave on */
 $files = array_merge(glob(__DIR__.'/*Test.php') ?: [], glob(NY_ROOT.'/modules/*/tests/*Test.php') ?: []);
 $pass = 0; $fail = 0;
 foreach ($files as $f) {

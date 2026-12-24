@@ -202,10 +202,10 @@ final class AttendanceService {
     if (Modules::enabled('hr') && class_exists(\Modules\Hr\Services\LeaveService::class)) { return \Modules\Hr\Services\LeaveService::isHoliday($date); }
     return (bool) DB::value('SELECT 1 FROM holidays WHERE holiday_date=? AND optional=0 LIMIT 1', [$date]); }
 
-  /** Approved leave per user per day in a range: [uid][Y-m-d] => 1 | 0.5. $uids null = everyone. */
-  public static function leaveMap(?array $uids, string $from, string $to): array {
+  /** Approved leave per user per day in a range: [uid][Y-m-d] => 1 | 0.5. $uids null = everyone. $charged: only leave that lowers expected hours (not flexible leave). */
+  public static function leaveMap(?array $uids, string $from, string $to, bool $charged = false): array {
     if ($uids === []) { return []; }
-    $sql = "SELECT user_id, start_date, end_date, half_day FROM leave_requests WHERE status='approved' AND start_date<=? AND end_date>=?";
+    $sql = "SELECT user_id, start_date, end_date, half_day FROM leave_requests WHERE status='approved' AND start_date<=? AND end_date>=?".($charged ? ' AND flex=0' : '');
     $p = [$to, $from];
     if ($uids !== null) { $sql .= ' AND user_id IN '.DB::in($uids); array_push($p, ...$uids); }
     $out = [];
