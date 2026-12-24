@@ -146,8 +146,11 @@ class Api {
     /* not Niyanta's answer (an HTML page, or an error without Niyanta's message): something between this computer and the
        workspace answered. Treated like no connection (status 0, offline): the data stays queued and is sent later. */
     if (r.status < 500 && (data === null || (bad && r.status !== 408 && r.status !== 429 && !(data && typeof data.error === 'string')))) {
-      const code = `HTTP_${r.status}${data === null ? '_PAGE' : ''}`;
-      const msg = r.status === 404 && !this.token ? 'This address is not a Niyanta workspace (or time tracking is not installed).' : `Cannot reach your workspace: something between this computer and the server (firewall, antivirus, proxy, a Wi-Fi login page or the hosting firewall) answered instead of Niyanta. Tracking data is kept and sent when it gets through. (Error: ${code})`;
+      /* the hosting CDN's own firewall (Hostinger: server hcdn / x-hcdn-request-id) refused the request before it reached Niyanta,
+         usually because the address it came from (a free VPN exit, a shared mobile address) has a bad reputation */
+      const cdn = !!(r.headers['x-hcdn-request-id'] || /hcdn|cloudflare/i.test(r.headers.server || '')) && r.status === 403;
+      const code = cdn ? 'HTTP_403_HOSTING_FIREWALL' : `HTTP_${r.status}${data === null ? '_PAGE' : ''}`;
+      const msg = cdn ? `Cannot reach your workspace: the hosting firewall refused the address this computer connects from. This happens with free VPNs and some shared networks. Turn the VPN off or switch its location; tracking data is kept and sent when it gets through. (Error: ${code})` : r.status === 404 && !this.token ? 'This address is not a Niyanta workspace (or time tracking is not installed).' : `Cannot reach your workspace: something between this computer and the server (firewall, antivirus, proxy, a Wi-Fi login page or the hosting firewall) answered instead of Niyanta. Tracking data is kept and sent when it gets through. (Error: ${code})`;
       logNet(url, code, msg);
       throw new ApiError(msg, 0, { code: 'not_json', foreign: true, http: r.status, detail: text.slice(0, 200) }); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
