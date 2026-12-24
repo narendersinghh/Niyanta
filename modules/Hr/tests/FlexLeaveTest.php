@@ -33,6 +33,20 @@ return [
     assert_eq([$short], array_keys($r)); assert_eq(2.0, (float) $r[$short]['days']);
     assert_eq(2.0, (float) DB::value('SELECT used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=?', [$short, $t, $y]));
     assert_eq([], LeaveService::settleLeave($ym, [$short, $full, $never]), 'idempotent'); }),
+  'work on a leave day removes the leave for that day only, half days once more than the other half is worked' => $flex(function () use ($type): void {
+    assert_eq([['2026-12-21', '2026-12-21'], ['2026-12-23', '2026-12-23']], LeaveChanges::without('2026-12-21', '2026-12-23', ['2026-12-22'])); assert_eq([], LeaveChanges::without('2026-12-21', '2026-12-21', ['2026-12-21']));
+    $old = (string) \Core\Settings::get('hr.leave.auto_shortage_from', '2026-12'); \Core\Settings::set('hr.leave.auto_shortage_from', date('Y-m', strtotime('first day of last month')));
+    $u = make_user('employee', 'flex6@unit.test', ['joined_on' => '2020-01-01']); $v = make_user('employee', 'flex7@unit.test', ['joined_on' => '2020-01-01']); $t = $type(); LeaveService::flush();
+    $mon = date('Y-m-d', strtotime('monday', strtotime(date('Y-m-01', strtotime('first day of last month')).' +7 days'))); $d = static fn (int $n): string => date('Y-m-d', strtotime($mon." +$n days")); $now = date('Y-m-d H:i:s');
+    $leave = static fn (int $who, string $a, string $b, int $half, float $days): int => DB::insert('leave_requests', ['user_id' => $who, 'leave_type_id' => $t, 'start_date' => $a, 'end_date' => $b, 'half_day' => $half, 'days' => $days, 'flex' => 1, 'status' => 'approved', 'created_at' => $now]);
+    $work = static fn (int $who, string $day, float $h): int => DB::insert('time_entries', ['user_id' => $who, 'started_at' => "$day 08:00:00", 'ended_at' => "$day 20:00:00", 'duration_seconds' => (int) ($h * 3600), 'status' => 'approved', 'created_at' => $now]);
+    $long = $leave($u, $d(0), $d(2), 0, 3); $one = $leave($u, $d(3), $d(3), 0, 1); $none = $leave($u, $d(4), $d(4), 0, 1); $h1 = $leave($v, $d(0), $d(0), 1, 0.5); $h2 = $leave($v, $d(1), $d(1), 1, 0.5);
+    $work($u, $d(1), 2); $work($u, $d(3), 1); $work($u, $d(4), 0.1); $hpd = PayrollService::hoursPerDay([$v])[$v]; $work($v, $d(0), $hpd / 2); $work($v, $d(1), $hpd / 2 + 1);
+    assert_eq(3, LeaveChanges::discardWorked([$u, $v]));
+    $get = static fn (int $id): array => DB::first('SELECT start_date, end_date, days, status FROM leave_requests WHERE id=?', [$id]);
+    assert_eq([$d(0), $d(0), 1.0], [$get($long)['start_date'], $get($long)['end_date'], (float) $get($long)['days']]); assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM leave_requests WHERE user_id=? AND start_date=? AND status='approved'", [$u, $d(2)]), 'the rest stays');
+    assert_eq('cancelled', $get($one)['status']); assert_eq('approved', $get($none)['status'], 'a few minutes do not count'); assert_eq('approved', $get($h1)['status'], 'the other half is normal work'); assert_eq('cancelled', $get($h2)['status']);
+    assert_eq(0, LeaveChanges::discardWorked([$u, $v]), 'idempotent'); \Core\Settings::set('hr.leave.auto_shortage_from', $old); }),
   'extra hours: credited as leave, paid or discarded' => function (): void {
     foreach (['leave' => [true, false], 'pay' => [false, true], 'discard' => [false, false]] as $m => [$leave, $pay]) { \Core\Settings::set('payroll.extra_hours', $m); assert_eq($leave, LeaveService::extraOn(), $m); assert_eq($pay, PayrollService::overtimeMultiplier() !== null, $m); }
     \Core\Settings::set('payroll.extra_hours', 'leave'); },

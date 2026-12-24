@@ -62,7 +62,9 @@ final class LeaveChanges {
   public static function giveBack(array $lr, ?int $by, string $note): void {
     if (!empty($lr['flex'])) { return; } /* flexible leave was never charged */
     $year = (int) substr($lr['start_date'], 0, 4);
-    DB::query('UPDATE leave_balances SET used=GREATEST(0, used-?) WHERE user_id=? AND leave_type_id=? AND year=?', [$lr['days'], $lr['user_id'], $lr['leave_type_id'], $year]);
+    /* the year was already carried forward: the days go to the next year's balance */
+    if (LeaveService::yearClosed((int) $lr['user_id'], (int) $lr['leave_type_id'], $year)) { $year++; DB::query('UPDATE leave_balances SET allocated=allocated+? WHERE user_id=? AND leave_type_id=? AND year=?', [$lr['days'], $lr['user_id'], $lr['leave_type_id'], $year]); }
+    else { DB::query('UPDATE leave_balances SET used=GREATEST(0, used-?) WHERE user_id=? AND leave_type_id=? AND year=?', [$lr['days'], $lr['user_id'], $lr['leave_type_id'], $year]); }
     LeaveService::ledger((int) $lr['user_id'], (int) $lr['leave_type_id'], $year, 'reversal', (float) $lr['days'], null, (int) $lr['id'], $note, $by); }
 
   /** Flexible leave of a past month changed: settle its months again (people paid by payroll are settled when their payslip is generated). */
@@ -72,6 +74,76 @@ final class LeaveChanges {
     foreach ($todo as $m => $ids) {
       try { LeaveService::settleLeave($m, $ids); }
       catch (\Throwable $e) { \Core\ErrorLog::exception($e); } } }
+
+  /** Worked time (seconds) on a leave day from which the leave counts as not taken: a tracker started by mistake does not remove it. */
+  public const WORKED_MIN = 900;
+
+  /** The parts of [$from, $to] left without the worked dates: [[from, to], ...] (pure). */
+  public static function without(string $from, string $to, array $worked): array {
+    $out = []; $s = null; $prev = null;
+    for ($t = strtotime($from), $e = strtotime($to); $t <= $e; $t = strtotime('+1 day', $t)) {
+      $d = date('Y-m-d', $t);
+      if (in_array($d, $worked, true)) { if ($s) { $out[] = [$s, $prev]; $s = null; } }
+      else { $s ??= $d; }
+      $prev = $d; }
+    if ($s) { $out[] = [$s, $prev]; }
+    return $out; }
+
+  /**
+   * Flexible hours: someone who worked on a leave day did not take that day. The worked days are removed from pending and approved requests
+   * (all days worked: the request is cancelled; a day inside a longer leave: the rest stays, in two requests if needed) and leave charged on
+   * approval (flex=0) goes back to the balance. Worked = at least WORKED_MIN of approved time; for a half day, that much more than the other
+   * half of the day. Time tracked today before the request was made does not remove it. The worked hours themselves always count.
+   * Looks at last month and this month, never before hr.leave.auto_shortage_from. Returns the number of changed requests.
+   */
+  public static function discardWorked(?array $userIds = null): int {
+    if (!LeaveService::flexible() || !feature_on('attendance') || $userIds === []) { return 0; }
+    $today = date('Y-m-d'); $from = max(date('Y-m-d', strtotime('first day of last month')), (string) \Core\Settings::get('hr.leave.auto_shortage_from', '9999-12').'-01');
+    if ($from > $today) { return 0; }
+    $rows = DB::all("SELECT lr.id, DATE(t.started_at) AS d, SUM(t.duration_seconds) AS s FROM leave_requests lr JOIN time_entries t ON t.user_id=lr.user_id AND t.started_at>=lr.start_date AND t.started_at>=? AND t.started_at<lr.end_date + INTERVAL 1 DAY AND t.status='approved' AND (t.started_at<? OR t.started_at>=lr.created_at)
+      WHERE lr.status IN ('pending','approved') AND lr.start_date<=? AND lr.end_date>=?".($userIds ? ' AND lr.user_id IN '.DB::in($userIds) : '').' GROUP BY lr.id, DATE(t.started_at) HAVING s>=?', [$from, $today, $today, $from, ...array_map('intval', $userIds ?? []), self::WORKED_MIN]);
+    $by = []; $n = 0; $again = [];
+    foreach ($rows as $r) { $by[(int) $r['id']][$r['d']] = (int) $r['s']; }
+    foreach ($by as $id => $worked) {
+      $res = DB::transaction(static function () use ($id, $worked): ?array {
+        $lr = self::find($id, true);
+        if (!$lr || !in_array($lr['status'], ['pending', 'approved'], true)) { return null; }
+        $uid = (int) $lr['user_id']; $flex = (bool) $lr['flex']; $approved = $lr['status'] === 'approved'; $now = date('Y-m-d H:i:s');
+        if ((int) $lr['half_day']) { /* the other half of the day is normal work */
+          $s = LeaveService::scheduleFor($uid); $w = \Core\WorkWeek::weight($lr['start_date'], $s['off_days'], $s['saturday'] ?? 'full');
+          if ($worked[$lr['start_date']] < (float) $s['hours_per_day'] * ($w ?: 1) * 1800 + self::WORKED_MIN) { return null; } }
+        $isWork = static function (string $a, string $b) use ($uid): bool { for ($t = strtotime($a); $t <= strtotime($b); $t = strtotime('+1 day', $t)) { if (LeaveService::isWorkingDayFor($uid, date('Y-m-d', $t))) { return true; } } return false; };
+        $parts = self::without($lr['start_date'], $lr['end_date'], array_keys($worked));
+        if ($isWork($lr['start_date'], $lr['end_date'])) { $parts = array_values(array_filter($parts, static fn ($p) => $isWork(...$p))); } /* no leave left over for a weekend alone */
+        $left = 0.0;
+        foreach ($parts as &$p) { $p[2] = LeaveService::requestDaysFor($uid, $p[0], $p[1], false, $flex); $left += $p[2]; }
+        unset($p);
+        $h = LeaveService::num(round(array_sum($worked) / 3600, 1)); $on = implode(', ', array_map(static fn ($d) => fdate($d, 'd M'), array_keys($worked)));
+        $why = 'Worked '.$h.' h on '.$on.', so the leave for '.(count($worked) === 1 ? 'that day' : 'those days').' was removed.';
+        $back = round((float) $lr['days'] - $left, 2);
+        if ($approved && $back > 0) { self::giveBack(['days' => $back] + $lr, null, $why); }
+        if (!$parts) {
+          DB::update('leave_requests', ['status' => 'cancelled', 'cancel_requested_at' => null, 'updated_at' => $now], 'id=?', [$id]);
+          self::event($id, null, 'cancel', $why, ['Status' => [ucfirst($lr['status']), 'Cancelled']]); }
+        else {
+          DB::update('leave_requests', ['start_date' => $parts[0][0], 'end_date' => $parts[0][1], 'days' => $parts[0][2], 'updated_at' => $now], 'id=?', [$id]);
+          self::event($id, null, 'edit', $why, ['Dates' => [self::range($lr['start_date'], $lr['end_date']), implode(' and ', array_map(static fn ($p) => self::range($p[0], $p[1]), $parts))], 'Days' => [LeaveService::num($lr['days']), LeaveService::num($left)]]);
+          foreach (array_slice($parts, 1) as $p) {
+            $new = DB::insert('leave_requests', ['start_date' => $p[0], 'end_date' => $p[1], 'days' => $p[2], 'updated_at' => $now] + array_intersect_key($lr, array_flip(['user_id', 'leave_type_id', 'half_day', 'flex', 'reason', 'status', 'reviewed_by', 'reviewed_at', 'review_note', 'created_by', 'created_at', 'cancel_requested_at', 'cancel_reason'])));
+            self::event((int) $new, null, 'edit', $why.' This is the rest of request #'.$id.'.'); } }
+        return ['lr' => $lr, 'why' => $why, 'left' => $left, 'back' => $approved && !$flex ? $back : 0.0]; });
+      if (!$res) { continue; }
+      $n++; $lr = $res['lr'];
+      Audit::log('hr.leave.worked', 'leave_request', $id, ['user_id' => (int) $lr['user_id'], 'dates' => array_keys($worked), 'from' => (float) $lr['days'], 'to' => $res['left']]);
+      Notify::user((int) $lr['user_id'], $res['left'] > 0 ? 'Your leave was shortened, you worked' : 'Your leave was removed, you worked that day', $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).'. '.$res['why'].' Your hours count.'.($res['back'] > 0 ? ' '.LeaveService::num($res['back']).' day(s) returned to your balance.' : ''), self::url($id), false, 'plane');
+      foreach (array_keys($worked) as $d) { if (substr($d, 0, 7) < date('Y-m')) { $again[substr($d, 0, 7)][] = (int) $lr['user_id']; } } }
+    foreach ($again as $m => $ids) {
+      try { LeaveService::settleLeave($m, $ids); }
+      catch (\Throwable $e) { \Core\ErrorLog::exception($e); } }
+    return $n; }
+
+  /** Cron: see discardWorked(). */
+  public static function discardWorkedCron(): string { $n = self::discardWorked(); return $n ? 'Removed worked days from '.$n.' leave request(s)' : 'No work on leave days'; }
 
   /** Sentence after a cancellation: "N day(s) returned to X.", or that nothing was charged (flexible leave). */
   public static function returned(array $lr, string $to): string { return !empty($lr['flex']) ? 'No balance had been used.' : LeaveService::num($lr['days']).' day(s) returned to '.$to.'.'; }

@@ -46,7 +46,7 @@ final class LeaveService {
   public const KINDS = ['opening' => 'Opening balance', 'allocation' => 'Yearly allocation', 'accrual' => 'Monthly accrual', 'adjustment' => 'Adjustment', 'usage' => 'Leave taken', 'carry_forward' => 'Carry forward', 'expiry' => 'Expired', 'shortage' => 'Hours shortage cover', 'reversal' => 'Leave returned', 'extra_hours' => 'Extra hours credit'];
   public const DAY_NAMES = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
   /** Shown wherever flexible leave is requested or approved. */
-  public const FLEX_NOTE = 'Flexible hours: no balance is used now. Hours made up on any other day of the month cost nothing; hours still missing at month end are taken from paid leave, whether or not leave was requested.';
+  public const FLEX_NOTE = 'Flexible hours: no balance is used now. Hours made up on any other day of the month cost nothing; hours still missing at month end are taken from paid leave, whether or not leave was requested. Working on a leave day removes the leave for that day and the hours count.';
   private static array $holidays = [];
   private static ?array $weekend = null;
   private static array $sched = [];
@@ -151,6 +151,10 @@ final class LeaveService {
   public static function requestDays(string $from, string $to, bool $half): float {
     if ($half) { return $from === $to && self::isWorkingDay($from) ? 0.5 : 0.0; }
     return self::workingDays($from, $to); }
+
+  /** Has this balance year been closed (its remainder already moved to the next year)? Then changes belong to the next year. */
+  public static function yearClosed(int $userId, int $typeId, int $year): bool {
+    return (bool) DB::value("SELECT 1 FROM leave_ledger l JOIN leave_types t ON t.id=l.leave_type_id WHERE l.user_id=? AND l.leave_type_id=? AND l.year=? AND l.kind IN ('carry_forward','expiry') AND l.period=? AND t.carry_forward<>'none' LIMIT 1", [$userId, $typeId, $year, (string) ($year + 1)]); }
 
   /** Leave days of [$a, $b] inside a flexible request [$from, $to]: every working day counts 1 (Saturday too); a request only on off days or holidays counts its dates. */
   private static function flexDays(int $userId, string $from, string $to, string $a, string $b): float {
@@ -335,6 +339,7 @@ final class LeaveService {
   public static function extraHoursCron(): string {
     if ((int) date('j') > 10) { return 'Waiting for next month'; }
     $ym = date('Y-m', strtotime('first day of last month'));
+    LeaveChanges::discardWorked();
     $r = self::creditExtraHours($ym);
     return $r ? 'Credited '.self::num(array_sum(array_column($r, 'days'))).' day(s) of extra hours for '.count($r).' people ('.$ym.')' : 'No extra hours to credit for '.$ym; }
 
@@ -462,7 +467,7 @@ final class LeaveService {
         $prev = []; }
       if (!$t) { return $out; }
       /* December is settled in January: the closed year's remainder already moved to the next year */
-      if ($t['carry_forward'] !== 'none' && DB::value("SELECT 1 FROM leave_ledger WHERE user_id=? AND leave_type_id=? AND year=? AND kind IN ('carry_forward','expiry') AND period=? LIMIT 1", [$userId, $t['id'], $year, (string) ($year + 1)])) { $year++; }
+      if (self::yearClosed($userId, (int) $t['id'], $year)) { $year++; }
       $b = DB::first('SELECT allocated, used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=?'.($commit ? ' FOR UPDATE' : ''), [$userId, $t['id'], $year]) ?? ['allocated' => 0, 'used' => 0];
       $back = 0.0;
       foreach ($prev as $p) { if ((int) $p['leave_type_id'] === (int) $t['id'] && (int) $p['year'] === $year) { $back += -(float) $p['days']; } }
@@ -527,6 +532,7 @@ final class LeaveService {
   public static function settleCron(): string {
     if ((int) date('j') > 10) { return 'Waiting for next month'; }
     $ym = date('Y-m', strtotime('first day of last month'));
+    LeaveChanges::discardWorked();
     $r = self::settleLeave($ym);
     return $r ? 'Settled missing hours of '.count($r).' people for '.$ym : 'Nothing to settle for '.$ym; }
 
