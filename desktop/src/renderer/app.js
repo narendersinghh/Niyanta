@@ -120,33 +120,75 @@
   function renderPickers(st) {
     const on = ui.projectsEnabled;
     $('pickers').classList.toggle('hide', !on);
-    if (!on) return;
+    if (!on) { closePick(); return; }
     const sel = ui.selection || {};
     const key = JSON.stringify([ui.projectsRev, (ui.projects || []).length, sel]);
     if (key !== pickerKey) {
       pickerKey = key;
-      $('project-find-row').classList.toggle('hide', ui.projects.length < 7);
       fillProjects(sel.project_id);
-      fillTasks(sel.task_id); }
+      fillTasks(sel.task_id);
+      if (pickOpen) drawPick(true); }
     const run = st.running;
     const differs = run && ((run.project_id || null) !== (sel.project_id || null) || (run.task_id || null) !== (sel.task_id || null));
     $('switch').classList.toggle('hide', !(st.state === 'tracking' && !ui.remote && differs)); }
 
-  /** Project options matching the search box (the selected project always stays listed). */
+  /* Project and Task: a button that opens a list with a search box on top (#picker, shared by both) */
+  const picked = { project: '', task: '' };
+  let pickOpen = null;
+  let pickAt = -1;
+  const curProject = () => ui.projects.find(x => String(x.id) === picked.project);
+  const pickItems = kind => kind === 'project' ? ui.projects.map(p => ({ id: String(p.id), name: p.name })) : ((curProject() || {}).tasks || []).map(t => ({ id: String(t.id), name: t.title, mine: t.mine }));
+
   function fillProjects(pid) {
-    const q = $('project-find').value.trim().toLowerCase(), cur = pid ? String(pid) : '';
-    const list = ui.projects.filter(p => !q || String(p.id) === cur || p.name.toLowerCase().includes(q));
-    $('project').innerHTML = `<option value="">${q && !list.length ? 'No project matches' : 'No project'}</option>` + list.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
-    $('project').value = cur; }
+    picked.project = pid ? String(pid) : '';
+    const p = curProject();
+    setText('project-val', p ? p.name : 'No project'); $('project').title = p ? p.name : ''; }
 
   function fillTasks(taskId) {
-    const p = ui.projects.find(x => String(x.id) === $('project').value);
-    const tasks = p ? p.tasks : [];
-    $('task').innerHTML = `<option value="">${p ? (tasks.length ? 'No specific task' : 'No open tasks') : 'Select a project first'}</option>` + tasks.map(t => `<option value="${t.id}">${esc(t.title)}${t.mine ? ' (mine)' : ''}</option>`).join('');
+    const p = curProject(), tasks = p ? p.tasks : [], t = tasks.find(x => String(x.id) === String(taskId || ''));
+    picked.task = t ? String(t.id) : '';
+    setText('task-val', t ? t.title : (p ? (tasks.length ? 'No specific task' : 'No open tasks') : 'Select a project first'));
+    $('task').title = t ? t.title : '';
     $('task').disabled = !p || !tasks.length;
-    $('task').value = taskId ? String(taskId) : ''; }
+    if (pickOpen === 'task' && $('task').disabled) closePick(); }
 
-  function currentSel() { return { project_id: +$('project').value || null, task_id: +$('task').value || null }; }
+  /** Entries with every searched word in their name; without a search also "No project" / "No specific task". */
+  function drawPick(keep) {
+    const words = $('picker-q').value.trim().toLowerCase().split(/\s+/).filter(Boolean), cur = picked[pickOpen];
+    const list = pickItems(pickOpen).filter(x => { const n = x.name.toLowerCase(); return words.every(w => n.includes(w)); });
+    if (!words.length) list.unshift({ id: '', name: pickOpen === 'project' ? 'No project' : 'No specific task', none: true });
+    $('picker-list').innerHTML = list.map((x, i) => `<li id="pick-${i}" role="option" data-id="${esc(x.id)}" aria-selected="${x.id === cur}"${x.none ? ' class="none"' : ''}><span>${esc(x.name)}</span>${x.mine ? '<small>mine</small>' : ''}${x.id === cur ? icon('check', 'sm') : ''}</li>`).join('') || `<li class="empty" role="presentation">No ${pickOpen} matches</li>`;
+    markPick(keep ? Math.min(pickAt, list.length - 1) : (words.length ? (list.length ? 0 : -1) : Math.max(0, list.findIndex(x => x.id === cur)))); }
+
+  function markPick(i) {
+    pickAt = i;
+    document.querySelectorAll('#picker-list [role=option]').forEach((el, n) => { el.classList.toggle('at', n === i); if (n === i) el.scrollIntoView({ block: 'nearest' }); });
+    if (i < 0) $('picker-q').removeAttribute('aria-activedescendant'); else $('picker-q').setAttribute('aria-activedescendant', 'pick-' + i); }
+
+  function openPick(kind) {
+    if (pickOpen) closePick();
+    pickOpen = kind;
+    const q = $('picker-q'), box = $('picker'), r = $(kind).getBoundingClientRect(), c = $('pickers').getBoundingClientRect();
+    q.value = ''; q.placeholder = kind === 'project' ? 'Search projects…' : 'Search tasks…'; q.setAttribute('aria-label', q.placeholder.slice(0, -1));
+    const below = innerHeight - r.bottom - 12, above = r.top - 12, down = below >= 240 || below >= above;
+    Object.assign(box.style, { left: c.left + 'px', width: c.width + 'px', maxHeight: Math.min(320, down ? below : above) + 'px', top: down ? r.bottom + 4 + 'px' : 'auto', bottom: down ? 'auto' : innerHeight - r.top + 4 + 'px' });
+    box.classList.remove('hide'); $(kind).setAttribute('aria-expanded', 'true');
+    drawPick(); q.focus(); }
+
+  function closePick(back) {
+    if (!pickOpen) return;
+    const k = pickOpen; pickOpen = null;
+    $('picker').classList.add('hide'); $(k).setAttribute('aria-expanded', 'false');
+    if (back) $(k).focus(); }
+
+  function choosePick(id) {
+    const kind = pickOpen, same = picked[kind] === id;
+    closePick(true);
+    if (same) return;
+    if (kind === 'project') { fillProjects(id); fillTasks(null); } else fillTasks(id);
+    T.select(currentSel()); }
+
+  function currentSel() { return { project_id: +picked.project || null, task_id: +picked.task || null }; }
 
   /** Meeting mode switch: on while tracking; switching it on when not tracking starts (or resumes) tracking first. */
   function renderMeeting(st) {
@@ -486,17 +528,22 @@
   $('si-change').addEventListener('click', () => { wsOpen = true; renderSignin(); $('si-url').focus(); $('si-url').select(); });
   $('si-pw-toggle').addEventListener('click', () => { pwOpen = !pwOpen; renderSignin(); if (pwOpen) $(!$('si-url').value ? 'si-url' : !$('si-email').value ? 'si-email' : 'si-pass').focus(); });
 
-  $('project').addEventListener('change', () => { fillTasks(null); T.select(currentSel()); });
-  $('project-find').addEventListener('input', () => fillProjects($('project').value));
-  /* Enter picks the first match; Down moves to the list */
-  $('project-find').addEventListener('keydown', e => {
-    if (e.key === 'ArrowDown') { e.preventDefault(); $('project').focus(); return; }
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const q = $('project-find').value.trim().toLowerCase(), hit = q && ui.projects.find(p => p.name.toLowerCase().includes(q));
-    if (!hit) return;
-    $('project-find').value = ''; fillProjects(hit.id); $('project').dispatchEvent(new Event('change')); });
-  $('task').addEventListener('change', () => T.select(currentSel()));
+  ['project', 'task'].forEach(k => {
+    $(k).addEventListener('click', () => { if (pickOpen === k) closePick(true); else openPick(k); });
+    $(k).addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openPick(k); } }); });
+  $('picker-q').addEventListener('input', () => drawPick());
+  $('picker-q').addEventListener('keydown', e => {
+    const n = document.querySelectorAll('#picker-list [role=option]').length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) markPick((pickAt + (e.key === 'ArrowDown' ? 1 : -1) + n) % n); }
+    else if (e.key === 'Enter') { e.preventDefault(); const el = $('pick-' + pickAt); if (el) choosePick(el.dataset.id); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePick(true); }
+    else if (e.key === 'Tab') closePick(true); });
+  /* mousedown keeps the focus in the search box */
+  $('picker-list').addEventListener('mousedown', e => e.preventDefault());
+  $('picker-list').addEventListener('click', e => { const el = e.target.closest('[role=option]'); if (el) choosePick(el.dataset.id); });
+  document.addEventListener('pointerdown', e => { if (pickOpen && !e.target.closest('#picker,#' + pickOpen)) closePick(); });
+  document.querySelectorAll('.screen').forEach(el => el.addEventListener('scroll', () => closePick()));
+  window.addEventListener('resize', () => closePick());
   $('switch').addEventListener('click', () => T.switchProject(currentSel()));
   /* Start / Resume while tracking runs on another computer (known, or the server says so): ask, then move it here */
   const askRemote = (kind, r) => { remoteAsk = { kind, device: (r && r.device) || (ui.remote && ui.remote.device) || null }; renderModal(); };

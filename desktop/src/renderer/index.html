@@ -68,9 +68,8 @@
   </section>
 
   <section class="card pickers" id="pickers" aria-label="Project and task">
-    <label class="fld hide" id="project-find-row"><span><svg class="ic sm"><use href="#i-search"/></svg> Find</span><input id="project-find" type="search" placeholder="Search projects…" aria-label="Search projects" autocomplete="off" spellcheck="false"></label>
-    <label class="fld"><span><svg class="ic sm"><use href="#i-folder"/></svg> Project</span><select id="project"></select></label>
-    <label class="fld"><span><svg class="ic sm"><use href="#i-check"/></svg> Task</span><select id="task"></select></label>
+    <div class="fld"><span id="project-lb"><svg class="ic sm"><use href="#i-folder"/></svg> Project</span><button id="project" class="combo" type="button" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="project-lb project-val"><span id="project-val"></span></button></div>
+    <div class="fld"><span id="task-lb"><svg class="ic sm"><use href="#i-check"/></svg> Task</span><button id="task" class="combo" type="button" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="task-lb task-val"><span id="task-val"></span></button></div>
     <button id="switch" class="btn soft block hide" type="button"><svg class="ic sm"><use href="#i-swap"/></svg> Switch to this project</button>
   </section>
 
@@ -136,6 +135,8 @@
   </div>
 </div>
 
+<!-- searchable list of the Project and Task fields -->
+<div id="picker" class="picker hide"><label class="picker-find"><svg class="ic sm"><use href="#i-search"/></svg><input id="picker-q" type="search" role="combobox" aria-expanded="true" aria-controls="picker-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"></label><ul id="picker-list" role="listbox"></ul></div>
 <script src="../shared/status.js"></script>
 <script src="app.js"></script>
 </body>
