@@ -169,7 +169,7 @@ label.lbl,.field>label{display:block;font-size:.82rem;font-weight:650;margin-bot
 select option,select optgroup{background:var(--surface);color:var(--text)}
 .btn.primary .muted,.btn.mint .muted,.btn.danger .muted{color:inherit;opacity:.78;font-weight:500}
 input[type=color]{padding:4px;height:42px}
-/* searchable dropdown list (projects, tasks): opened by app.js on top of a normal select */
+/* searchable dropdown list (clients, projects, tasks): opened by app.js on top of a normal select */
 .sf-pop{position:fixed;inset:auto;margin:0;padding:0;z-index:90;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.2);font-size:.9rem;font-weight:400;text-align:left}
 .sf-pop input[type=search],.sf-pop input[type=search]:focus{flex:none;width:auto;margin:8px 8px 4px;padding:8px 12px;border-radius:10px;box-shadow:none}
 .sf-pop ul{list-style:none;margin:0;padding:4px 6px 6px;overflow-y:auto;min-height:0;overscroll-behavior:contain}

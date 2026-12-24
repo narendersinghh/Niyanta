@@ -66,8 +66,8 @@ if(e.target.tagName==="DIALOG"&&e.target.classList.contains("modal")){const r=e.
 $$("dialog[data-open]").forEach(m=>m.showModal());
 /* auto-submit selects in filter bars */
 d.addEventListener("change",e=>{if(e.target.matches("[data-autosubmit]"))e.target.form.requestSubmit()});
-/* searchable project and task dropdowns: the select stays the field (value, label, validation, change event), its list opens with a search box on top. Any other select: data-find */
-const SF='select[name=project],select[name=project_id],select[name=task_id],select[name=depends_on_id],select[data-find]';let sf=null,sfY=null;
+/* searchable client, project and task dropdowns: the select stays the field (value, label, validation, change event), its list opens with a search box on top. Any other select: data-find */
+const SF='select[name=client],select[name=client_id],select[name=project],select[name=project_id],select[name=task_id],select[name=depends_on_id],select[data-find]';let sf=null,sfY=null;
 const sfOpts=()=>[...sf.el.options].filter(o=>!o.hidden&&!o.disabled&&o.style.display!=="none"),
 sfMark=i=>{sf.at=i;[...sf.ul.children].forEach((x,n)=>{x.classList.toggle("at",n===i);if(n===i&&x.dataset.i)x.scrollIntoView({block:"nearest"})});const x=sf.ul.children[i];x&&x.dataset.i?sf.q.setAttribute("aria-activedescendant",x.id):sf.q.removeAttribute("aria-activedescendant")},
 sfDraw=()=>{const w=sf.q.value.trim().toLowerCase().split(/\s+/).filter(Boolean),l=sfOpts().filter(o=>!w.length||(o.value!==""&&w.every(x=>o.text.toLowerCase().includes(x))));
@@ -77,7 +77,7 @@ sfPlace=()=>{const r=sf.el.getBoundingClientRect(),v=window.visualViewport,H=v?v
 const w=Math.min(Math.max(r.width,270),W-16),b=H-r.bottom-14,t=r.top-14,dn=b>=260||b>=t;Object.assign(sf.box.style,{width:w+"px",left:Math.max(8,Math.min(r.left,W-w-8))+"px",maxHeight:Math.max(150,Math.min(340,dn?b:t))+"px",top:dn?r.bottom+6+"px":"auto",bottom:dn?"auto":innerHeight-r.top+6+"px"})},
 /* userPick: a person chose it (scripts that fill selects send untrusted events too) */
 sfPick=i=>{const{el}=sf,same=el.selectedIndex===i;sfClose(1);if(same)return;el.selectedIndex=i;["input","change"].forEach(t=>el.dispatchEvent(Object.assign(new Event(t,{bubbles:true}),{userPick:true})))},
-sfOpen=(el,c="")=>{sfClose();const box=d.createElement("div"),n=/task|depends/.test(el.name)?" tasks":/project/.test(el.name)?" projects":"";box.className="sf-pop";box.setAttribute("popover","manual");
+sfOpen=(el,c="")=>{sfClose();const box=d.createElement("div"),n=/task|depends/.test(el.name)?" tasks":/project/.test(el.name)?" projects":/client/.test(el.name)?" clients":"";box.className="sf-pop";box.setAttribute("popover","manual");
 box.innerHTML='<input type="search" role="combobox" aria-expanded="true" aria-controls="sf-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search'+n+'…" aria-label="Search'+n+'"><ul id="sf-list" role="listbox"></ul>';
 /* inside the open dialog: everything outside a modal dialog is inert */
 (el.closest("dialog")||d.body).append(box);sf={el,box,q:$("input",box),ul:$("ul",box)};const{q,ul}=sf;el.classList.add("sf-on");if(box.showPopover)box.showPopover();q.value=c;sfPlace();if(!sf)return;sfDraw();q.focus();

@@ -40,9 +40,6 @@ $$("[data-mt-assign]").forEach(pair);$$("#mt-upload form").forEach(pair);
 $$("[data-mt-plan]").forEach(f=>{pair(f);const cs=$("[data-mt-client]",f),box=$("[data-mt-contacts]",f),none=box&&$("[data-mt-nocontacts]",box);
 const contacts=()=>{if(!box)return;const c=cs?cs.value:"";let n=0;$$(".mt-chk[data-client]",box).forEach(l=>{const ok=!!c&&l.dataset.client===c;l.hidden=!ok;if(!ok)l.querySelector("input").checked=false;else n++});if(none)none.hidden=n>0};
 if(cs)cs.addEventListener("change",contacts);const ps=$("[data-mt-project]",f);if(ps)ps.addEventListener("change",()=>setTimeout(contacts,0));contacts();
-$$("[data-mt-find]",f).forEach(inp=>{const sel=$(inp.dataset.mtFind,f);if(!sel)return;const all=[...sel.options];
-inp.addEventListener("input",()=>{const q=inp.value.trim().toLowerCase();let first=null;all.forEach(o=>{if(!o.value)return;const ok=!q||o.text.toLowerCase().includes(q);o.hidden=!ok;if(ok&&!first)first=o});const cur=sel.selectedOptions[0];if(q&&first&&(!cur||!cur.value||cur.hidden)){sel.value=first.value;sel.dispatchEvent(new Event("change",{bubbles:true}))}});
-inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();sel.focus()}})});
 $$("[data-mt-filter]",f).forEach(inp=>{const list=inp.closest(".mt-people-h").nextElementSibling;inp.addEventListener("input",()=>{const q=inp.value.trim().toLowerCase();$$(".mt-chk",list).forEach(l=>{l.hidden=!!q&&!l.dataset.name.includes(q)})});inp.addEventListener("keydown",e=>{if(e.key==="Enter")e.preventDefault()})})});
 /* action items: task or to-do picks the matching assignee list */
 d.addEventListener("change",e=>{const k=e.target.closest("[data-mt-kind]");if(!k)return;const box=k.closest(".mt-action-opts");$$("[data-mt-for]",box).forEach(s=>{const on=s.dataset.mtFor===k.value;s.disabled=!on;s.classList.toggle("hide",!on)})});
