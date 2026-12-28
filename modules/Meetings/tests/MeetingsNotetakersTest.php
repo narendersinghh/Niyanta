@@ -1,5 +1,5 @@
 <?php
-/** Meeting note-takers: Fathom and tl;dv mapping and sync with fake transports (pagination, dedupe by external id, back-off on 429 / 5xx / bad keys), several accounts per person, Connections routes and the admin overview. No network. */
+/** Meeting note-takers: Fathom and tl;dv mapping and sync with fake transports (pagination, dedupe by external id, back-off on 429 / 5xx / bad keys), several accounts per person, the one Connect note taker dialog, the managers' overview and the move of company keys to a person. No network. */
 use Core\{DB, Features, Settings};
 use Modules\Meetings\Services\{Fathom, Notetakers, Tldv};
 
@@ -50,7 +50,7 @@ return [
       assert_true(str_starts_with($url, Fathom::URL.'/meetings') && ($q['include_transcript'] ?? '') === 'true' && ($q['include_summary'] ?? '') === 'true' && ($q['include_action_items'] ?? '') === 'true' && !empty($q['created_after']), 'query: '.$url);
       if (empty($q['cursor'])) { return ['code' => 200, 'json' => ['limit' => 1, 'next_cursor' => 'page2', 'items' => [nt_fathom_meeting('RECB', 'Lumora Webshop checkout review', nt_iso('-2 hours'))]], 'raw' => '']; }
       assert_eq('page2', $q['cursor'], 'second page asks for the cursor');
-      return ['code' => 200, 'json' => ['limit' => 1, 'next_cursor' => null, 'items' => [nt_fathom_meeting('RECA', 'Internal retro', nt_iso('-1 day'), ['calendar_invitees' => [], 'action_items' => []])]], 'raw' => '']; };
+      return ['code' => 200, 'json' => ['limit' => 1, 'next_cursor' => null, 'items' => [nt_fathom_meeting('RECA', 'Internal retro', nt_iso('-1 day'), ['calendar_invitees' => [], 'action_items' => [], 'transcript' => [['speaker' => ['display_name' => 'Nora Ntunit'], 'text' => 'Our own retro about the last sprint.', 'timestamp' => '00:00:05']]])]], 'raw' => '']; };
     try {
       $id = Notetakers::save($f['mgr'], 'fathom', 'fathom-key-1234567890abcd', 'Work');
       assert_true(str_starts_with((string) DB::value('SELECT api_key_enc FROM meeting_connections WHERE id=?', [$id]), 'enc:'), 'key stored encrypted');
@@ -128,7 +128,7 @@ return [
       assert_true($c['state'] === null && $c['backoff_until'] === null && (int) $c['fail_count'] === 0, 'reset'); }
     finally { Fathom::$transport = null; DB::delete('meeting_connections', 'user_id=?', [$f['mgr']]); } },
 
-  'Connections: several accounts per person, test on connect, only own connections, legacy Fireflies routes, admin overview' => function () {
+  'Connections: several accounts per person, test on connect, only own connections, one Connect dialog, managers see the overview' => function () {
     $f = nt_fx(); $mode = 'ok';
     Fathom::$transport = static function (string $url, array $h) use (&$mode): array {
       if ($mode === 'auth' || $h[0] === 'X-Api-Key: fathom-bad-key-00000000') { return ['code' => 401, 'json' => ['message' => 'Unauthorized'], 'raw' => '']; }
@@ -143,8 +143,15 @@ return [
       http('POST', '/meetings/connections/fathom', ['api_key' => 'fathom-bad-key-00000000']);
       assert_eq(2, (int) DB::value("SELECT COUNT(*) FROM meeting_connections WHERE user_id=? AND provider='fathom'", [$f['mgr']]), 'rejected key not saved');
       assert_eq(404, http('POST', '/meetings/connections/otter', ['api_key' => 'whatever-key-1234567890'])->status(), 'unknown provider');
+      unset($_SESSION['_flash_next']);
+      http('POST', '/meetings/connections', ['provider' => 'fathom', 'api_key' => 'fathom-bad-key-00000000']);
+      $n = $_SESSION['_flash_next'] ?? [];
+      assert_true(isset($n['errors']['api_key']) && ($n['old']['provider'] ?? '') === 'fathom' && !str_contains(json_encode($n), 'fathom-bad-key'), 'the dialog opens again with the reason, never with the key');
+      http('POST', '/meetings/connections', ['provider' => 'otter', 'api_key' => 'whatever-key-1234567890']);
+      assert_eq(2, (int) DB::value('SELECT COUNT(*) FROM meeting_connections WHERE user_id=?', [$f['mgr']]), 'unknown note taker not saved');
       $b = (string) http('GET', '/meetings?tab=connections')->body();
-      assert_true(str_contains($b, 'Second workspace') && str_contains($b, 'tl;dv') && str_contains($b, 'Fireflies') && str_contains($b, 'Settings › API Access'), 'cards with hints');
+      assert_true(str_contains($b, 'Second workspace') && str_contains($b, 'tl;dv') && str_contains($b, 'Fireflies') && str_contains($b, 'Settings › API Access'), 'connections listed, dialog with the help of every note taker');
+      assert_true(substr_count($b, 'id="mt-connect"') === 1 && substr_count($b, 'name="api_key"') === 1 && substr_count($b, 'name="provider"') === 3, 'one dialog, one key field');
       $id = (int) DB::value("SELECT id FROM meeting_connections WHERE user_id=? AND label='Second workspace'", [$f['mgr']]);
       assert_eq(302, http('POST', '/meetings/connection/'.$id.'/fetch')->status());
       assert_true(DB::value('SELECT last_sync_at FROM meeting_connections WHERE id=?', [$id]) !== null, 'fetched now');
@@ -157,12 +164,42 @@ return [
       $mode = 'auth';
       http('POST', '/meetings/connection/'.$id.'/test');
       assert_eq('auth', DB::value('SELECT state FROM meeting_connections WHERE id=?', [$id]), 'test marks a rejected key');
+      http('POST', '/meetings/connections', ['provider' => 'fathom', 'api_key' => 'fathom-bad-key-00000000']);
+      $mode = 'ok';
+      http('POST', '/meetings/connections', ['provider' => 'fathom', 'api_key' => 'fathom-key-new-1234567890', 'replace' => (string) $id]);
+      $c = DB::find('meeting_connections', $id);
+      assert_true($c['state'] !== 'auth' && \Core\Crypto::decrypt($c['api_key_enc']) === 'fathom-key-new-1234567890' && $c['label'] !== null, 'a new key replaces the rejected one');
+      assert_eq(2, (int) DB::value('SELECT COUNT(*) FROM meeting_connections WHERE user_id=?', [$f['mgr']]), 'no extra connection');
       act_as($GLOBALS['ADMIN_ID']);
       $s = (string) http('GET', '/admin/settings/meetings')->body();
-      assert_true(str_contains($s, 'Connected note-takers') && str_contains($s, '<b>Fathom</b>: 1 person (2 accounts)') && str_contains($s, 'name="s[meetings.tldv_key]"'), 'admin overview and company keys');
+      assert_true(!str_contains($s, '_key]"') && !str_contains($s, 'Connected note-takers'), 'no company-wide note taker in Settings');
+      assert_true(str_contains((string) http('GET', '/meetings?tab=connections')->body(), 'Fathom'), 'managers see the team overview under Connections');
       act_as($f['mgr']);
       assert_eq(302, http('POST', '/meetings/connection/'.$id.'/delete')->status());
       assert_eq(302, http('POST', '/meetings/connections/fathom/delete')->status(), 'legacy-style delete of all accounts');
       assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM meeting_connections WHERE user_id=? AND provider='fathom'", [$f['mgr']])); }
     finally { Fathom::$transport = null; DB::delete('meeting_connections', 'user_id IN (?,?)', [$f['mgr'], $f['other']]); } },
+
+  'a stored company key moves to the first super admin: same encrypted value, last sync kept, nothing imported twice, the same key not connected twice' => function () {
+    nt_fx(); $m = require NY_ROOT.'/modules/Meetings/migrations/2026_12_29_100000_company_notetaker_keys.php';
+    $run = static function (string $d) use ($m): void { foreach ($m[$d] as $q) { DB::pdo()->exec($q); } };
+    $put = static function (string $k, string $v): void { DB::query('DELETE FROM settings WHERE `key`=?', [$k]); DB::insert('settings', ['key' => $k, 'value' => $v, 'updated_at' => date('Y-m-d H:i:s')]); };
+    $uid = (int) DB::value("SELECT MIN(u.id) FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug='super_admin' AND u.status='active'");
+    $sync = date('Y-m-d H:i:s', strtotime('-2 hours')); $enc = \Core\Crypto::encrypt('fathom-company-key-1234567890');
+    try {
+      $put('meetings.fathom_key', $enc); $put('meetings.fathom_company_state', json_encode(['last_sync_at' => $sync, 'last_status' => 'OK, 0 new', 'synced_until' => $sync, 'backoff_until' => null]));
+      $put('meetings.tldv_key', \Core\Crypto::encrypt('')); $put('meetings.fireflies_key', \Core\Crypto::encrypt('ff-company-key'));
+      $run('up');
+      $c = DB::first("SELECT * FROM meeting_connections WHERE provider='fathom' AND label='Company account'");
+      assert_true($c && (int) $c['user_id'] === $uid && $c['api_key_enc'] === $enc && $c['last_sync_at'] === $sync && $c['synced_until'] === $sync, 'moved with its sync times: '.json_encode($c));
+      $ff = DB::first("SELECT * FROM meeting_connections WHERE provider='fireflies' AND label='Company account'");
+      assert_true($ff && $ff['last_sync_at'] === null && \Core\Crypto::decrypt($ff['api_key_enc']) === 'ff-company-key', 'a key that never synced');
+      assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM meeting_connections WHERE provider='tldv' AND user_id=?", [$uid]), 'an empty key is not a connection');
+      assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM settings WHERE `key` IN ('meetings.fathom_key','meetings.tldv_key','meetings.fireflies_key','meetings.fathom_company_state')"), 'settings gone');
+      $calls = 0; Fathom::$transport = static function () use (&$calls): array { $calls++; return ['code' => 200, 'json' => ['items' => [], 'next_cursor' => null], 'raw' => '']; };
+      DB::insert('meeting_connections', ['user_id' => $uid, 'provider' => 'fathom', 'api_key_enc' => $enc, 'key_hash' => Notetakers::hash('fathom', 'fathom-company-key-1234567890'), 'created_at' => $sync, 'updated_at' => $sync]);
+      Notetakers::syncAll(true, 'fathom');
+      assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM meeting_connections WHERE provider='fathom' AND user_id=?", [$uid]), 'already connected by that person: one is kept');
+      assert_eq(1, $calls, 'synced once'); }
+    finally { Fathom::$transport = null; DB::delete('meeting_connections', 'user_id=?', [$uid]); DB::query("DELETE FROM settings WHERE `key` LIKE 'meetings.f%_key' OR `key` LIKE 'meetings.%_company_state'"); } },
 ];

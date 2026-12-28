@@ -143,15 +143,22 @@ final class TimeService {
       Audit::log('time.start', 'time_entry', $id, ['source' => $source, 'project_id' => $pid], $uid);
       return $id; }); }
 
+  /** An entry this young (seconds) moves to the newly picked project/task instead of being closed: picking a project and then its task leaves no entries of a few seconds. */
+  public const SETTLE = 60;
+
   /** Change project/task without pausing: the running entry ends and the new one starts at the same second (no gap). Returns the new entry id. */
   public static function switchTo(array $user, array $d, string $source = 'desktop', ?int $tokenId = null, ?string $at = null): int {
-    self::checkTarget($user, isset($d['project_id']) ? (int) $d['project_id'] : null, isset($d['task_id']) ? (int) $d['task_id'] : null);
+    [$pid, $tid] = self::checkTarget($user, isset($d['project_id']) ? (int) $d['project_id'] : null, isset($d['task_id']) ? (int) $d['task_id'] : null);
     $uid = (int) $user['id'];
-    return DB::transaction(static function () use ($user, $uid, $d, $source, $tokenId, $at): int {
+    return DB::transaction(static function () use ($user, $uid, $d, $source, $tokenId, $at, $pid, $tid): int {
       AttendanceService::lock($uid);
-      $cur = DB::first('SELECT id, project_id, task_id, billable, started_at FROM time_entries WHERE user_id=? AND is_running=1 LIMIT 1', [$uid]);
+      $cur = DB::first('SELECT id, project_id, task_id, billable, started_at, description, agent_token_id FROM time_entries WHERE user_id=? AND is_running=1 LIMIT 1', [$uid]);
       if (!$cur) { throw new \DomainException('Start tracking before switching project.'); }
       $now = max($at ?? date('Y-m-d H:i:s'), $cur['started_at']);
+      if (strtotime($now) - strtotime($cur['started_at']) < self::SETTLE && !$cur['description'] && !isset($d['description']) && (int) $cur['agent_token_id'] === (int) $tokenId) {
+        DB::update('time_entries', ['project_id' => $pid, 'task_id' => $tid], 'id=?', [$cur['id']]);
+        Audit::log('time.switch', 'time_entry', (int) $cur['id'], ['project_id' => $pid], $uid);
+        return (int) $cur['id']; }
       self::stop($uid, $now, 'switch');
       $id = self::start($user, $d + ['billable' => (int) $cur['billable']], $source, $tokenId, $now);
       Audit::log('time.switch', 'time_entry', $id, ['from' => (int) $cur['id'], 'project_id' => $d['project_id'] ?? null], $uid);

@@ -32,13 +32,14 @@
     <details class="err-item">
       <summary>
         <span class="err-ic" style="--c:var(--<?= $c ?>)"><?= icon($ic, 'sm') ?></span>
-        <div class="grow"><b class="err-msg"><?= e($r['message']) ?></b><div class="xs muted"><?= e(ucfirst($r['source'])) ?> · <?= e($r['level']) ?><?= $r['file'] ? ' · '.e($r['file']).($r['line'] ? ':'.(int) $r['line'] : '') : '' ?></div></div>
-        <div class="right nowrap"><span class="pill pill-<?= $r['occurrences'] > 9 ? 'red' : 'gray' ?>"><?= number_format((int) $r['occurrences']) ?>×</span><div class="xs muted mt"><?= e(ago($r['last_seen'])) ?></div></div>
+        <div class="grow"><b class="err-msg"><?= e($r['message']) ?></b><div class="err-meta"><span class="pill pill-<?= $c ?>"><?= e(ucfirst($r['source'])) ?></span><span><?= e(ucfirst($r['level'])) ?></span><?php if ($r['file']): ?><span class="mono"><?= e($r['file'].($r['line'] ? ':'.(int) $r['line'] : '')) ?></span><?php endif ?><?php if ($r['user_name']): ?><span><?= e($r['user_name']) ?></span><?php endif ?></div></div>
+        <div class="err-when"><span class="pill pill-<?= $r['occurrences'] > 9 ? 'red' : 'gray' ?>" title="Times it happened"><?= number_format((int) $r['occurrences']) ?>×</span><span><?= e(ago($r['last_seen'])) ?></span></div><span class="err-arr"><?= icon('chevron-down', 'sm') ?></span>
       </summary>
       <div class="err-body">
+        <h4 class="err-h">Full message</h4><p class="err-full"><?= e($r['message']) ?></p>
         <dl class="kv small"><dt>First seen</dt><dd><?= e(fdatetime($r['first_seen'])) ?></dd><dt>Last seen</dt><dd><?= e(fdatetime($r['last_seen'])) ?></dd><dt>Page / request</dt><dd class="mono"><?= e($r['url'] ?: '-') ?></dd><dt>User</dt><dd><?= e($r['user_name'] ?: 'Guest / system') ?></dd><dt>Version</dt><dd><?= e($r['app_version'] ?: '-') ?></dd><dt>Client</dt><dd class="xs muted"><?= e($r['user_agent'] ?: '-') ?> · <?= e($r['ip'] ?: '-') ?></dd></dl>
-        <?php foreach (['trace' => 'Stack trace', 'stack' => 'Stack trace'] as $k => $lbl): if (!empty($ctx[$k])): ?><pre class="err-pre"><?= e($ctx[$k]) ?></pre><?php endif; endforeach ?>
-        <?php $extra = array_diff_key($ctx, ['trace' => 1, 'stack' => 1]); if ($extra): ?><pre class="err-pre"><?= e(json_encode($extra, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></pre><?php endif ?>
+        <?php foreach (['trace' => 'Stack trace', 'stack' => 'Stack trace'] as $k => $lbl): if (!empty($ctx[$k])): ?><h4 class="err-h"><?= $lbl ?></h4><pre class="err-pre"><?= e($ctx[$k]) ?></pre><?php endif; endforeach ?>
+        <?php $extra = array_diff_key($ctx, ['trace' => 1, 'stack' => 1]); if ($extra): ?><h4 class="err-h">Details</h4><pre class="err-pre"><?= e(json_encode($extra, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) ?></pre><?php endif ?>
         <?php if (!$r['resolved_at']): ?><form method="post" action="<?= e(url('/admin/audit/errors/'.$r['id'].'/resolve')) ?>"><?= csrf_field() ?><button class="btn sm mint"><?= icon('check', 'sm') ?> Mark resolved</button></form><?php else: ?><span class="pill pill-mint">Resolved <?= e(ago($r['resolved_at'])) ?></span><?php endif ?>
       </div>
     </details></div>

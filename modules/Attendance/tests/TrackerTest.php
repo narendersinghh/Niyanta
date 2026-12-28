@@ -116,6 +116,17 @@ return [
     trk_api('POST', '/api/agent/day/end', ['at' => date('c', time() + 3600)], $tok);
     assert_true(strtotime((string) DB::value('SELECT clock_out FROM attendance WHERE user_id=?', [$emp])) <= time(), 'never in the future'); },
 
+  'a project picked in the first minute moves the young entry; a broken screenshot upload is asked for again' => function () {
+    ['a' => $a, 't1' => $t1, 'emp' => $emp] = trk_fixture();
+    $tok = trk_login();
+    trk_api('POST', '/api/agent/day/start', ['project_id' => 0], $tok);
+    trk_api('POST', '/api/agent/switch', ['project_id' => $a], $tok);
+    [$code, $j] = trk_api('POST', '/api/agent/switch', ['project_id' => $a, 'task_id' => $t1], $tok);
+    $e = DB::all('SELECT project_id, task_id, is_running FROM time_entries WHERE user_id=?', [$emp]);
+    assert_true($code === 200 && count($e) === 1 && (int) $e[0]['project_id'] === $a && (int) $e[0]['task_id'] === $t1 && (int) $e[0]['is_running'] === 1, 'one entry on the task: '.json_encode($e));
+    foreach ([UPLOAD_ERR_PARTIAL, UPLOAD_ERR_CANT_WRITE, UPLOAD_ERR_OK] as $err) { assert_eq(503, trk_api('POST', '/api/agent/screenshot', [], $tok, ['screenshot' => ['name' => 's.jpg', 'type' => '', 'tmp_name' => '', 'error' => $err, 'size' => 0]])[0], 'upload error '.$err); }
+    assert_true(\Modules\Attendance\Controllers\AgentController::noise('capture: Failed to get sources.', ['permission' => 'granted', 'os' => 'win32 10.0']) && !\Modules\Attendance\Controllers\AgentController::noise('capture: Failed to get sources.', ['permission' => 'granted', 'os' => 'darwin 24']), 'locked Windows screen is no app fault'); },
+
   'screenshots need monitoring enabled and consent, and only while tracking' => function () {
     ['a' => $a, 'emp' => $emp] = trk_fixture();
     $tok = trk_login();

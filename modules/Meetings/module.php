@@ -7,7 +7,7 @@ return [
   'description' => 'Meeting transcripts and notes from any platform (upload, notes inbox, Fireflies, Fathom, tl;dv) become client logs, summarised by Goraiya. Never records audio.',
   'permissions' => [
     'meetings.use' => ['label' => 'Upload meeting transcripts, sort them and see meetings of their clients and projects', 'roles' => ['manager']],
-    'meetings.manage' => ['label' => 'See every meeting incl. the unmatched notes inbox, check the inbox, use the company note-taker keys', 'roles' => []],
+    'meetings.manage' => ['label' => 'See every meeting incl. the unmatched notes inbox and check the inbox', 'roles' => []],
   ],
   'nav' => [
     ['label' => 'Meetings', 'icon' => 'message', 'color' => '#7C5CFF', 'url' => '/meetings', 'perm' => 'meetings.use', 'feature' => 'meetings', 'section' => 'clients', 'order' => 2],
@@ -18,7 +18,8 @@ return [
     $r->post('/meetings/preview', [MeetingController::class, 'preview'], ['perm' => $u, 'throttle' => [60, 300]]);
     $r->post('/meetings/upload', [MeetingController::class, 'upload'], ['perm' => $u, 'throttle' => [30, 300]]);
     $r->get('/meetings/fireflies/recent', [MeetingController::class, 'fireflyRecent'], ['perm' => $u, 'throttle' => [20, 300]]);
-    /* note-takers (fireflies, fathom, tldv): connect an account, fetch / disconnect all of a provider; one account: test, fetch, disconnect */
+    /* note-takers (fireflies, fathom, tldv): connect an account (provider in the form or the URL), fetch / disconnect all of a provider; one account: test, fetch, disconnect */
+    $r->post('/meetings/connections', [MeetingController::class, 'connect'], ['perm' => $u, 'throttle' => [10, 300]]);
     $r->post('/meetings/connections/{provider}', [MeetingController::class, 'saveConnection'], ['perm' => $u, 'throttle' => [10, 300]]);
     $r->post('/meetings/connections/{provider}/delete', [MeetingController::class, 'deleteProvider'], $u);
     $r->post('/meetings/connections/{provider}/fetch', [MeetingController::class, 'fetchProvider'], ['perm' => $u, 'throttle' => [6, 300]]);

@@ -37,6 +37,28 @@ return [
     $new = password_get_info((string) DB::value('SELECT password_hash FROM users WHERE id=?', [$id]));
     assert_true(!($new['algoName'] === 'bcrypt' && $new['options']['cost'] === 4), 'weak hash was upgraded');
     assert_true(Auth::validatePassword('Password123') !== null, 'common password refused'); assert_true(Auth::validatePassword(str_repeat('a1', 600)) !== null, 'overlong refused'); },
+  'log in as: Super Admin only, no password needed, named in the activity log, personal actions refused, and back again' => function () {
+    $sa = (int) $GLOBALS['ADMIN_ID']; $emp = make_user('employee', 'as-emp@unit.test'); $hr = make_user('hr', 'as-hr@unit.test'); $off = make_user('employee', 'as-off@unit.test', ['status' => 'inactive']);
+    act_as($hr); assert_eq(403, http('POST', "/login-as/$emp")->status(), 'HR may not'); assert_eq($hr, Auth::id());
+    act_as($sa); assert_true(http('POST', "/login-as/$emp", [], false)->status() === 419, 'needs a valid form');
+    http('POST', "/login-as/$off"); assert_eq($sa, Auth::id(), 'inactive accounts stay closed');
+    http('POST', "/login-as/$sa"); assert_true(Auth::impersonator() === null, 'not yourself');
+    $last = DB::value('SELECT last_login_at FROM users WHERE id=?', [$emp]);
+    assert_eq(302, http('POST', "/login-as/$emp", ['from' => 'hr'])->status()); Auth::forget(); \Core\Gate::flush();
+    assert_true(Auth::id() === $emp && Auth::role() === 'employee' && Auth::impersonator()['id'] === $sa, 'now the employee');
+    assert_eq($last, DB::value('SELECT last_login_at FROM users WHERE id=?', [$emp]), 'their last sign-in is untouched');
+    $_SESSION['_csrf'] = 'test-token';
+    assert_eq(403, http('GET', '/admin/users')->status(), 'only what the employee may see'); assert_eq(403, http('POST', "/login-as/$hr")->status(), 'no second hop');
+    foreach (['/account/password', '/time/consent', '/time/desktop/connect-link', '/hr/documents/1/ack', '/hr/documents/1/sign'] as $p) { assert_eq(403, http('POST', $p)->status(), "$p belongs to the person"); }
+    http('POST', '/account', ['name' => 'As Emp']); $a = DB::first("SELECT user_id, meta FROM audit_logs WHERE action='account.update' ORDER BY id DESC LIMIT 1");
+    assert_true((int) $a['user_id'] === $emp && isset(json_decode((string) $a['meta'], true)['done by']), 'the log names the Super Admin');
+    assert_true(str_contains(http('GET', '/account')->body(), 'Back to my account'), 'bar on every page');
+    assert_eq(302, http('POST', '/login-as/end')->status()); Auth::forget(); \Core\Gate::flush();
+    assert_true(Auth::id() === $sa && Auth::impersonator() === null, 'back in the own account');
+    assert_eq(2, (int) DB::value("SELECT COUNT(*) FROM audit_logs WHERE action IN ('user.login_as','user.login_as_end') AND user_id=? AND entity_id=?", [$sa, $emp]), 'start and end logged');
+    $_SESSION['_csrf'] = 'test-token'; http('POST', "/login-as/$emp"); Auth::bumpSessions($emp); Auth::forget(); assert_eq($sa, Auth::id(), 'member signed out everywhere: back to the own account');
+    $_SESSION['_csrf'] = 'test-token'; http('POST', "/login-as/$emp"); DB::query('UPDATE users SET role_id=(SELECT id FROM roles WHERE slug=?) WHERE id=?', ['hr', $sa]); Auth::forget(); $id = Auth::id();
+    DB::query('UPDATE users SET role_id=(SELECT id FROM roles WHERE slug=?) WHERE id=?', ['super_admin', $sa]); assert_eq(null, $id, 'no longer a Super Admin: signed out'); },
   'sessions end after the absolute lifetime even while active' => function () {
     $id = make_user('employee', 'absolute@unit.test');
     act_as($id); assert_true(Auth::check());

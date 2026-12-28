@@ -1,4 +1,5 @@
 <?php use Modules\Hr\Services\LeaveService as LS;
+$sa = user()['role_slug'] === 'super_admin';
 $types = Modules\Hr\Controllers\EmployeeController::TYPES;
 $filtered = array_filter([$_GET['q'] ?? '', $_GET['department'] ?? '', $_GET['type'] ?? '', $_GET['status'] ?? '']);
 $actions = (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/admin/users/create')).'">'.icon('user-plus', 'sm').' Add employee</a>' : '');
@@ -22,7 +23,7 @@ $actions = (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/
   </form>
   <?php if (!$p['items']): ?><?= empty_state($filtered ? 'No employees match' : 'No employees yet', $filtered ? 'Try a different search or clear the filters.' : 'Invite your first team member to get started.', 'people-hr', $filtered ? '<a class="btn ghost" href="'.e(url('/hr/employees')).'">Clear filters</a>' : (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/admin/users/create')).'">'.icon('user-plus', 'sm').' Add employee</a>' : '')) ?><?php else: ?>
   <div class="table-wrap"><table class="table">
-    <thead><tr><th>Employee</th><th>Role</th><th class="t-opt">Work week</th><th>Onboarding</th><th>Status</th></tr></thead>
+    <thead><tr><th>Employee</th><th>Role</th><th class="t-opt">Work week</th><th>Onboarding</th><th>Status</th><?php if ($sa): ?><th><span class="sr">Log in as</span></th><?php endif ?></tr></thead>
     <tbody><?php foreach ($p['items'] as $u): $uid = (int) $u['id']; $pr = $prog[$uid]['onboarding'] ?? null; $pct = $pr ? (int) round($pr['done'] / max(1, $pr['total']) * 100) : null; $sc = $sched[$uid] ?? null; ?>
       <tr>
         <td><a class="hr-who" href="<?= e(url('/hr/employees/'.$uid)) ?>"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div><b class="small row-link"><?= e($u['name']) ?></b><span class="t-sub"><?= e($u['employee_code'] ? $u['employee_code'].' · '.$u['email'] : $u['email']) ?></span></div></a></td>
@@ -30,6 +31,7 @@ $actions = (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/
         <td class="small nowrap"><?php if ($sc): ?><?= e(LS::num($sc['hours_per_day'])) ?> h/day<span class="t-sub">Off <?= e(LS::daysLabel($sc['off_days'], $sc['saturday'] ?? null)) ?><?= $sc['custom_hours'] || $sc['custom_days'] ? ' · <span class="pill pill-lav">Custom</span>' : '' ?></span><?php endif ?></td>
         <td class="hr-prog"><?php if ($pct === null): ?><span class="xs muted">Not started</span><?php else: ?><div class="flex"><div class="progress grow" role="progressbar" aria-valuenow="<?= $pct ?>" aria-valuemin="0" aria-valuemax="100"><span style="width:<?= $pct ?>%"></span></div><span class="xs b"><?= $pct ?>%</span></div><?php endif ?></td>
         <td class="nowrap"><?= badge($u['status']) ?><?php if (isset($out[$uid])): ?> <span class="pill pill-peach"><?= icon('plane', 'sm') ?> Out</span><?php endif ?><span class="t-sub">Joined <?= fdate($u['joined_on']) ?><?php if ($u['exit_date']): ?> · <span class="t-late">exit <?= fdate($u['exit_date']) ?></span><?php endif ?></span></td>
+        <?php if ($sa): ?><td class="actions"><?= partial('partials/login_as', ['m' => $u, 'from' => 'hr']) ?></td><?php endif ?>
       </tr>
     <?php endforeach ?></tbody>
   </table></div>
