@@ -665,7 +665,7 @@ a.ta-stat:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,t
 .hub-actions .dr-acts{gap:8px}
 .tld-b[data-entry-view]{cursor:pointer}
 .tld-b.rej{--pc:var(--red);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--red) 12%,var(--surface)) 0 8px,color-mix(in srgb,var(--red) 6%,var(--surface)) 8px 16px);border-color:color-mix(in srgb,var(--red) 55%,transparent)}
-.tld-name .tld-rej{display:inline-flex;align-items:center;gap:3px;align-self:flex-start;margin:0 0 2px;padding:1px 7px;font-size:.68rem;color:var(--red-d);background:var(--surface)}.tld-b.slim .tld-rej{display:none}
+.tld-name .tld-rej{display:inline-flex;align-items:center;gap:3px;align-self:flex-start;margin:0 0 2px;padding:1px 7px;font-size:.68rem;color:var(--red-d);background:var(--surface)}.tld-name .tld-rej.pill-lemon{color:var(--lemon-d)}.tld-b.slim .tld-rej{display:none}
 .tld-name .tld-why{color:var(--red-d);font-weight:600}
 .rv-modal{width:min(520px,calc(100vw - 32px))}
 .rv-modal [hidden]{display:none!important}
