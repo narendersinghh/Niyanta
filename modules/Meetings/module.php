@@ -6,7 +6,7 @@ return [
   'key' => 'meetings', 'name' => 'Meeting notes & AI summaries', 'icon' => 'message', 'order' => 12, 'version' => '1.0.0', 'requires' => ['crm'],
   'description' => 'Meeting transcripts and notes from any platform (upload, notes inbox, Fireflies, Fathom, tl;dv) become client logs, summarised by Goraiya. Never records audio.',
   'permissions' => [
-    'meetings.use' => ['label' => 'Schedule meetings, upload transcripts, sort them and see meetings of their clients and projects', 'roles' => ['manager']],
+    'meetings.use' => ['label' => 'Schedule meetings, upload transcripts, sort them and see meetings of their clients, projects and team', 'roles' => ['manager']],
     'meetings.manage' => ['label' => 'See every meeting incl. the unmatched notes inbox and check the inbox', 'roles' => []],
   ],
   'nav' => [

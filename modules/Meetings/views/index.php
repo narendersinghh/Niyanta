@@ -40,7 +40,7 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
     <?php if (!$toReview): ?><?= empty_state('Nothing to review', 'New summaries by Goraiya appear here as soon as they are ready.', 'mail-envelope') ?><?php else: ?>
     <div class="mt-list"><?php foreach ($toReview as $r): $s = json_decode((string) $r['summary'], true) ?: []; $n = count($s['action_items'] ?? []); $made = count(json_decode((string) $r['actions'], true) ?: []); $bad = $r['summary_status'] === 'failed'; ?>
       <a class="mt-rev" href="<?= e(url('/meetings/'.$r['id'])) ?>"><span class="mt-ic<?= $bad ? ' bad' : '' ?>"><?= icon($bad ? 'alert' : 'sparkles', 'sm') ?></span>
-        <span class="grow"><b><?= e($r['title']) ?></b><span class="xs muted"><?= e(implode(' · ', array_filter([implode(' › ', array_filter([$r['client_name'], $r['project_name']])), $when($r), $src($r)]))) ?></span>
+        <span class="grow"><b><?= e($r['title']) ?></b><span class="xs muted"><?= e(implode(' · ', array_filter([implode(' › ', array_filter([$r['client_name'], $r['project_name']])), $when($r), $src($r), (int) $r['owner_id'] !== (int) user()['id'] ? $r['owner_name'] : '']))) ?></span>
           <?php $text = $bad ? (string) ($r['summary_error'] ?: 'The summary failed. Open the meeting to try again.') : (string) ($s['overview'] ?? ''); if ($text !== ''): ?><span class="mt-rev-text"><?= e(str_limit($text, 260)) ?></span><?php endif ?>
           <?php if ($bad): ?><span class="mt-rev-tags"><?= Ui::summaryBadge('failed') ?></span><?php elseif ($n): ?><span class="mt-rev-tags"><span class="pill pill-lav"><?= icon('check-square', 'sm') ?> <?= $n ?> action item<?= $n === 1 ? '' : 's' ?></span><?= $made ? '<span class="pill pill-mint">'.$made.' created</span>' : '' ?></span><?php endif ?></span>
         <?= icon('chevron-right', 'sm') ?></a><?php endforeach ?></div>
@@ -78,13 +78,14 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
   <form class="filters" method="get" action="<?= e(url('/meetings')) ?>"><input type="hidden" name="tab" value="recent">
     <input type="search" name="q" value="<?= e($q) ?>" placeholder="Search meeting titles" aria-label="Search meetings">
     <select name="source" data-autosubmit aria-label="Source"><option value="">All sources</option><?php foreach (['upload', 'paste', 'email', 'fireflies', 'fathom', 'tldv'] as $s): ?><option value="<?= $s ?>"<?= selected($s, $source) ?>><?= e(Recap::SOURCES[$s]) ?></option><?php endforeach ?></select>
+    <?php if (count($people) > 1 || $person): ?><select name="person" data-autosubmit data-find aria-label="Whose meetings"><option value="">Everyone's meetings</option><?php foreach ($people as $id => $n): ?><option value="<?= (int) $id ?>"<?= selected((int) $id, $person) ?>><?= e((int) $id === $me ? 'My meetings' : $n) ?></option><?php endforeach ?></select><?php endif ?>
     <button class="btn ghost"><?= icon('search', 'sm') ?> Filter</button>
   </form>
   <?php if (!$p['items']): ?><?= empty_state('No meetings yet', 'Upload a transcript, forward a recap to the notes address or connect your note taker.', 'calendar-person', '<button type="button" class="btn primary" data-modal="mt-upload">'.icon('upload', 'sm').' Upload transcript</button>') ?><?php else: ?>
   <div class="table-wrap"><table class="table">
     <thead><tr><th>Meeting</th><th>Client › project</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $r): ?><tr>
-      <td><a class="b" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= e(str_limit($r['title'], 70)) ?></a><span class="t-sub"><?= e($when($r)) ?><?= $r['duration_min'] ? ' · '.(int) $r['duration_min'].' min' : '' ?> · <?= e($src($r)) ?></span></td>
+      <td><a class="b" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= e(str_limit($r['title'], 70)) ?></a><span class="t-sub"><?= e($when($r)) ?><?= $r['duration_min'] ? ' · '.(int) $r['duration_min'].' min' : '' ?> · <?= e($src($r)) ?><?= $r['owner_name'] && (int) $r['owner_id'] !== $me ? ' · '.e($r['owner_name']) : '' ?></span></td>
       <td class="small"><?= e(implode(' › ', array_filter([$r['client_name'], $r['project_name']])) ?: '-') ?></td>
       <td><?= $r['status'] === 'linked' ? '<span class="pill pill-mint">Logged</span>' : ($r['status'] === 'dismissed' ? '<span class="pill pill-gray">Dismissed</span>' : '<span class="pill pill-lemon">To sort</span>') ?> <?= Ui::summaryBadge($r['summary_status']) ?></td>
     </tr><?php endforeach ?></tbody>

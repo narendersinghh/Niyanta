@@ -49,11 +49,13 @@ final class MeetingController extends Controller {
       $data['toReview'] = DB::all("$cols, mt.summary, mt.actions$from AND mt.status='linked' AND mt.reviewed_at IS NULL AND mt.summary_status IN ('done','failed') ORDER BY mt.id DESC LIMIT 30", $p); }
     elseif ($tab === 'recent') {
       $q = mb_substr($this->request->str('q'), 0, 100); $src = $this->request->str('source');
-      $sql = $sel; $pp = $p;
+      $who = $this->request->int('person'); $sql = $sel; $pp = $p;
       if ($q !== '') { $sql .= ' AND mt.title LIKE ?'; $pp[] = DB::like($q); }
       if (isset(Recap::SOURCES[$src])) { $sql .= ' AND mt.source=?'; $pp[] = $src; }
+      if ($who) { $sql .= ' AND mt.owner_id=?'; $pp[] = $who; }
       $data['p'] = DB::paginate($sql.' ORDER BY COALESCE(mt.meeting_at, mt.created_at) DESC, mt.id DESC', $pp, 20);
-      $data['q'] = $q; $data['source'] = $src; }
+      $data['people'] = DB::pairs("SELECT DISTINCT o.id, o.name FROM meeting_transcripts mt JOIN users o ON o.id=mt.owner_id WHERE $w ORDER BY o.name", $p);
+      $data['q'] = $q; $data['source'] = $src; $data['person'] = $who; $data['me'] = (int) $u['id']; }
     else {
       $data['team'] = $data['manager'] ? Notetakers::stats() : [];
       $data['inbox'] = Inbox::address(); $data['inboxState'] = \Core\Settings::json('meetings.inbox_state'); $data['inboxOn'] = Inbox::configured();
