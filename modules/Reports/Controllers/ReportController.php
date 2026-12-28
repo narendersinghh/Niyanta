@@ -18,7 +18,7 @@ final class ReportController extends Controller {
   public function tab(string $tab): Response {
     $this->known($tab);
     $p = $this->period(); $show = $this->projectFilter(); $rows = Reports::rows($tab, $p, $show);
-    return $this->view('reports::index', ['title' => 'Company Reports', 'tab' => $tab, 'p' => $p, 'show' => $show, 'rows' => $rows, 'totals' => Reports::totals($tab, $p, $rows), 'trend' => Metrics::trend($p, Reports::scope($tab)),
+    return $this->view('reports::index', ['title' => 'Company Reports', 'tab' => $tab, 'p' => $p, 'show' => $show, 'rows' => $rows, 'totals' => Reports::totals($tab, $p, $rows), 'trend' => Metrics::trend($p, Reports::scope($tab, 0, $show)),
       'notes' => in_array($tab, ['managers', 'members'], true) ? Notes::unreadBy() : [], 'projectOptions' => in_array($tab, ['managers', 'members'], true) ? $this->projectOptions() : []] + $this->assets()); }
 
   public function show(string $tab, int $id): Response {
@@ -36,8 +36,8 @@ final class ReportController extends Controller {
 
   public function pdf(string $tab): Response {
     $this->known($tab);
-    $p = $this->period(); $rows = Reports::rows($tab, $p, $this->projectFilter());
-    $pdf = ReportPdf::tab($tab, $p, $rows, Reports::totals($tab, $p, $rows), Metrics::trend($p, Reports::scope($tab)));
+    $p = $this->period(); $show = $this->projectFilter(); $rows = Reports::rows($tab, $p, $show);
+    $pdf = ReportPdf::tab($tab, $p, $rows, Reports::totals($tab, $p, $rows), Metrics::trend($p, Reports::scope($tab, 0, $show)));
     Audit::log('reports.report.export', null, null, ['report' => $tab, 'format' => 'pdf', 'period' => $p->slug(), 'rows' => count($rows)]);
     return Response::download($pdf, 'company-report-'.$tab.'-'.$p->slug().'.pdf', 'application/pdf'); }
 

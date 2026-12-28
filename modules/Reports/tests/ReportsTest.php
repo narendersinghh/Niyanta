@@ -86,7 +86,7 @@ return [
 
   'project managers: their projects, a client manager for projects without one' => function () {
     $f = rp_fx(); act_as($GLOBALS['ADMIN_ID']); $rows = Reports::managers(rp_range());
-    assert_true(isset($rows[$f['pm']], $rows[$f['cm']]) && !isset($rows[$f['idle']], $rows[$f['a']]), 'who counts as a project manager');
+    assert_true(isset($rows[$f['pm']], $rows[$f['cm']], $rows[$f['idle']]) && !isset($rows[$f['a']]) && !isset($rows[$f['b']]), 'who counts as a project manager');
     $r = $rows[$f['pm']];
     assert_eq([2, 0, 1, 40], [$r['projects']['active'], $r['projects']['on_hold'], $r['projects']['overdue'], (int) $r['projects']['progress']]);
     assert_eq([2, 1, 2, 1, 3, 33], [$r['tasks']['done'], $r['tasks']['overdue'], $r['tasks']['open'], $r['tasks']['ontime'], $r['tasks']['judged'], $r['tasks']['rate']]);
@@ -98,6 +98,21 @@ return [
     assert_eq(2, count($d['projects'])); assert_eq(['RP missed'], array_column($d['overdue'], 'title')); assert_eq(2, (int) array_sum($d['trend']['tasks'])); assert_eq(3.5, round(array_sum($d['trend']['hours']), 1));
     assert_eq($r['tasks'], $d['row']['tasks'], 'list and detail page agree'); },
 
+  'several roles: HR with the manager role as an extra one is a project manager and a team member' => function () {
+    rp_fx(); act_as($GLOBALS['ADMIN_ID']); $role = static fn (string $s): int => (int) DB::value('SELECT id FROM roles WHERE slug=?', [$s]); $now = date('Y-m-d H:i:s');
+    $both = make_user('hr', 'both@reports.test', ['name' => 'Hana Both']); $hr = make_user('hr', 'lead@reports.test', ['name' => 'Hugo Lead']);
+    assert_true(!isset(Reports::managers(rp_range())[$both]) && !Reports::isManager($both), 'HR alone is no project manager');
+    Gate::setExtraRoles($both, $role('hr'), [$role('manager')]);
+    $m = Reports::managers(rp_range()); assert_true(isset($m[$both]) && !isset($m[$hr])); assert_eq(['HR, Manager', 'ok'], [$m[$both]['role'], $m[$both]['health'][0]]);
+    assert_true(isset(Reports::members(rp_range())[$both]) && Reports::detail('members', $both, rp_range())['also'] === 'managers', 'listed in both tabs, each page links to the other');
+    foreach (['managers', 'members'] as $t) { $r = http('GET', '/reports/'.$t.'/'.$both.rp_q()); assert_eq(200, $r->status()); assert_true(str_contains($r->body(), 'As project manager') && str_contains($r->body(), 'HR, Manager')); }
+    $p = DB::insert('projects', ['name' => 'RP led by HR', 'status' => 'active', 'manager_id' => $hr, 'created_at' => $now, 'updated_at' => $now]);
+    assert_true(isset(Reports::managers(rp_range())[$hr]), 'managing a project is enough, whatever the role'); DB::delete('projects', 'id=?', [$p]);
+    /* reports.view through an extra role opens the reports */
+    $w = make_user('employee', 'extra@reports.test'); act_as($w); assert_eq(403, http('GET', '/reports')->status());
+    $x = DB::insert('roles', ['slug' => 'rp_extra', 'name' => 'Extra', 'created_at' => $now]); DB::insert('role_permissions', ['role_id' => $x, 'permission' => 'reports.view']); Gate::setExtraRoles($w, $role('employee'), [$x]);
+    act_as($w); assert_eq(200, http('GET', '/reports')->status()); },
+
   'team members, projects and clients: counts of the period' => function () {
     $f = rp_fx(); act_as($GLOBALS['ADMIN_ID']); $p = rp_range(); $m = Reports::members($p);
     assert_eq([3, 1, 7200, 2], [$m[$f['a']]['tasks']['done'], $m[$f['a']]['tasks']['overdue'], $m[$f['a']]['hours'], $m[$f['a']]['project_n']], 'project tasks and to-dos together');
@@ -108,6 +123,7 @@ return [
     $c = Reports::clients($p)[$f['client']];
     assert_eq([3, 1, 3, 1], [$c['projects']['active'], $c['projects']['overdue'], $c['tasks']['done'], $c['logs']['cur']]); assert_true($c['last_contact'] !== null);
     $t = Reports::totals('managers', $p, Reports::managers($p)); assert_true($t['tasks']['done'] >= 3 && $t['n'] >= 2);
+    foreach (['managers', 'members', 'projects', 'clients'] as $k) { $s = Reports::totals($k, $p, Reports::rows($k, $p)); $g = Metrics::trend($p, Reports::scope($k)); assert_eq($s['tasks']['done'], (int) array_sum($g['tasks']), $k.': chart and tile agree'); }
     $old = Period::make(['p' => 'custom', 'from' => '2020-01-01', 'to' => '2020-01-10']);
     assert_eq([0, 0], [Reports::members($old, $f['a'])[$f['a']]['tasks']['done'], Reports::members($old, $f['a'])[$f['a']]['hours']], 'another period'); },
 
@@ -149,6 +165,6 @@ return [
     $pages = static function (array $tabs): void { foreach ($tabs as $t) { assert_eq(200, http('GET', '/reports/'.$t.rp_q())->status(), $t); assert_eq(200, http('GET', '/reports/'.$t.'/pdf'.rp_q())->status(), $t.' pdf'); assert_true(count(Download::table($t, Reports::rows($t, rp_range()))[0]) > 3); } };
     $off(['attendance'], function () use ($pages, $f) { $pages(['managers', 'members', 'projects', 'clients']); assert_true(!isset(Reports::members(rp_range())[$f['a']]['hours']) && !str_contains(http('GET', '/reports/members')->body(), 'Hours')); });
     $off(['projects'], function () use ($pages, $f) { assert_eq(['managers', 'members', 'clients'], array_keys(Reports::tabs())); $pages(['managers', 'members', 'clients']); assert_eq(404, http('GET', '/reports/projects')->status()); assert_eq(200, http('GET', '/reports/clients/'.$f['client'])->status()); });
-    $off(['clients', 'meetings', 'leave', 'work_reports', 'todos'], function () use ($pages, $f) { $pages(['managers', 'members', 'projects']); assert_true(!isset(Reports::managers(rp_range())[$f['cm']])); assert_eq(200, http('GET', '/reports/managers/'.$f['pm'])->status()); });
+    $off(['clients', 'meetings', 'leave', 'work_reports', 'todos'], function () use ($pages, $f) { $pages(['managers', 'members', 'projects']); assert_eq(false, isset(Reports::managers(rp_range())[$f['cm']]['clients'])); assert_eq(200, http('GET', '/reports/managers/'.$f['pm'])->status()); });
     $off(['company_reports'], function () use ($f) { assert_true(http('GET', '/reports')->status() >= 403); act_as($f['a']); assert_true(http('GET', '/reports/my-notes')->status() >= 403 && !str_contains(http('GET', '/')->body(), '/reports/my-notes')); });
     act_as($GLOBALS['ADMIN_ID']); assert_eq(200, http('GET', '/reports')->status()); }];

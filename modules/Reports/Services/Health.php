@@ -56,7 +56,7 @@ final class Health {
     $f = [...self::projects($r['projects'] ?? []), ...self::tasks($r['tasks'] ?? []), ...self::rate($r['tasks'] ?? [])];
     if (!empty($r['waiting']) && !empty($r['waiting_since']) && ($d = (int) floor((strtotime($now) - strtotime($r['waiting_since'])) / 86400)) > 7) { $f[] = ['warn', self::n((int) $r['waiting'], 'work report').' waiting for review, the oldest for '.$d.' days']; }
     if (!empty($r['last_active']) && ($d = (int) floor((strtotime($now) - strtotime($r['last_active'])) / 86400)) > 7) { $f[] = ['warn', 'No activity for '.$d.' days']; }
-    return self::result($f, self::calm($r['tasks'] ?? [])); }
+    return self::result($f, !($r['projects']['open_n'] ?? 1) && !($r['clients'] ?? 0) ? 'Manages no open project or client right now' : self::calm($r['tasks'] ?? [])); }
 
   public static function member(array $r): array {
     $f = [...self::tasks($r['tasks'] ?? []), ...self::rate($r['tasks'] ?? [])];

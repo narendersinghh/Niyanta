@@ -5,7 +5,7 @@ echo partial('partials/page_head', ['title' => 'Company Reports', 'subtitle' => 
 <nav class="tabs rp-tabs" aria-label="Report"><?php foreach ($tabs as $k => [$l, $ic]): ?><a href="<?= e(Ui::url($k, $p)) ?>"<?= $k === $tab ? ' class="active" aria-current="page"' : '' ?>><?= icon($ic, 'sm') ?> <?= e($l) ?></a><?php endforeach ?></nav>
 <?= partial('reports::partials/period', ['p' => $p, 'path' => $tab, 'extra' => $extra]) ?>
 <?php if (!$rows): ?><div class="card"><?= empty_state($tab === 'projects' ? 'No projects here' : ($tab === 'clients' ? 'No active clients yet' : 'Nobody to report on yet'), $tab === 'managers' ? 'People appear here once they manage a project or a client.' : 'There is nothing to show for this list.', 'reports-chart') ?></div>
-<?php if ($tab === 'projects'): ?><p class="center"><a class="btn ghost sm" href="<?= e(Ui::url('projects', $p, ['show' => 'all'])) ?>">Show all projects</a></p><?php endif ?><?php return; endif;
+<?php if ($tab === 'projects' && $show !== 'all'): ?><p class="center mt"><a class="btn ghost sm" href="<?= e(Ui::url('projects', $p, ['show' => 'all'])) ?>">Show all projects</a></p><?php endif ?><?php return; endif;
 $hl = $totals['health']; $people = $tab === 'managers' || $tab === 'members'; $noun = Tiles::NOUN[$tab];
 echo partial('reports::partials/kpi', ['tiles' => Tiles::tab($tab, $totals)]);
 $parts = Health::parts($hl); ?>

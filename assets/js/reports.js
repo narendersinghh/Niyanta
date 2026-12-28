@@ -1,9 +1,10 @@
 /* Company Reports: chart tooltips, name search and status filter, sortable headers, the shared note dialog, jump to a note */
 (()=>{"use strict";const d=document,$=(s,c=d)=>c.querySelector(s),$$=(s,c=d)=>[...c.querySelectorAll(s)];
 let tip;const hide=()=>{if(tip)tip.hidden=true};
-d.addEventListener("pointermove",e=>{const t=e.target.closest?.("[data-tip]");if(!t){hide();return}
+const show=e=>{const t=e.target.closest?.("[data-tip]");if(!t){hide();return}
 if(!tip){tip=d.createElement("div");tip.className="rp-tip";tip.setAttribute("aria-hidden","true");d.body.append(tip)}
-tip.hidden=false;tip.textContent=t.dataset.tip;const w=tip.offsetWidth,x=Math.min(innerWidth-w-8,Math.max(8,e.clientX-w/2)),y=e.clientY-38;tip.style.left=x+"px";tip.style.top=(y<8?e.clientY+18:y)+"px"});
+tip.hidden=false;tip.textContent=t.dataset.tip;const w=tip.offsetWidth,x=Math.min(innerWidth-w-8,Math.max(8,e.clientX-w/2)),y=e.clientY-38;tip.style.left=x+"px";tip.style.top=(y<8?e.clientY+18:y)+"px"};
+d.addEventListener("pointermove",show);d.addEventListener("pointerdown",show);
 d.addEventListener("pointerleave",hide);addEventListener("scroll",hide,{passive:true});
 $$("[data-rp-list]").forEach(l=>{const rows=$$("[data-row]",l),q=$("[data-rp-q]",l),chips=$$("[data-rp-h]",l),none=$("[data-rp-none]",l),names=new Map(rows.map(r=>[r,(r.dataset.name||r.cells?.[0]?.textContent||"").toLowerCase()]));
 const run=()=>{const s=(q?.value||"").trim().toLowerCase(),h=chips.find(c=>c.getAttribute("aria-pressed")==="true")?.dataset.rpH;let n=0;rows.forEach(r=>{const ok=(!s||names.get(r).includes(s))&&(!h||r.dataset.h===h);r.classList.toggle("hide",!ok);n+=ok});none?.classList.toggle("hide",n>0)};

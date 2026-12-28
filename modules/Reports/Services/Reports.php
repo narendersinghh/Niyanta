@@ -22,16 +22,21 @@ final class Reports {
   private const CLIENT = "COALESCE(NULLIF(c.company,''), c.name)";
   private const PID = 'COALESCE(te.project_id, t.project_id)';
 
+  /** "Manager, HR" when somebody has several roles. */
+  private static function roles(array $u): array { $u['role'] = Gate::roleNames(['id' => $u['id'], 'role_name' => $u['role']]); return $u; }
+
   /** Rows sorted by status (worst first), then by name. */
   private static function sort(array $rows): array {
     $o = ['risk' => 0, 'warn' => 1, 'ok' => 2, 'hold' => 3, 'done' => 4];
     uasort($rows, static fn ($a, $b) => [$o[$a['health'][0]], mb_strtolower($a['name'])] <=> [$o[$b['health'][0]], mb_strtolower($b['name'])]);
     return $rows; }
 
-  /** Restrictions for Metrics::trend() and the overdue list: kind managers | members | projects | clients, with an id for a detail page. */
-  public static function scope(string $kind, int $id = 0): array {
+  /** Restrictions for Metrics::trend() and the overdue list: kind managers | members | projects | clients, with an id for a detail page; $show as in projects(). A list's chart covers exactly its rows. */
+  public static function scope(string $kind, int $id = 0, string $show = 'open'): array {
     $pr = self::on('projects'); $s = [];
-    if (!$id) { $t = $h = ['1=1', []]; }
+    if (!$id) {
+      $live = "(SELECT au.id FROM users au WHERE au.status='active')"; $w = ['completed' => "p.status='completed'", 'all' => '1=1'][$show] ?? Metrics::OPEN;
+      [$t, $h] = match ($kind) { 'members' => [["t.assignee_id IN $live", []], ["te.user_id IN $live", []]], 'clients' => [["c.status IN ('active','on_hold')", []], [self::PID." IN (SELECT p.id FROM projects p JOIN clients c ON c.id=p.client_id WHERE c.status IN ('active','on_hold'))", []]], default => [[$w, []], [self::PID." IN (SELECT p.id FROM projects p LEFT JOIN clients c ON c.id=p.client_id WHERE $w)", []]] }; }
     elseif ($kind === 'members') { $t = ['t.assignee_id=?', [$id]]; $h = ['te.user_id=?', [$id]]; }
     elseif ($kind === 'projects') { $t = ['t.project_id=?', [$id]]; $h = [self::PID.'=?', [$id]]; }
     elseif ($kind === 'clients') { $t = ['p.client_id=?', [$id]]; $h = [self::PID.' IN (SELECT id FROM projects WHERE client_id=?)', [$id]]; }
@@ -41,13 +46,18 @@ final class Reports {
     if (self::on('time') && ($pr || $kind === 'members')) { $s['hours'] = $h; }
     return $s; }
 
-  /** Project managers: active people who manage an open project or are a manager of a client that is not inactive. */
+  /** SQL conditions that make users row u a project manager: the manager role (main or extra), an open project, or a client that is not inactive. */
+  private static function managerSql(): array {
+    $w = [Gate::roleSql('u', "(SELECT mr.id FROM roles mr WHERE mr.slug='manager')")];
+    if (self::on('projects')) { $w[] = "EXISTS (SELECT 1 FROM projects mp WHERE mp.manager_id=u.id AND mp.status IN ('active','on_hold'))"; }
+    if (self::on('clients')) { $w[] = "EXISTS (SELECT 1 FROM client_managers mcm JOIN clients mc ON mc.id=mcm.client_id WHERE mcm.user_id=u.id AND mc.status<>'inactive')"; }
+    return $w; }
+
+  /** Project managers: active people with the manager role (also as an extra role) or who manage a project or a client, whatever their role is. */
   public static function managers(Period $p, ?int $id = null): array {
-    $pr = self::on('projects'); $cl = self::on('clients'); $w = []; $rows = [];
-    if ($pr) { $w[] = "EXISTS (SELECT 1 FROM projects mp WHERE mp.manager_id=u.id AND mp.status IN ('active','on_hold'))"; }
-    if ($cl) { $w[] = "EXISTS (SELECT 1 FROM client_managers cm JOIN clients mc ON mc.id=cm.client_id WHERE cm.user_id=u.id AND mc.status<>'inactive')"; }
-    if (!$w) { return []; }
-    foreach (DB::all("SELECT u.id, u.name, u.avatar, u.designation, r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.status='active' AND (".implode(' OR ', $w).')'.($id ? ' AND u.id=?' : '').' ORDER BY u.name', $id ? [$id] : []) as $u) { $rows[(int) $u['id']] = $u; }
+    $pr = self::on('projects'); $cl = self::on('clients'); $w = self::managerSql(); $rows = [];
+    if (!$pr && !$cl) { return []; }
+    foreach (DB::all("SELECT u.id, u.name, u.avatar, u.designation, r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.status='active' AND (".implode(' OR ', $w).')'.($id ? ' AND u.id=?' : '').' ORDER BY u.name', $id ? [$id] : []) as $u) { $rows[(int) $u['id']] = self::roles($u); }
     if (!$rows) { return []; }
     [$own, $oa] = Metrics::own($id); $now = self::now(); $m = []; $time = self::on('time');
     if ($pr) {
@@ -75,7 +85,7 @@ final class Reports {
   /** Everyone with an active account (super admins only when they have tasks or hours of their own). */
   public static function members(Period $p, ?int $id = null): array {
     $rows = [];
-    foreach (DB::all("SELECT u.id, u.name, u.avatar, u.designation, u.department, u.joined_on, r.name AS role, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.status='active'".($id ? ' AND u.id=?' : '').' ORDER BY u.name', $id ? [$id] : []) as $u) { $rows[(int) $u['id']] = $u; }
+    foreach (DB::all("SELECT u.id, u.name, u.avatar, u.designation, u.department, u.joined_on, r.name AS role, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.status='active'".($id ? ' AND u.id=?' : '').' ORDER BY u.name', $id ? [$id] : []) as $u) { $rows[(int) $u['id']] = self::roles($u); }
     if (!$rows) { return []; }
     $pr = self::on('projects'); $time = self::on('time'); $work = $pr || self::on('todos'); $a1 = $id ? [$id] : [];
     $tasks = $work ? Metrics::people($p, $id) : [];
@@ -206,8 +216,7 @@ final class Reports {
     return $d; }
 
   /** Is the person a project manager in the sense of the first tab? */
-  public static function isManager(int $id): bool {
-    return (self::on('projects') && DB::value("SELECT 1 FROM projects WHERE manager_id=? AND status IN ('active','on_hold') LIMIT 1", [$id])) || (self::on('clients') && DB::value("SELECT 1 FROM client_managers cm JOIN clients c ON c.id=cm.client_id WHERE cm.user_id=? AND c.status<>'inactive' LIMIT 1", [$id])); }
+  public static function isManager(int $id): bool { return (self::on('projects') || self::on('clients')) && (bool) DB::value('SELECT 1 FROM users u WHERE u.id=? AND ('.implode(' OR ', self::managerSql()).')', [$id]); }
 
   /** Link to the real project / client / task page when the reader may open it, otherwise null (the report itself shows every name). */
   public static function link(string $kind, int $id, ?int $project = null): ?string {

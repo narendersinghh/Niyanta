@@ -45,7 +45,7 @@ final class Ui {
   public static function deadline(?string $d, string $today, string $status = 'active'): string {
     if (!$d) { return '<span class="muted">No deadline</span>'; }
     $late = $d < $today && $status === 'active';
-    return e(fdate($d)).($status === 'active' ? '<span class="t-sub'.($late ? ' rp-late' : '').'">'.self::left($d, $today).'</span>' : ''); }
+    return '<span class="rp-dt">'.e(fdate($d)).'</span>'.($status === 'active' ? '<span class="t-sub'.($late ? ' rp-late' : '').'">'.self::left($d, $today).'</span>' : ''); }
 
   /** Name linked to its page when the reader may open it. */
   public static function named(string $kind, int $id, string $name, ?int $project = null, string $class = ''): string {

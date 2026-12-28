@@ -74,12 +74,12 @@ final class Metrics {
     return array_map(static fn ($r) => array_map('intval', $r), self::keyed("SELECT $key AS k, SUM(p.status='active') AS active, SUM(p.status='on_hold') AS on_hold, SUM(p.status='active' AND p.deadline IS NOT NULL AND p.deadline<?) AS overdue, COUNT(*) AS open_n, ROUND(AVG(p.progress)) AS progress
       FROM projects p LEFT JOIN clients c ON c.id=p.client_id $join WHERE ".self::OPEN." AND $where GROUP BY k", [$p->today, ...$joinArgs, ...$args])); }
 
-  /** Meetings per person (who planned it or was invited, each meeting once): held in the range, before it, and still to come. */
+  /** Meetings per person (who planned it or was invited and did not decline, each meeting once): held in the range, before it, and still to come. */
   public static function meetings(Period $p, string $now, ?int $uid = null): array {
     [$a, $b, $c, $d] = $p->bounds(); $ok = "a.type='meeting' AND COALESCE(a.meeting_status,'')<>'cancelled' AND a.occurred_at>=?";
     return array_map(static fn ($r) => array_map('intval', $r), self::keyed("SELECT x.uid AS k, SUM(x.dt>=? AND x.dt<? AND x.dt<=?) AS held, SUM(x.dt>=? AND x.dt<?) AS prev, SUM(x.dt>?) AS planned FROM (
       SELECT a.id, a.user_id AS uid, a.occurred_at AS dt FROM client_activities a WHERE $ok AND a.user_id".($uid ? '=?' : ' IS NOT NULL')."
-      UNION SELECT a.id, ma.user_id AS uid, a.occurred_at AS dt FROM client_activities a JOIN meeting_attendees ma ON ma.activity_id=a.id WHERE $ok AND ma.user_id".($uid ? '=?' : ' IS NOT NULL').') x GROUP BY x.uid',
+      UNION SELECT a.id, ma.user_id AS uid, a.occurred_at AS dt FROM client_activities a JOIN meeting_attendees ma ON ma.activity_id=a.id WHERE $ok AND COALESCE(ma.response,'')<>'no' AND ma.user_id".($uid ? '=?' : ' IS NOT NULL').') x GROUP BY x.uid',
       [$a, $b, $now, $c, $d, $now, $c, ...($uid ? [$uid] : []), $c, ...($uid ? [$uid] : [])])); }
 
   /** Client log entries people wrote (meetings are counted apart; automatic payment and assignment entries never count). */
@@ -110,7 +110,7 @@ final class Metrics {
   public static function trend(Period $p, array $scope): array {
     [$unit, $labels] = $p->buckets(); $a = $p->chartFrom().' 00:00:00'; $b = $p->bounds()[1]; $zero = array_fill_keys(array_keys($labels), 0);
     $out = ['unit' => $unit, 'labels' => $labels, 'tasks' => null, 'hours' => null]; $q = []; $args = [];
-    if (isset($scope['tasks'])) { [$w, $x] = $scope['tasks']; $q[] = "SELECT DATE(t.completed_at) AS d, COUNT(*) AS n FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.status='done' AND t.completed_at>=? AND t.completed_at<? AND $w GROUP BY DATE(t.completed_at)"; array_push($args, $a, $b, ...$x); }
+    if (isset($scope['tasks'])) { [$w, $x] = $scope['tasks']; $q[] = "SELECT DATE(t.completed_at) AS d, COUNT(*) AS n FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN clients c ON c.id=p.client_id WHERE t.status='done' AND t.completed_at>=? AND t.completed_at<? AND $w GROUP BY DATE(t.completed_at)"; array_push($args, $a, $b, ...$x); }
     if (isset($scope['todos'])) { [$w, $x] = $scope['todos']; $q[] = "SELECT DATE(t.completed_at) AS d, COUNT(*) AS n FROM todos t WHERE t.status='done' AND t.completed_at>=? AND t.completed_at<? AND $w GROUP BY DATE(t.completed_at)"; array_push($args, $a, $b, ...$x); }
     if ($q) { $out['tasks'] = $zero; foreach (DB::all(implode(' UNION ALL ', $q), $args) as $r) { $k = Period::bucket($unit, $r['d']); if (isset($zero[$k])) { $out['tasks'][$k] += (int) $r['n']; } } }
     if (isset($scope['hours'])) {
