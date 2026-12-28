@@ -7,7 +7,7 @@ $clear = url('/projects?view='.$viewMode.($tab !== 'active' ? '&tab='.$tab : '')
 $tabDef = ['active' => ['Active', 'zap', ''], 'on_hold' => ['On hold', 'clock', ''], 'inactive' => ['Inactive', 'pause', 'Projects marked inactive, and open projects of inactive clients'], 'completed' => ['Completed', 'check-circle', '']];
 $manage = can('projects.manage');
 $today = date('Y-m-d');
-$actions = $manage ? '<a class="btn ghost" href="'.e(url('/services')).'">'.icon('layers', 'sm').' Services</a>'.($bulkClients ? '<button type="button" class="btn soft" data-modal="svc-bulk">'.icon('copy', 'sm').' From services</button>' : '').'<a class="btn primary" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : '';
+$actions = $manage ? '<a class="btn ghost" href="'.e(url('/services')).'">'.icon('layers', 'sm').' Services</a>'.'<button type="button" class="btn primary" data-modal="pj-new">'.icon('plus', 'sm').' New project</button>' : '';
 $svc = array_column($services, null, 'id');
 /** Pills of every linked service (main first), each linking to the list filtered by that service. */
 $svcPill = static fn (array $pr) => implode('', array_map(static fn ($s) => '<a class="pill pill-'.e($s['color']).' svc-pill" href="'.e(query_merge(['service' => $s['id'], 'page' => null])).'" title="Show '.e($s['name']).' projects">'.icon('layers', 'sm').' '.e($s['name']).'</a>', $linked[$pr['id']] ?? []));
@@ -49,7 +49,7 @@ $showClient = PS::on('crm') || $clients;
 <nav class="chips mb" aria-label="Service"><?php foreach ($svcOpts as $k => $l): $on = (string) $k === (string) $service; ?><a class="chip<?= $on ? ' on' : '' ?>" href="<?= e(query_merge(['service' => $k === '' ? null : $k, 'page' => null])) ?>"<?= $on ? ' aria-current="true"' : '' ?>><?= e($l) ?></a><?php endforeach ?></nav>
 <?php endif ?>
 <?php if (!$p['items']): ?>
-  <div class="card"><?= $tab !== 'active' && !$total ? empty_state('No '.strtolower($tabDef[$tab][0]).' projects', $inact ? 'Projects marked inactive, and open projects of inactive clients, show up here.' : 'Projects with this status show up here.', 'empty-box') : (!$total && $allTotal ? empty_state('No active projects', 'Open the other tabs to see on hold, inactive and completed projects.', 'empty-box') : empty_state($total ? 'No projects match these filters' : 'No projects yet', $total ? 'Try a different search or clear the filters to see everything.' : ($manage ? 'Create your first project to plan milestones, assign tasks and track progress.' : 'Projects you are added to will show up here.'), $total ? 'empty-box' : 'rocket', $total ? '<a class="btn ghost mt" href="'.e($clear).'">Clear filters</a>' : ($manage ? '<a class="btn primary mt" href="'.e(url('/projects/create')).'">'.icon('plus', 'sm').' New project</a>' : ''))) ?></div>
+  <div class="card"><?= $tab !== 'active' && !$total ? empty_state('No '.strtolower($tabDef[$tab][0]).' projects', $inact ? 'Projects marked inactive, and open projects of inactive clients, show up here.' : 'Projects with this status show up here.', 'empty-box') : (!$total && $allTotal ? empty_state('No active projects', 'Open the other tabs to see on hold, inactive and completed projects.', 'empty-box') : empty_state($total ? 'No projects match these filters' : 'No projects yet', $total ? 'Try a different search or clear the filters to see everything.' : ($manage ? 'Create your first project to plan milestones, assign tasks and track progress.' : 'Projects you are added to will show up here.'), $total ? 'empty-box' : 'rocket', $total ? '<a class="btn ghost mt" href="'.e($clear).'">Clear filters</a>' : ($manage ? '<button type="button" class="btn primary mt" data-modal="pj-new">'.icon('plus', 'sm').' New project</button>' : ''))) ?></div>
 <?php elseif ($viewMode === 'cards'): ?>
 <div class="pgrid">
   <?php foreach ($p['items'] as $pr): $c = $counts[$pr['id']] ?? ['total' => 0, 'done' => 0]; $ms = $members[$pr['id']] ?? []; [$cd, $tone] = PS::countdown($pr['deadline'], $pr['status']); $bu = $budget($pr); ?>
@@ -103,5 +103,5 @@ $showClient = PS::on('crm') || $clients;
   <?= pager($p) ?>
 </div>
 <?php endif ?>
-<?php if ($bulkClients): ?><?= partial('projects::services/bulk_dialog', ['services' => array_filter($services, static fn ($s) => $s['status'] === 'active'), 'clients' => $bulkClients, 'return' => '/projects']) ?><?php endif ?>
+<?php if ($np): ?><?= partial('projects::projects/new_dialog', ['np' => $np]) ?><?php endif ?>
 </div>

@@ -28,7 +28,7 @@ final class ProjectController extends Controller {
     $act = PS::activeSql('p'); $in = PS::inactiveSql('p');
     $cond = ['active' => "p.status='active' AND $act", 'on_hold' => "p.status='on_hold' AND $act", 'inactive' => "(p.status='inactive' OR (p.status<>'completed' AND $in))", 'completed' => "p.status='completed'"];
     /* ?service=<id> keeps projects linked to that service in any slot, none those without services; it narrows the list and the tab
-       counts (services read once: filter, pills and the bulk dialog) */
+       counts (services read once: filter, pills and the New project dialog) */
     $services = SC::all(); $svcIds = array_column($services, 'id');
     $service = $this->request->str('service');
     if ($service !== 'none' && !in_array((int) $service, array_map('intval', $svcIds), true)) { $service = ''; }
@@ -52,8 +52,7 @@ final class ProjectController extends Controller {
     $tabs = DB::first('SELECT COUNT(*) AS total, '.implode(', ', array_map(static fn ($k, $c) => "COALESCE(SUM($c),0) AS $k", array_keys($cond), $cond)).' FROM projects p WHERE '.$w, $wp);
     $clients = DB::pairs("SELECT DISTINCT c.id, c.name FROM clients c JOIN projects p ON p.client_id=c.id WHERE $tw ORDER BY c.name", $wp);
     $manage = $this->can('projects.manage');
-    $bulk = $manage && feature_on('clients') && array_filter($services, static fn ($s) => $s['status'] === 'active');
-    return $this->view('projects::projects/index', ['title' => 'Projects', 'p' => $page, 'services' => $services, 'service' => $service, 'linked' => $linked, 'bulkClients' => $bulk ? SC::clients() : [], 'scripts' => ['js/projects.js'], 'members' => $members, 'counts' => $counts, 'stats' => $stats, 'overdue' => $overdueN, 'clients' => $clients, 'sec' => $sec, 'viewMode' => $view, 'tab' => $tab,
+    return $this->view('projects::projects/index', ['title' => 'Projects', 'p' => $page, 'services' => $services, 'service' => $service, 'linked' => $linked, 'np' => $manage ? ['client' => $client, 'service' => (int) $service] + SC::newProject($services) : null, 'scripts' => ['js/projects.js'], 'members' => $members, 'counts' => $counts, 'stats' => $stats, 'overdue' => $overdueN, 'clients' => $clients, 'sec' => $sec, 'viewMode' => $view, 'tab' => $tab,
       'tabCounts' => array_map('intval', array_intersect_key($tabs, $cond)), 'allTotal' => (int) $tabs['total'], 'overdueOnly' => $overdue, 'styles' => ['css/projects.css']]); }
 
   /** Form lookups; an inactive client or archived services stay selectable on their own projects (saving must not detach them). */
@@ -62,12 +61,13 @@ final class ProjectController extends Controller {
     return ['clients' => array_map(static fn ($c) => $c['label'], $cl), 'clientNames' => array_map(static fn ($c) => $c['name'], $cl), 'services' => SC::options($services), 'scripts' => ['js/projects.js'],
       'users' => PS::users(), 'memberIds' => $id ? array_map('intval', DB::column('SELECT user_id FROM project_members WHERE project_id=?', [$id])) : [], 'styles' => ['css/projects.css']]; }
 
-  /** New project; ?service_id=&client_id= (from a service or client page) fills the name "<Client> – <Service>", colour and description. */
+  /** Full form ("More options" in the New project dialog); ?service_id=&client_id= fills the name "<Client> – <Service>", colour and description, ?name= keeps a typed one. */
   public function create(): Response {
     $cid = $this->request->int('client_id'); $sid = $this->request->int('service_id');
     $lk = $this->lookups(null);
     $pr = ['id' => null, 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => PS::COLORS[random_int(0, 5)], 'manager_id' => $this->uid(), 'client_id' => $cid ?: null, 'service_ids' => [], 'start_date' => date('Y-m-d')];
     if ($s = $lk['services'][$sid] ?? null) { $pr = ['service_ids' => [$sid], 'color' => $s['color'], 'description' => $s['description'], 'name' => SC::uniqueNames([SC::projectName($lk['clientNames'][$cid] ?? null, $s['name'])])[0]] + $pr; }
+    if (($n = mb_substr($this->request->str('name'), 0, 190)) !== '') { $pr['name'] = $n; }
     return $this->view('projects::projects/form', ['title' => 'New project', 'pr' => $pr] + $lk); }
 
   /** One-click status change from the list (cards and table) or the project header. */
@@ -94,8 +94,13 @@ final class ProjectController extends Controller {
     if (!$this->request->has('service_ids') && $this->request->has('service_id')) { $in['service_ids'] = [$this->request->int('service_id')]; }
     return $in; }
 
+  /** The dialog sends client, service and name only (quick=1); the rest starts with defaults, the colour comes from the service. */
   public function store(): Response {
-    $id = PW::create($this->input(), $this->uid());
+    $in = $this->input();
+    if ($this->request->str('quick') === '1') {
+      $color = DB::value('SELECT color FROM services WHERE id=?', [(int) (((array) ($in['service_ids'] ?? []))[0] ?? 0)]);
+      $in += ['status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'start_date' => date('Y-m-d'), 'manager_id' => $this->uid(), 'color' => in_array($color, PS::COLORS, true) ? $color : PS::COLORS[random_int(0, 5)]]; }
+    $id = PW::create($in, $this->uid());
     $this->flash('Project created.');
     return $this->redirect('/projects/'.$id); }
 

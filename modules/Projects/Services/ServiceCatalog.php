@@ -9,7 +9,7 @@ use Core\{Audit, DB, ValidationException, Validator};
  */
 final class ServiceCatalog {
   public const STATUSES = ['active' => 'Active', 'archived' => 'Archived'];
-  /** Open work: a client + service pair with one of these projects is not created again by the bulk flow. */
+  /** Open work: a client + service pair with one of these projects is not created again by bulkCreate(). */
   public const OPEN = "('active','on_hold')";
   public const MAX_BULK = 200;
 
@@ -60,8 +60,15 @@ final class ServiceCatalog {
   /** Linked, open (active / on hold) and per-client counts per service (services page, one query): [service_id => row]. */
   public static function counts(): array { return array_column(DB::all('SELECT l.service_id, COUNT(*) AS total, SUM(p.status IN '.self::OPEN.') AS open, COUNT(DISTINCT p.client_id) AS clients FROM project_service_links l JOIN projects p ON p.id=l.project_id GROUP BY l.service_id'), null, 'service_id'); }
 
-  /** Services the client already has an open project for, in any slot (the client page marks them done in the bulk dialog). */
-  public static function openForClient(int $clientId): array { return array_map('intval', DB::column('SELECT DISTINCT l.service_id FROM project_service_links l JOIN projects p ON p.id=l.project_id WHERE p.client_id=? AND p.status IN '.self::OPEN, [$clientId])); }
+  /**
+   * Data of the "New project" dialog: active services ($all: rows already read by the page), active clients and the "client:service" pairs
+   * with an open project (the dialog warns before a second one). $fixed [id, name, label]: a client page, only that client.
+   */
+  public static function newProject(?array $all = null, ?array $fixed = null): array {
+    $crm = feature_on('clients'); $c = (int) ($fixed['id'] ?? 0);
+    $svc = array_values(array_filter($all ?? self::options(), static fn ($s) => $s['status'] === 'active'));
+    return ['crm' => $crm, 'fixed' => $fixed, 'services' => $svc, 'clients' => $crm && !$fixed ? self::clients() : [],
+      'pairs' => $crm && $svc ? DB::column("SELECT DISTINCT CONCAT(p.client_id,':',l.service_id) FROM project_service_links l JOIN projects p ON p.id=l.project_id WHERE p.client_id IS NOT NULL AND p.status IN ".self::OPEN.($c ? ' AND p.client_id='.$c : '')) : []]; }
 
   /** Is the service used by any project (linked, or as a main service)? */
   public static function used(int $id): bool { return (bool) DB::value('SELECT 1 FROM project_service_links WHERE service_id=? UNION ALL SELECT 1 FROM projects WHERE service_id=? LIMIT 1', [$id, $id]); }
@@ -145,8 +152,4 @@ final class ServiceCatalog {
       return $ids; });
     ProjectAccess::flush();
     Audit::log('projects.project.bulk_create', 'project', count($ids) === 1 ? $ids[0] : null, ['projects' => $ids, 'services' => $sk, 'clients' => $ck, 'skipped' => $skipped]);
-    return ['created' => $ids, 'skipped' => $skipped]; }
-
-  /** Safe in-app return path for forms posted from projects, services or a client page. */
-  public static function back(string $ret, string $fallback): string {
-    return preg_match('#^/(projects|services|clients/\d+)(?:[/?][^\s]*)?$#', $ret) && !str_contains($ret, '//') ? $ret : $fallback; } }
+    return ['created' => $ids, 'skipped' => $skipped]; } }

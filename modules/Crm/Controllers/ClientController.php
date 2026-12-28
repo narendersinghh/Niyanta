@@ -109,7 +109,7 @@ final class ClientController extends CrmController {
     $fin = $this->can('crm.finance.view'); $qv = $this->can('crm.quotations.view');
     $projOn = feature_on('projects');
     $mt = feature_on('meetings') && $this->can('meetings.use');
-    $data = ['title' => $c['company'] ?: $c['name'], 'c' => $c, 'fin' => $fin, 'qv' => $qv, 'projOn' => $projOn, 'styles' => ['css/crm.css', ...($mt ? ['css/meetings.css'] : [])], 'scripts' => ['js/crm.js', ...($mt ? ['js/meetings.js'] : [])]];
+    $data = ['title' => $c['company'] ?: $c['name'], 'c' => $c, 'fin' => $fin, 'qv' => $qv, 'projOn' => $projOn, 'styles' => ['css/crm.css', ...($mt ? ['css/meetings.css'] : [])], 'scripts' => ['js/crm.js', ...($projOn ? ['js/projects.js'] : []), ...($mt ? ['js/meetings.js'] : [])]];
     $data['tags'] = DB::all('SELECT t.id, t.name, t.color FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=? ORDER BY t.name', [$id]);
     $data['managers'] = DB::all('SELECT u.id, u.name, u.avatar, u.email, u.designation FROM client_managers cm JOIN users u ON u.id=cm.user_id WHERE cm.client_id=? ORDER BY u.name', [$id]);
     $data['contacts'] = DB::all('SELECT * FROM client_contacts WHERE client_id=? ORDER BY is_primary DESC, name', [$id]);
@@ -126,7 +126,6 @@ final class ClientController extends CrmController {
       $data['payments'] = DB::all('SELECT py.*, i.number FROM payments py JOIN invoices i ON i.id=py.invoice_id WHERE py.client_id=? ORDER BY py.paid_on DESC, py.id DESC LIMIT 50', [$id]); }
     $data['projectOptions'] = array_column($data['projects'], 'name', 'id');
     /* Create projects from services for this client (Projects module): active services, those with an open project marked done */
-    $data['svcBulk'] = $projOn && $c['status'] !== 'inactive' && $this->can('projects.manage') && class_exists(\Modules\Projects\Services\ServiceCatalog::class) ? DB::all("SELECT id, name, color FROM services WHERE status='active' ORDER BY name") : [];
-    $data['svcOpen'] = $data['svcBulk'] ? \Modules\Projects\Services\ServiceCatalog::openForClient($id) : []; /* any linked service of an open project */
+    $data['np'] = $projOn && $c['status'] !== 'inactive' && $this->can('projects.manage') && class_exists(\Modules\Projects\Services\ServiceCatalog::class) ? \Modules\Projects\Services\ServiceCatalog::newProject(null, ['id' => $id, 'name' => $c['name'], 'label' => $c['name'].($c['company'] ? ', '.$c['company'] : '')]) : null;
     $data['open'] = count(array_filter($data['projects'], static fn ($r) => !in_array($r['status'], ['completed', 'inactive'], true)));
     return $this->view('crm::clients/show', $data); } }

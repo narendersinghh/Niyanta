@@ -120,30 +120,29 @@ return [
     assert_eq('Svc SEO', ServiceCatalog::projectName(null, 'Svc SEO'));
     DB::delete('projects', 'id IN (?, ?)', [$a, $b]); },
 
-  'bulk: one project per service × client, skipping open pairs, inactive clients and archived services; one project opens it' => function () {
+  'New project dialog: client + service make a named project with defaults, a second open one is numbered; bulkCreate skips open pairs' => function () {
     $f = ps_fx();
+    $q = static fn (array $d) => http('POST', '/projects', $d + ['quick' => '1']);
     act_as($f['emp']);
-    assert_eq(403, http('POST', '/projects/bulk', ['service_ids' => [$f['seo']], 'client_ids' => [$f['beta']]])->status(), 'employee 403');
+    assert_eq(403, $q(['client_id' => $f['beta'], 'service_ids' => [$f['seo']]])->status(), 'employee 403');
     act_as($f['mgr']);
     DB::delete('projects', 'service_id IN (?, ?)', [$f['seo'], $f['web']]);
-    $now = date('Y-m-d H:i:s');
-    ps_proj(['name' => 'Svc existing', 'client_id' => $f['acme'], 'service_id' => $f['seo'], 'status' => 'on_hold', 'manager_id' => $f['mgr']]);
-    ps_proj(['name' => 'Svc finished', 'client_id' => $f['beta'], 'service_id' => $f['seo'], 'status' => 'completed', 'manager_id' => $f['mgr']]);
-    $r = http('POST', '/projects/bulk', ['service_ids' => [$f['seo'], $f['web'], $f['old']], 'client_ids' => [$f['acme'], $f['beta'], $f['gone']], 'return' => '/services']);
-    assert_true(str_ends_with((string) ($r->headers()['Location'] ?? ''), '/services'), 'back to the services page');
-    $rows = DB::all('SELECT name, client_id, service_id, status, color, manager_id, description FROM projects WHERE service_id IN (?, ?) AND created_by=? ORDER BY service_id, client_id', [$f['seo'], $f['web'], $f['mgr']]);
-    assert_eq(['Svc Beta – Svc SEO', 'Svc Acme – Svc Web', 'Svc Beta – Svc Web'], array_column($rows, 'name'), 'created 3, acme × SEO skipped (on hold), completed one does not block');
-    assert_true($rows[0]['color'] === 'mint' && $rows[0]['status'] === 'active' && (int) $rows[0]['manager_id'] === $f['mgr'] && $rows[0]['description'] === 'Monthly SEO retainer.', 'defaults from the service');
-    assert_true((bool) DB::value("SELECT 1 FROM audit_logs WHERE action='projects.project.bulk_create' ORDER BY id DESC LIMIT 1"), 'audit');
+    $r = $q(['client_id' => $f['beta'], 'service_ids' => [$f['seo']], 'name' => 'Svc Beta – Svc SEO']);
+    $p = DB::first('SELECT * FROM projects WHERE client_id=? AND service_id=? ORDER BY id DESC', [$f['beta'], $f['seo']]);
+    assert_true($p && str_ends_with((string) ($r->headers()['Location'] ?? ''), '/projects/'.$p['id']), 'opens the project');
+    assert_eq(['Svc Beta – Svc SEO', 'active', 'mint', $f['mgr'], date('Y-m-d'), 'Monthly SEO retainer.'], [$p['name'], $p['status'], $p['color'], (int) $p['manager_id'], $p['start_date'], $p['description']], 'defaults, colour and description of the service');
+    assert_true(in_array($f['beta'].':'.$f['seo'], ServiceCatalog::newProject()['pairs'], true), 'open pair known to the dialog');
+    $q(['client_id' => $f['beta'], 'service_ids' => [$f['seo']], 'name' => 'Svc Beta – Svc SEO']);
+    assert_eq('Svc Beta – Svc SEO (2)', DB::value('SELECT name FROM projects WHERE client_id=? ORDER BY id DESC LIMIT 1', [$f['beta']]), 'numbered');
+    $q(['client_id' => '', 'service_ids' => [''], 'name' => 'Svc quick internal']);
+    assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM projects WHERE name='Svc quick internal' AND client_id IS NULL AND service_id IS NULL"), 'internal project by name only');
     $n = (int) DB::value('SELECT COUNT(*) FROM projects');
-    http('POST', '/projects/bulk', ['service_ids' => [$f['seo'], $f['web']], 'client_ids' => [$f['acme'], $f['beta']]]);
-    assert_eq($n, (int) DB::value('SELECT COUNT(*) FROM projects'), 'second run creates nothing');
-    DB::update('projects', ['status' => 'completed'], 'client_id=? AND service_id=?', [$f['acme'], $f['web']]);
-    $r = http('POST', '/projects/bulk', ['service_ids' => [$f['web']], 'client_ids' => [$f['acme']], 'return' => '/clients/'.$f['acme']]);
-    $id = (int) DB::value('SELECT MAX(id) FROM projects');
-    assert_true(str_ends_with((string) ($r->headers()['Location'] ?? ''), '/projects/'.$id) && DB::value('SELECT name FROM projects WHERE id=?', [$id]) === 'Svc Acme – Svc Web (2)', 'single project opens, name numbered');
-    $r = http('POST', '/projects/bulk', ['service_ids' => [$f['seo']], 'client_ids' => []]);
-    assert_eq(302, $r->status(), 'no clients: validation error, back'); },
+    $q(['client_id' => $f['beta'], 'service_ids' => [''], 'name' => '']);
+    assert_eq($n, (int) DB::value('SELECT COUNT(*) FROM projects'), 'a name or a service is needed');
+    DB::delete('projects', "name IN ('Svc quick internal', 'Svc Beta – Svc SEO (2)')", []);
+    ['created' => $c, 'skipped' => $k] = ServiceCatalog::bulkCreate([$f['seo'], $f['web'], $f['old']], [$f['acme'], $f['beta'], $f['gone']], $f['mgr']);
+    assert_eq([3, 6], [count($c), $k], 'one per pair; the open pair, the inactive client and the archived service are skipped');
+    assert_eq([], ServiceCatalog::bulkCreate([$f['seo'], $f['web']], [$f['acme'], $f['beta']], $f['mgr'])['created'], 'second run creates nothing'); },
 
   'projects list: service filter with tabs, view and pagination; pills on cards and a Service column in the table' => function () {
     $f = ps_fx();
@@ -163,9 +162,9 @@ return [
     assert_true(str_contains($b, 'Svc plain internal') && !str_contains($b, 'Svc Beta – Svc SEO') && str_contains($b, '<th>Services</th>'), 'no-service filter, table column');
     $b = (string) http('GET', '/projects?service=999999')->body();
     assert_true(str_contains($b, 'Svc plain internal') && str_contains($b, 'Svc Beta – Svc SEO'), 'unknown service ignored');
-    assert_true(str_contains($b, 'data-modal="svc-bulk"') && str_contains($b, 'id="svc-bulk"') && str_contains($b, '/services'), 'bulk dialog and services link for managers');
+    assert_true(str_contains($b, 'data-modal="pj-new"') && str_contains($b, 'id="pj-new"') && !str_contains($b, 'From services') && str_contains($b, '/services'), 'one New project button and the services link for managers');
     act_as($f['emp']);
-    assert_true(!str_contains((string) http('GET', '/projects')->body(), 'id="svc-bulk"'), 'no bulk dialog without projects.manage');
+    assert_true(!str_contains((string) http('GET', '/projects')->body(), 'id="pj-new"'), 'no New project without projects.manage');
     DB::delete('projects', 'id IN (?, ?)', [$plain, $hold]); },
 
   'several services per project: form, main service in sync, filter by any slot, pills, counts, bulk skips any slot, price' => function () {
@@ -197,11 +196,11 @@ return [
     assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM services WHERE LOWER(name)='svc seo'"), 'duplicate ignoring case refused');
     DB::delete('projects', 'id=?', [$id]); },
 
-  'client page offers "From services" with open services marked' => function () {
+  'client page offers New project with the client fixed and its open services known' => function () {
     $f = ps_fx();
     act_as($GLOBALS['ADMIN_ID']);
     $b = (string) http('GET', '/clients/'.$f['acme'])->body();
-    assert_true(str_contains($b, 'data-modal="svc-bulk"') && str_contains($b, 'name="client_ids[]" value="'.$f['acme'].'"'), 'dialog with the client fixed');
-    assert_true((bool) preg_match('/<label class="svc-opt is-off"[^>]*><input type="checkbox" name="service_ids\[\]" value="'.$f['seo'].'" disabled>/', $b), 'SEO has an open project for Acme');
-    assert_true(!str_contains((string) http('GET', '/clients/'.$f['gone'])->body(), 'id="svc-bulk"'), 'not for inactive clients'); },
+    assert_true(str_contains($b, 'data-modal="pj-new"') && (bool) preg_match('/<input type="hidden" name="client_id" id="p-client" value="'.$f['acme'].'"/', $b), 'dialog with the client fixed');
+    assert_true(str_contains($b, e('"'.$f['acme'].':'.$f['seo'].'"')), 'SEO has an open project for Acme');
+    assert_true(!str_contains((string) http('GET', '/clients/'.$f['gone'])->body(), 'id="pj-new"'), 'not for inactive clients'); },
 ];

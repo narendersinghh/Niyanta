@@ -1,8 +1,7 @@
 <?php
 use Modules\Projects\Services\ProjectService as PS;
 $arch = $tab === 'archived';
-$bulk = $crm && $active && $clients;
-$actions = ($bulk ? '<button type="button" class="btn soft" data-modal="svc-bulk">'.icon('copy', 'sm').' Create projects</button>' : '').'<button type="button" class="btn primary" data-modal="svc-new">'.icon('plus', 'sm').' Add service</button>';
+$actions = '<button type="button" class="btn primary" data-modal="svc-new">'.icon('plus', 'sm').' Add service</button>';
 $form = static function (?array $s): string {
   $sid = $s['id'] ?? null; $p = 'sv'.($sid ?? 'n').'-'; $color = $s['color'] ?? PS::COLORS[0];
   ob_start(); ?>
@@ -30,7 +29,7 @@ $form = static function (?array $s): string {
         <td class="num-r"><?= $s['price'] !== null ? e(money($s['price'])) : '<span class="muted">-</span>' ?></td>
         <td class="num-r nowrap"><a class="b" href="<?= e(url('/projects?service='.$sid)) ?>"><?= (int) $c['open'] ?> open</a><span class="t-sub"><span title="Including completed and inactive"><?= (int) $c['total'] ?> in total</span><?php if ($crm): ?> · <?= (int) $c['clients'] ?> client<?= (int) $c['clients'] === 1 ? '' : 's' ?><?php endif ?></span></td>
         <td class="num-r"><details class="dd"><summary class="btn icon sm ghost" aria-label="Service actions" title="Actions"><?= icon('more') ?></summary><div class="dd-menu">
-          <?php if (!$arch): ?><a href="<?= e(url('/projects/create?service_id='.$sid)) ?>"><?= icon('plus', 'sm') ?> New project</a><?php if ($bulk): ?><button type="button" data-modal="svc-bulk" data-check="service_ids[]:<?= $sid ?>"><?= icon('copy', 'sm') ?> Projects for clients</button><?php endif ?><?php endif ?>
+          <?php if (!$arch): ?><button type="button" data-modal="pj-new" data-service="<?= $sid ?>"><?= icon('plus', 'sm') ?> New project</button><?php endif ?>
           <button type="button" data-modal="sv-<?= $sid ?>"><?= icon('edit', 'sm') ?> Edit service</button>
           <form method="post" action="<?= e(url('/services/'.$sid.'/status')) ?>"><?= csrf_field() ?><input type="hidden" name="status" value="<?= $arch ? 'active' : 'archived' ?>"><button><?= icon($arch ? 'refresh' : 'package', 'sm') ?> <?= $arch ? 'Restore' : 'Archive' ?></button></form>
           <?php if (!(int) $c['total']): ?><div class="sep"></div><form method="post" action="<?= e(url('/services/'.$sid.'/delete')) ?>" data-confirm="Delete this service? This cannot be undone."><?= csrf_field() ?><button class="danger-text"><?= icon('trash', 'sm') ?> Delete</button></form><?php endif ?>
@@ -42,5 +41,5 @@ $form = static function (?array $s): string {
 </div>
 <?php endif ?>
 <dialog class="modal" id="svc-new" aria-label="Add service"><div class="modal-head"><h3>Add service</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div><?= $form(null) ?></dialog>
-<?php if ($bulk): ?><?= partial('projects::services/bulk_dialog', ['services' => $active, 'clients' => $clients, 'return' => '/services']) ?><?php endif ?>
+<?= partial('projects::projects/new_dialog', ['np' => $np]) ?>
 </div>

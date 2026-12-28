@@ -29,7 +29,6 @@ return [
     $r->get('/projects/create', [ProjectController::class, 'create'], 'projects.manage');
     $r->post('/projects', [ProjectController::class, 'store'], 'projects.manage');
     /* Services catalogue; projects per service × client need Client Management */
-    $r->post('/projects/bulk', [ServiceController::class, 'bulk'], ['perm' => 'projects.manage', 'feature' => 'clients']);
     $r->get('/services', [ServiceController::class, 'index'], 'projects.manage');
     $r->post('/services', [ServiceController::class, 'store'], 'projects.manage');
     $r->post('/services/{id}', [ServiceController::class, 'update'], 'projects.manage');

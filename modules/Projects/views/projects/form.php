@@ -16,7 +16,6 @@ $sec = static fn (string $ic, string $color, string $title, string $help) => '<d
       <section class="card form">
         <?= $sec('folder', 'lav', 'Basics', $services ? 'Pick a client and a service: the name fills in as “Client – Service”.' : 'Name the project and link it to a client.') ?>
         <div class="form-grid">
-          <div class="field full<?= error_for('name') ? ' has-error' : '' ?>"><label for="p-name">Project name *</label><input id="p-name" type="text" name="name" value="<?= e($v('name')) ?>" required maxlength="190" placeholder="e.g. Website redesign" autofocus><?= error_for('name') ?></div>
           <?php if ($crm): ?>
           <div class="field<?= error_for('client_id') ? ' has-error' : '' ?>"><label for="p-client">Client</label><select id="p-client" name="client_id"><option value="">Internal / no client</option><?php foreach ($clients as $cid => $cn): ?><option value="<?= (int) $cid ?>" data-name="<?= e($clientNames[$cid]) ?>"<?= selected($cid, $v('client_id')) ?>><?= e($cn) ?></option><?php endforeach ?></select><div class="hint">Leave empty for internal work.</div><?= error_for('client_id') ?></div>
           <?php else: ?><input type="hidden" name="client_id" value="<?= e($v('client_id')) ?>"><?php endif ?>
@@ -25,6 +24,7 @@ $sec = static fn (string $ic, string $color, string $title, string $help) => '<d
           <?php if (count($services) > 1): ?><div class="field full"><label class="lbl">More services</label><div class="svc-grid"><?php foreach ($services as $sid => $s): ?><label class="svc-opt"><input type="checkbox" name="service_ids[]" value="<?= (int) $sid ?>"<?= checked(in_array((int) $sid, array_slice($sv, 1), true)) ?>><i class="svc-dot c-<?= e($s['color']) ?>"></i><span class="truncate"><?= e($s['name']).($s['status'] === 'archived' ? ' (archived)' : '') ?></span></label><?php endforeach ?></div><div class="hint">Optional, other services delivered in this project. It is listed under each of them.</div></div><?php endif ?>
           <?php elseif ($sv): ?><?php foreach ($sv as $x): ?><input type="hidden" name="service_ids[]" value="<?= $x ?>"><?php endforeach ?><?php elseif (!$id): ?>
           <div class="field"><label>Service</label><p class="hint"><a href="<?= e(url('/services')) ?>">Add services</a> (SEO, Website development…) to create projects per client and service.</p></div><?php endif ?>
+          <div class="field full<?= error_for('name') ? ' has-error' : '' ?>"><label for="p-name">Project name *</label><input id="p-name" type="text" name="name" value="<?= e($v('name')) ?>" required maxlength="190" placeholder="e.g. Website redesign"<?= $id ? ' autofocus' : '' ?>><?= error_for('name') ?></div>
           <div class="field<?= error_for('code') ? ' has-error' : '' ?>"><label for="p-code">Project code</label><input id="p-code" type="text" name="code" value="<?= e($v('code')) ?>" maxlength="30" placeholder="e.g. WEB-24"><div class="hint">Short reference, letters, numbers, dot, dash or underscore.</div><?= error_for('code') ?></div>
         </div>
       </section>
