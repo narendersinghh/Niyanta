@@ -4,6 +4,8 @@ use Modules\Hr\Controllers\{EmployeeController, ChecklistController, CompanyDocC
 use Modules\Hr\Services\{HrAccess, LeaveService};
 use Modules\Hr\Controllers\{ProcessController, ProcessTemplateController};
 use Modules\Hr\Services\ProcessService;
+use Modules\Hr\Controllers\{DocEditorController, DocWriterController};
+use Modules\Hr\Services\{CompanyDocs, DocWriter};
 
 return [
   'key' => 'hr', 'name' => 'HR Management', 'icon' => 'users', 'order' => 30, 'version' => '1.0.0',
@@ -90,6 +92,27 @@ return [
     $r->post('/hr/documents', [CompanyDocController::class, 'store'], ['perm' => 'hr.company_docs.manage', 'throttle' => [30, 300]]);
     $r->post('/hr/documents/{id}', [CompanyDocController::class, 'update'], ['perm' => 'hr.company_docs.manage', 'throttle' => [30, 300]]);
     $r->post('/hr/documents/{id}/delete', [CompanyDocController::class, 'destroy'], 'hr.company_docs.manage');
+    $r->get('/hr/documents/{id}', [CompanyDocController::class, 'show'], 'hr.company_docs.view');
+    $r->get('/hr/documents/{id}/pdf', [CompanyDocController::class, 'pdf'], ['perm' => 'hr.company_docs.view', 'throttle' => [60, 60]]);
+    /* written in Niyanta: a working copy that saves itself, then publish */
+    $docs = 'hr.company_docs.manage';
+    $r->get('/hr/documents/write', [DocEditorController::class, 'create'], $docs);
+    $r->post('/hr/documents/write', [DocEditorController::class, 'store'], ['perm' => $docs, 'throttle' => [30, 300]]);
+    $r->get('/hr/documents/{id}/edit', [DocEditorController::class, 'edit'], $docs);
+    $r->post('/hr/documents/{id}/draft', [DocEditorController::class, 'draft'], $docs);
+    $r->post('/hr/documents/{id}/images', [DocEditorController::class, 'image'], ['perm' => $docs, 'throttle' => [60, 300]]);
+    $r->post('/hr/documents/{id}/publish', [DocEditorController::class, 'publish'], $docs);
+    $r->post('/hr/documents/{id}/discard', [DocEditorController::class, 'discard'], $docs);
+    $r->post('/hr/documents/{id}/unpublish', [DocEditorController::class, 'unpublish'], $docs);
+    $r->get('/hr/documents/{id}/versions', [DocEditorController::class, 'versions'], $docs);
+    $r->post('/hr/documents/{id}/versions/{version_id}/restore', [DocEditorController::class, 'restore'], $docs);
+    /* Create with Goraiya: super admins only (checked in the controller) */
+    $r->get('/hr/documents/goraiya', [DocWriterController::class, 'index'], $docs);
+    $r->post('/hr/documents/goraiya', [DocWriterController::class, 'store'], ['perm' => $docs, 'throttle' => [20, 300]]);
+    $r->get('/hr/documents/goraiya/status', [DocWriterController::class, 'status'], $docs);
+    $r->post('/hr/documents/goraiya/run', [DocWriterController::class, 'run'], ['perm' => $docs, 'throttle' => [60, 300]]);
+    $r->post('/hr/documents/goraiya/{id}/retry', [DocWriterController::class, 'retry'], $docs);
+    $r->post('/hr/documents/goraiya/{id}/dismiss', [DocWriterController::class, 'dismiss'], $docs);
     $proc = ['perm' => ['hr.directory.view', 'hr.employees.view', 'hr.employees.manage', 'hr.employees.review_team'], 'feature' => 'employees'];
     $files = ['hr.directory.view', 'hr.employees.view', 'hr.employees.manage', 'hr.employees.review_team', 'hr.company_docs.view', 'hr.company_docs.manage'];
     $mod = ['hr.employees.manage', 'hr.employees.review_team', 'hr.company_docs.manage'];
@@ -146,8 +169,10 @@ return [
       return $docs ? View::partial('hr::widgets/docs_ack', ['docs' => $docs, 'cats' => CompanyDocController::CATS]) : ''; }],
   ],
   'search' => static function (string $q, array $u): array {
+    $found = [];
+    if (feature_on('company_docs') && Gate::allows('hr.company_docs.view', $u)) { foreach (DB::all("SELECT id, title, category, source FROM company_documents WHERE status='published' AND (title LIKE ? OR description LIKE ? OR body_text LIKE ?) ORDER BY title LIKE ? DESC, title LIMIT 5", array_fill(0, 4, DB::like($q))) as $d) { $found['Company documents'][] = ['title' => $d['title'], 'meta' => CompanyDocController::CATS[$d['category']][0] ?? 'Document', 'icon' => 'book', 'url' => $d['source'] === 'written' ? '/hr/documents/'.$d['id'] : '/hr/documents#doc-'.$d['id']]; } }
     $full = Gate::allows('hr.employees.view', $u);
-    if (!$full && !Gate::allows('hr.directory.view', $u)) { return []; }
+    if (!$full && !Gate::allows('hr.directory.view', $u)) { return $found; }
     $like = DB::like($q);
     $rows = DB::all('SELECT id, name, email, designation, department, employee_code, status FROM users WHERE (name LIKE ? OR email LIKE ? OR employee_code LIKE ?)'.($full ? '' : " AND status='active'").' ORDER BY status=\'active\' DESC, name LIMIT 8', [$like, $like, $like]);
     $out = [];
@@ -155,7 +180,7 @@ return [
       $own = (int) $r['id'] === (int) $u['id'];
       $meta = implode(' · ', array_filter($full ? [$r['employee_code'], $r['designation'], $r['department'], $r['status'] !== 'active' ? ucfirst($r['status']) : null] : [$r['designation'], $r['department'], $r['email']]));
       $out[] = ['title' => $r['name'], 'meta' => $meta, 'icon' => 'id-card', 'url' => $full || $own ? '/hr/employees/'.$r['id'] : '/hr/employees?q='.rawurlencode($r['name'])]; }
-    return $out ? ['Employees' => $out] : []; },
+    return ($out ? ['Employees' => $out] : []) + $found; },
   'cron' => [
     'hr_process_reminders' => ['feature' => 'employees', 'daily' => '09:10', 'run' => [ProcessService::class, 'reminders']],
     'hr_exit_deactivate' => ['feature' => 'employees', 'daily' => '23:50', 'run' => [ProcessService::class, 'autoDeactivate']],
@@ -165,11 +190,12 @@ return [
     'leave_worked' => ['feature' => 'leave', 'every' => 15, 'run' => [Modules\Hr\Services\LeaveChanges::class, 'discardWorkedCron']],
     'leave_settle' => ['feature' => 'leave', 'daily' => '01:35', 'run' => [LeaveService::class, 'settleCron']],
     'leave_pending_reminders' => ['feature' => 'leave', 'daily' => '09:20', 'run' => [Modules\Hr\Services\LeaveChanges::class, 'remindPending']],
+    'company_doc_writer' => ['feature' => 'company_docs', 'every' => 1, 'run' => [DocWriter::class, 'cron']],
     'holidays_next_year' => ['feature' => 'leave', 'daily' => '01:15', 'run' => [Modules\Hr\Services\HolidayService::class, 'cronNextYear']],
   ],
   'file_access' => [
     'employee' => static fn (array $user, int $entityId, array $file, string $mode = 'view'): bool => $mode === 'delete' ? Gate::allows('hr.documents.manage', $user) : HrAccess::canViewDocuments($entityId, $user),
-    'company_doc' => static fn (array $user, int $entityId, array $file, string $mode = 'view'): bool => $mode === 'delete' ? Gate::allows('hr.company_docs.manage', $user) : Gate::allows('hr.company_docs.view', $user),
+    'company_doc' => static fn (array $user, int $entityId, array $file, string $mode = 'view'): bool => CompanyDocs::fileVisible($entityId, $file, $user, $mode),
     'hr_upload' => static fn (array $user, int $entityId, array $file, string $mode = 'view'): bool => $mode !== 'delete' && ProcessService::canViewUpload($entityId, $user),
   ],
 ];

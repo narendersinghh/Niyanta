@@ -10,7 +10,7 @@ final class ProcessTemplateController extends Controller {
     $sel = $this->request->int('id') ?: (int) ($all[0]['id'] ?? 0);
     $tpl = $sel ? DB::find('hr_templates', $sel) : null;
     return $this->view('hr::checklists/templates', ['title' => 'Onboarding & exit templates', 'all' => $all, 'tpl' => $tpl, 'tasks' => $tpl ? DB::all('SELECT t.*, d.title AS doc_title FROM hr_template_tasks t LEFT JOIN company_documents d ON d.id=t.company_doc_id WHERE t.template_id=? ORDER BY t.position, t.id', [(int) $tpl['id']]) : [],
-      'companyDocs' => DB::pairs('SELECT id, title FROM company_documents ORDER BY title'), 'styles' => ['css/hr.css'], 'scripts' => ['js/hr.js']]); }
+      'companyDocs' => DB::pairs("SELECT id, title FROM company_documents WHERE status='published' ORDER BY title"), 'styles' => ['css/hr.css'], 'scripts' => ['js/hr.js']]); }
 
   private function tpl(int $id): array { return $this->findOr404('hr_templates', $id); }
   private function to(int $id, string $hash = ''): Response { return $this->redirect('/hr/process-templates?id='.$id.$hash); }

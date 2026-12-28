@@ -89,7 +89,7 @@ final class ProcessService {
     $tasks = DB::all('SELECT t.*, d.name AS done_by_name FROM hr_process_tasks t LEFT JOIN users d ON d.id=t.done_by WHERE t.process_id=? ORDER BY t.position, t.id', [(int) $p['id']]);
     $ids = array_map('intval', array_column($tasks, 'id'));
     $docIds = array_values(array_unique(array_filter(array_map('intval', array_column($tasks, 'company_doc_id')))));
-    $docs = $docIds ? array_column(DB::all('SELECT d.id, d.title, d.file_id, d.requires_ack, d.requires_signature, f.original_name FROM company_documents d LEFT JOIN files f ON f.id=d.file_id WHERE d.id IN '.DB::in($docIds), $docIds), null, 'id') : [];
+    $docs = $docIds ? array_column(DB::all('SELECT d.id, d.title, d.source, d.status, d.file_id, d.requires_ack, d.requires_signature, f.original_name FROM company_documents d LEFT JOIN files f ON f.id=d.file_id WHERE d.id IN '.DB::in($docIds), $docIds), null, 'id') : [];
     $ups = [];
     if ($ids) {
       $sql = 'SELECT h.*, f.size, f.mime, ub.name AS uploader, rb.name AS reviewer FROM hr_uploads h LEFT JOIN files f ON f.id=h.file_id LEFT JOIN users ub ON ub.id=h.uploaded_by LEFT JOIN users rb ON rb.id=h.reviewed_by WHERE h.task_id IN '.DB::in($ids);
