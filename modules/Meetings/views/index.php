@@ -12,7 +12,7 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
 <?= partial('partials/page_head', ['title' => 'Meetings', 'subtitle' => 'Transcripts and notes from any meeting platform become client logs, summarised by Goraiya. Niyanta never records audio.', 'actions' => $actions]) ?>
 <div class="grid g4 mb">
   <a class="tile bg-sky" href="<?= e(url('/meetings?tab=upcoming')) ?>"><span class="tile-ic"><?= icon('calendar') ?></span><div><div class="num"><?= (int) $counts['upcoming'] ?></div><div class="lbl">Upcoming meetings</div></div></a>
-  <a class="tile bg-lemon" href="<?= e(url('/meetings?tab=sort#to-sort')) ?>"><span class="tile-ic"><?= icon('flag') ?></span><div><div class="num"><?= (int) $counts['sort'] ?></div><div class="lbl">To sort: pick a client or project</div></div></a>
+  <a class="tile bg-lemon" href="<?= e(url('/meetings?tab=sort#to-sort')) ?>"><span class="tile-ic"><?= icon('flag') ?></span><div><div class="num"><?= (int) $counts['sort'] ?></div><div class="lbl">Notes to sort</div></div></a>
   <a class="tile bg-lav" href="<?= e(url('/meetings?tab=sort#review')) ?>"><span class="tile-ic"><?= icon('sparkles') ?></span><div><div class="num"><?= (int) $counts['review'] ?></div><div class="lbl">Summaries to review</div></div></a>
   <a class="tile bg-mint" href="<?= e(url('/meetings?tab=recent')) ?>"><span class="tile-ic"><?= icon('message') ?></span><div><div class="num"><?= (int) $counts['total'] ?></div><div class="lbl">Meetings you can see</div></div></a>
 </div>
@@ -20,21 +20,21 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
 <nav class="tabs mb" aria-label="Meetings sections"><?php foreach ($tabs as $k => [$l, $ic, $n]): ?><a href="<?= e(url('/meetings?tab='.$k)) ?>" class="<?= $tab === $k ? 'active' : '' ?>"<?= $tab === $k ? ' aria-current="page"' : '' ?>><?= icon($ic, 'sm') ?> <?= e($l) ?><?php if ($n): ?> <span class="pill pill-lemon"><?= (int) $n ?></span><?php endif ?></a><?php endforeach ?></nav>
 
 <?php if ($tab === 'upcoming'): ?>
-<div class="grid g-main">
+<div class="grid mt-cols up<?= max(count($upcoming), count($needsNotes)) > 3 ? ' long' : '' ?>">
   <section class="card">
     <div class="card-head"><div><h3>Upcoming meetings</h3><p class="xs muted mb0">Planned meetings of your clients, projects and team, and the ones you are invited to.</p></div><?= $canPlan ? Ui::newButton([], 'btn sm soft') : '' ?></div>
     <?= partial('meetings::partials/upcoming', ['rows' => $upcoming, 'plan' => $canPlan, 'compact' => false]) ?>
   </section>
   <section class="card">
     <div class="card-head"><div><h3>Waiting for notes</h3><p class="xs muted mb0">Held in the last 30 days without a transcript or notes.</p></div><span class="crm-count"><?= count($needsNotes) ?></span></div>
-    <?php if (!$needsNotes): ?><p class="small muted mb0">All caught up.</p><?php else: ?>
+    <?php if (!$needsNotes): ?><div class="mt-none"><?= icon('check-circle') ?><b>All caught up</b><p class="small muted mb0">Every recent meeting has its notes.</p></div><?php else: ?>
     <div class="list"><?php foreach ($needsNotes as $r): ?><div class="list-item"><span class="mt-ic"><?= icon('file-text', 'sm') ?></span><div class="grow"><a class="b small" href="<?= e(url('/meetings/event/'.(int) $r['id'])) ?>"><?= e($r['title']) ?></a><div class="meta"><?= e(fdate($r['occurred_at'], 'D d M')) ?>, <?= e(ftime($r['occurred_at'])) ?> · <?= e(Schedule::where($r)) ?></div></div><a class="btn sm soft" href="<?= e(url('/meetings/event/'.(int) $r['id'].'#notes')) ?>"><?= icon('plus', 'sm') ?> Add notes</a></div><?php endforeach ?></div>
     <?php endif ?>
   </section>
 </div>
 
 <?php elseif ($tab === 'sort'): ?>
-<div class="grid mt-cols">
+<div class="grid mt-cols<?= max(count($toReview), count($toSort)) > 3 ? ' long' : '' ?>">
   <section class="card" id="review">
     <div class="card-head"><div><h3>Ready to review</h3><p class="xs muted mb0">New AI summaries in your logs. Check them and turn action items into tasks.</p></div><span class="crm-count"><?= (int) $counts['review'] ?></span></div>
     <?php if (!$toReview): ?><?= empty_state('Nothing to review', 'New summaries by Goraiya appear here as soon as they are ready.', 'mail-envelope') ?><?php else: ?>
@@ -48,9 +48,9 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
   </section>
   <section class="card mt-sort" id="to-sort">
     <div class="card-head"><div><h3>To sort</h3><p class="xs muted mb0">Notes without a certain client or project.</p></div><span class="crm-count"><?= (int) $counts['sort'] ?></span></div>
-    <?php if (!$toSort): ?><p class="small muted mb0">Nothing to sort. Meetings with a clear match are logged automatically.</p><?php else: ?>
+    <?php if (!$toSort): ?><div class="mt-none"><?= icon('check-circle') ?><b>Nothing to sort</b><p class="small muted mb0">Meetings with a clear match are logged automatically.</p></div><?php else: ?>
     <div class="mt-list">
-      <?php foreach ($toSort as $r): $why = json_decode((string) $r['reasons'], true) ?: []; $plans = $planned[(int) $r['id']] ?? []; $sugg = implode(' › ', array_filter([$r['client_name'], $r['project_name']])); $act = url('/meetings/'.$r['id'].'/assign'); ?>
+      <?php foreach ($toSort as $i => $r): $why = json_decode((string) $r['reasons'], true) ?: []; $plans = $planned[(int) $r['id']] ?? []; $sugg = implode(' › ', array_filter([$r['client_name'], $r['project_name']])); $act = url('/meetings/'.$r['id'].'/assign'); ?>
       <article class="mt-item">
         <div><a class="b" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= e($r['title']) ?></a><div class="xs muted"><?= e(implode(' · ', array_filter([$when($r), $src($r), $r['owner_name'], $r['duration_min'] ? (int) $r['duration_min'].' min' : '']))) ?></div></div>
         <?php if ($sugg || $why): ?><div class="mt-suggest"><?= icon('target', 'sm') ?><div class="grow"><?= $sugg ? '<b>'.e($sugg).'</b> ' : '' ?><?= Ui::confidence($r['confidence']) ?><?= $why ? '<div class="xs muted">'.e(implode('; ', $why)).'</div>' : '' ?></div></div><?php endif ?>
@@ -59,7 +59,7 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
           <?php foreach ($plans as $pl): ?><form method="post" action="<?= e($act) ?>"><?= csrf_field() ?><input type="hidden" name="return" value="list"><input type="hidden" name="activity_id" value="<?= (int) $pl['id'] ?>"><button class="btn sm primary" title="Attach to the planned meeting <?= e($pl['title']) ?>"><?= icon('calendar', 'sm') ?><span class="truncate"><?= e($pl['title']) ?> · <?= e(fdate($pl['occurred_at'], 'd M')) ?> <?= e(ftime($pl['occurred_at'])) ?></span></button></form><?php endforeach ?>
           <?php if ($sugg): ?><form method="post" action="<?= e($act) ?>"><?= csrf_field() ?><input type="hidden" name="return" value="list"><input type="hidden" name="client_id" value="<?= (int) $r['client_id'] ?: '' ?>"><input type="hidden" name="project_id" value="<?= (int) $r['project_id'] ?: '' ?>"><button class="btn sm <?= $plans ? 'soft' : 'primary' ?>" title="Log on <?= e($sugg) ?>"><?= icon('check', 'sm') ?><span class="truncate">Log on <?= e($r['project_name'] ?: $r['client_name']) ?></span></button></form><?php endif ?>
         </div><?php endif ?>
-        <details class="mt-other"<?= $plans || $sugg ? '' : ' open' ?>><summary><?= icon('chevron-right', 'sm') ?> <?= $plans || $sugg ? 'Somewhere else' : 'Pick client and project' ?></summary>
+        <details class="mt-other"<?= $plans || $sugg || $i ? '' : ' open' ?>><summary><?= icon('chevron-right', 'sm') ?> <?= $plans || $sugg ? 'Somewhere else' : 'Pick client and project' ?></summary>
           <form method="post" action="<?= e($act) ?>" class="mt-assign form" data-mt-assign><?= csrf_field() ?><input type="hidden" name="return" value="list">
             <?= partial('meetings::partials/assign', ['clientOptions' => $clientOptions, 'projectRows' => $projectRows, 'selClient' => $r['client_id'], 'selProject' => $r['project_id'], 'prefix' => 'mt'.$r['id']]) ?>
             <button class="btn sm soft"><?= icon('check', 'sm') ?> Save log</button>

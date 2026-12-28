@@ -50,7 +50,7 @@ a.mp-t[href]:hover{color:var(--link)}
 .mp-list .mp-jx,.mp-row .mp-jx{display:none}
 /* upcoming list rows */
 .mp-row{flex-wrap:wrap}
-.mp-row>.grow{flex:1 1 200px}
+.mp-row>.grow{flex:1 1 200px}.mp-row>.btn{margin-left:auto}
 .mp-row.live{border-color:#14AA87}
 .mp-from{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;color:var(--muted)}
 .mp-from .ic{width:12px;height:12px;flex:none}

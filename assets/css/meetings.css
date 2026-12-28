@@ -32,7 +32,7 @@
 .mt-addr code{font-size:.8rem;padding:3px 8px;border-radius:8px;background:var(--surface);color:var(--sky-d);word-break:break-all}
 .mt-attach .mt-addr{margin:0}
 .mt-list{display:grid;gap:12px}
-.mt-cols{grid-template-columns:minmax(0,65fr) minmax(0,35fr);align-items:start}
+.mt-cols{grid-template-columns:minmax(0,62fr) minmax(0,38fr)}.mt-cols.up{grid-template-columns:minmax(0,69fr) minmax(0,31fr)}.mt-cols>.card{margin:0;display:flex;flex-direction:column}.mt-cols.long{align-items:start}.mt-cols.long>.card{position:sticky;top:84px}.mt-none{margin:auto;padding:22px 10px;display:grid;justify-items:center;gap:4px;text-align:center}.mt-none>.ic{width:30px;height:30px;color:var(--mint-d)}
 .mt-item{border:1px solid var(--border);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;background:var(--surface);overflow-wrap:anywhere}
 .mt-item a.b{color:var(--text)}.mt-item a.b:hover{color:var(--link)}
 .mt-item-f{display:flex;gap:6px;flex-wrap:wrap}.mt-item-f form{margin:0}
@@ -46,7 +46,7 @@
 .mt-rev-text{font-size:.86rem;line-height:1.5;margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .mt-rev-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .mt-ic.bad{background:var(--red-s);color:var(--red-d)}
-@media (max-width:1120px){.mt-cols{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.mt-cols,.mt-cols.up{grid-template-columns:minmax(0,1fr)}.mt-cols.long>.card{position:static}}
 .mt-suggest{display:flex;gap:6px;align-items:flex-start;font-size:.8rem;padding:8px 10px;border-radius:12px;background:var(--surface-2)}
 .mt-suggest .ic{width:14px;height:14px;flex:none;margin-top:2px;color:var(--link)}
 .mt-assign{display:grid;gap:10px;margin-top:10px}.mt-assign .field{margin:0;min-width:0}.mt-assign .btn{justify-self:start}

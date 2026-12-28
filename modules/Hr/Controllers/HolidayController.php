@@ -71,7 +71,7 @@ final class HolidayController extends Controller {
     if (!$r['source']) { $this->flash('There are no holidays in '.($year - 1).' to copy from. Add them by hand first.', 'error'); return $this->redirect('/hr/holidays?year='.$year); }
     $rc = (int) ($r['recounted'] ?? 0);
     $msg = $r['created'] ? 'Created '.plural($r['created'], 'holiday').' for '.$year.($r['ai'] ? ', '.plural($r['ai'], 'festival date').' from AI' : '').'.' : 'All '.($year - 1).' holidays already exist in '.$year.'.';
-    if ($r['unverified']) { $msg .= ' '.plural($r['unverified'], 'festival date').' are copied from last year and marked "Check date"'.($r['error'] ? ' (AI: '.$r['error'].')' : '').'.'; }
+    if ($r['unverified']) { $msg .= ' '.plural($r['unverified'], 'festival date is', 'festival dates are').' copied from last year and marked "Check date"'.($r['error'] ? ' (AI: '.$r['error'].')' : '').'.'; }
     $this->flash($msg.$this->recounted($rc));
     return $this->redirect('/hr/holidays?year='.$year); }
 

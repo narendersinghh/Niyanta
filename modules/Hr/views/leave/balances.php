@@ -8,7 +8,7 @@
   <div class="tile bg-peach"><span class="tile-ic"><?= icon('plane') ?></span><div><div class="num"><?= e(LS::num($stats['used'])) ?></div><div class="lbl">Days used</div></div></div>
   <div class="tile bg-sky"><span class="tile-ic"><?= icon('pie') ?></span><div><div class="num"><?= $cover ?>%</div><div class="lbl">Coverage</div><div class="hr-tbar"><span style="width:<?= $cover ?>%"></span></div></div></div>
 </div>
-<?php if ($cover < 100): ?><div class="alert warn"><?= icon('alert', 'sm') ?> <?= plural((int) ($stats['active'] - (int) $stats['users']), 'active employee') ?> have no <?= (int) $year ?> balance yet. Click “Allocate <?= (int) $year ?>”, existing balances are never overwritten.</div><?php endif ?>
+<?php if ($cover < 100): ?><div class="alert warn"><?= icon('alert', 'sm') ?> <?= plural((int) ($stats['active'] - (int) $stats['users']), 'active employee has', 'active employees have') ?> no <?= (int) $year ?> balance yet. Click “Allocate <?= (int) $year ?>”, existing balances are never overwritten.</div><?php endif ?>
 <div class="card">
   <form class="hr-toolbar" method="get">
     <label class="hr-search"><span class="sr">Search</span><?= icon('search', 'sm') ?><input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>" placeholder="Search employee or code"></label>

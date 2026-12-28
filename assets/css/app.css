@@ -196,7 +196,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
 .filters{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-bottom:16px}
 .filters .input,.filters input,.filters select{width:auto;min-width:150px;background:var(--surface);padding:8px 14px;border-radius:99px}
 .tabs{display:inline-flex;gap:4px;background:var(--surface-2);border:1px solid var(--border);padding:4px;border-radius:99px;flex-wrap:wrap}
-.tabs a,.tabs button{padding:7px 16px;border-radius:99px;font-weight:600;color:var(--muted);font-size:.88rem;border:0;background:none;cursor:pointer;font-family:inherit}
+.tabs a,.tabs button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 16px;border-radius:99px;font-weight:600;color:var(--muted);font-size:.88rem;border:0;background:none;cursor:pointer;font-family:inherit}
 .tabs a.active,.tabs button.active{background:var(--primary);color:#fff;box-shadow:0 6px 14px -8px rgba(91,76,245,.75)}
 .tabs a.active:hover,.tabs button.active:hover{background:var(--primary-2);color:#fff}
 .tabs a:focus-visible,.tabs button:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,transparent);outline-offset:2px}
@@ -584,3 +584,4 @@ details.dd[aria-busy=true]>summary{opacity:.55;cursor:progress;pointer-events:no
 .fold>summary{display:flex;align-items:center;gap:.7rem;cursor:pointer;list-style:none}.fold>summary::-webkit-details-marker{display:none}.fold>summary h3{margin:0}.fold>summary>.ic{margin-left:auto;color:var(--muted);transition:transform .2s}.fold[open]>summary{margin-bottom:14px}.fold[open]>summary>.ic{transform:rotate(180deg)}
 /* headings with an icon: icon centred on the first line, with space */
 :is(h2,h3,h4)>.ic:first-child{vertical-align:-.2em;margin-right:.3em}.card-head.top{align-items:flex-start}.card-head>.sec-head{margin:0}.card-head h3+:is(p,.small,.muted){margin-top:4px}
+@media (min-width:1201px){.g4:has(>.tile:nth-child(3):last-child),.grid:has(>.tile:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}}
