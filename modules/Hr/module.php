@@ -133,7 +133,7 @@ return [
     $r->post('/hr/uploads/{id}/delete', [ProcessController::class, 'deleteUpload'], $files);
     $r->post('/hr/uploads/{id}/delete-request', [ProcessController::class, 'requestDeletion'], ['perm' => $files, 'throttle' => [20, 300]]);
     $r->post('/hr/delete-requests/{id}/decide', [ProcessController::class, 'decide'], $mod);
-    $r->post('/hr/documents/{id}/sign', [CompanyDocController::class, 'sign'], ['perm' => 'hr.company_docs.view', 'throttle' => [20, 300]]);
+    $r->post('/hr/documents/{id}/contact', [CompanyDocController::class, 'contact'], ['perm' => 'hr.company_docs.view', 'throttle' => [10, 300]]);
     $r->get('/hr/process-templates', [ProcessTemplateController::class, 'index'], 'hr.employees.manage');
     $r->post('/hr/process-templates', [ProcessTemplateController::class, 'store'], 'hr.employees.manage');
     $r->post('/hr/process-templates/{id}', [ProcessTemplateController::class, 'update'], 'hr.employees.manage');
