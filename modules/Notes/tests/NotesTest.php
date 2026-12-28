@@ -1,0 +1,146 @@
+<?php
+use Core\{DB, Features};
+use Modules\Notes\Services\{Notes as N, NoteStore as S};
+
+/** Fixture: three people who do not work together and nobody else involved. */
+function nt_fx(): array {
+  static $f = null;
+  $_SERVER['HTTP_ACCEPT'] = 'application/json';
+  return $f ??= ['a' => make_user('employee', 'a@notesunit.test'), 'b' => make_user('employee', 'b@notesunit.test'), 'c' => make_user('manager', 'c@notesunit.test')]; }
+
+/** Send a request as a person; returns [status, data]. */
+function nt_req(int $uid, string $method, string $path, array $post = []): array {
+  $_SERVER['HTTP_ACCEPT'] = 'application/json'; act_as($uid);
+  $r = http($method, $path, array_map('strval', $post)); /* a browser only sends text */
+  return [$r->status(), (array) json_decode($r->body(), true), $r->body()]; }
+function nt_ok(int $uid, string $method, string $path, array $post = []): array { [$s, $d, $b] = nt_req($uid, $method, $path, $post); assert_eq(200, $s, "$method $path ".substr($b, 0, 200)); return $d; }
+
+/** A new note, made the way the page does it. */
+function nt_new(int $uid, string $title, string $html = '<p>Text</p>', array $x = []): array { static $i = 0; return nt_ok($uid, 'POST', '/notes', $x + ['title' => $title, 'body' => $html, 'ckey' => 'testkey'.(++$i)])['note']; }
+function nt_share(int $owner, int $note, array $to, int $edit = 0, string $msg = ''): array { return nt_ok($owner, 'POST', "/notes/$note/share", ['user_ids' => implode(',', $to), 'can_edit' => $edit, 'message' => $msg]); }
+function nt_ids(int $uid, string $q = ''): array { preg_match_all('/data-nt-row="(\d+)"/', nt_ok($uid, 'GET', '/notes?'.$q)['html'], $m); return array_map('intval', $m[1]); }
+function nt_user(int $id): array { return DB::first('SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$id]); }
+
+return [
+  'the page renders for every role, with the list and with a note open' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Page check'); unset($_SERVER['HTTP_ACCEPT']);
+    foreach ([$f['a'], $f['c'], $GLOBALS['ADMIN_ID'], make_user('hr', 'hr@notesunit.test')] as $u) { act_as($u); assert_eq(200, http('GET', '/notes')->status()); }
+    act_as($f['a']); $h = http('GET', '/notes/'.$n['id']); assert_eq(200, $h->status()); assert_true(str_contains($h->body(), 'Page check') && str_contains($h->body(), 'data-rte-host')); },
+
+  'a note belongs to its writer: everybody else gets 404 on every address, super admins too' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Secret plan', '<p>zebra crossing</p>'); $id = $n['id'];
+    foreach ([$f['b'], $f['c'], $GLOBALS['ADMIN_ID']] as $u) {
+      foreach (['', '/versions', '/versions/1'] as $p) { assert_eq(404, nt_req($u, 'GET', "/notes/$id$p")[0], "GET $p"); }
+      foreach (['' => ['title' => 'x', 'body' => 'x', 'rev' => 1], '/meta' => ['field' => 'pin', 'value' => 1], '/state' => ['do' => 'trash'], '/duplicate' => [], '/share' => ['user_ids' => $u], '/share/'.$u => ['can_edit' => 1], '/leave' => [], '/files' => [], '/task' => ['title' => 'x'], '/versions/1/restore' => []] as $p => $b) { assert_eq(404, nt_req($u, 'POST', "/notes/$id$p", $b)[0], "POST $p"); }
+      assert_true(!in_array($id, nt_ids($u), true) && !in_array($id, nt_ids($u, 'q=zebra'), true)); }
+    assert_eq('Secret plan', DB::value('SELECT title FROM notes WHERE id=?', [$id])); assert_eq([$id], nt_ids($f['a'], 'q=zebra')); },
+
+  'images in a note are for the people who can open it, not for super admins' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'With image'); $sa = nt_user($GLOBALS['ADMIN_ID']);
+    assert_true(N::fileAccess(nt_user($f['a']), $n['id'], [])); assert_true(!N::fileAccess($sa, $n['id'], []) && !N::fileAccess(nt_user($f['b']), $n['id'], []));
+    $file = DB::insert('files', ['module' => 'notes', 'entity_type' => 'note', 'entity_id' => $n['id'], 'disk_path' => 'notes/none.png', 'original_name' => 'note.png', 'mime' => 'image/png', 'size' => 10, 'uploaded_by' => $f['a'], 'created_at' => date('Y-m-d H:i:s')]);
+    assert_true(in_array(nt_req($GLOBALS['ADMIN_ID'], 'GET', '/files/'.$file)[0], [403, 404], true)); },
+
+  'autosave: revision, retry after a lost answer, and a conflict that never overwrites' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Draft'); $u = '/notes/'.$n['id'];
+    $r = nt_ok($f['a'], 'POST', $u, ['title' => 'Draft', 'body' => '<p>two</p>', 'rev' => 1, 'tok' => 'tokent1']); assert_eq(2, $r['rev']);
+    /* the answer got lost: the browser sends newer text, still on revision 1, and names the save it is not sure about */
+    $r = nt_ok($f['a'], 'POST', $u, ['title' => 'Draft', 'body' => '<p>three</p>', 'rev' => 1, 'tok' => 'tokent2', 'prev' => 'tokent1']); assert_eq(3, $r['rev']);
+    [$s, $d] = nt_req($f['a'], 'POST', $u, ['title' => 'Draft', 'body' => '<p>old tab</p>', 'rev' => 1, 'tok' => 'tokent9']);
+    assert_eq(409, $s); assert_true($d['conflict'] && $d['theirs']['html'] === '<p>three</p>' && $d['theirs']['rev'] === 3); assert_eq('<p>three</p>', DB::value('SELECT body_html FROM notes WHERE id=?', [$n['id']]));
+    /* "Keep both" stores the unsaved version as its own note */
+    $c = nt_ok($f['a'], 'POST', $u.'/duplicate', ['title' => 'Draft', 'body' => '<p>old tab</p>'])['note']; assert_eq('<p>old tab</p>', $c['html']); assert_true($c['id'] !== $n['id']); },
+
+  'a new note sent twice is one note; the text is cleaned' => function () {
+    $f = nt_fx(); $x = ['title' => 'Once', 'body' => '<p onclick="x()">Hi<script>alert(1)</script></p>', 'ckey' => 'samekey01'];
+    $a = nt_ok($f['a'], 'POST', '/notes', $x); $b = nt_ok($f['a'], 'POST', '/notes', $x);
+    assert_eq($a['note']['id'], $b['note']['id']); assert_true(!$a['existing'] && $b['existing']); assert_true(!preg_match('/script|onclick/', $a['note']['html']));
+    assert_true(nt_ok($f['b'], 'POST', '/notes', $x)['note']['id'] !== $a['note']['id']); },
+
+  'checklists are counted for the list' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], '', '<ul data-checklist="1"><li data-checked="true">One</li><li data-checked="false">Two</li></ul>');
+    $r = DB::first('SELECT checks_total, checks_done, excerpt FROM notes WHERE id=?', [$n['id']]); assert_eq([2, 1], [(int) $r['checks_total'], (int) $r['checks_done']]); assert_true(str_contains($r['excerpt'], 'One')); },
+
+  'sharing: the person is told, sees it as new, reads it, and cannot do more than allowed' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Launch list'); $id = $n['id']; $u = "/notes/$id"; $before = N::unread($f['b']);
+    nt_share($f['a'], $id, [$f['b']], 0, 'Please read'); nt_share($f['a'], $id, [$f['b']], 0);
+    assert_eq(1, (int) DB::value('SELECT COUNT(*) FROM notifications WHERE user_id=? AND url LIKE ?', [$f['b'], "%/notes/$id"])); assert_eq($before + 1, N::unread($f['b']));
+    act_as($f['b']); assert_true(str_contains(N::sharedWidget(nt_user($f['b'])), 'Launch list')); assert_true(in_array($id, nt_ids($f['b'], 'view=with_me'), true) && in_array($id, nt_ids($f['a'], 'view=by_me'), true));
+    $p = nt_ok($f['b'], 'GET', $u)['note']; assert_true(!$p['mine'] && !$p['edit'] && $p['owner']['message'] === 'Please read' && $p['shares'] === []); assert_eq($before, N::unread($f['b']));
+    assert_eq(403, nt_req($f['b'], 'POST', $u, ['title' => 'x', 'body' => 'x', 'rev' => 1])[0]);
+    foreach (['/state' => ['do' => 'trash'], '/share' => ['user_ids' => $f['c']], '/meta' => ['field' => 'color', 'value' => 'mint']] as $q => $b) { assert_eq(403, nt_req($f['b'], 'POST', $u.$q, $b)[0], $q); }
+    assert_eq(403, nt_req($f['b'], 'GET', $u.'/versions')[0]);
+    /* an edit by the owner marks it as updated, and the owner sees who opened it */
+    nt_ok($f['a'], 'POST', $u, ['title' => 'Launch list', 'body' => '<p>new</p>', 'rev' => 1]); assert_true(str_contains(nt_ok($f['b'], 'GET', '/notes?view=with_me')['html'], 'Updated')); assert_true(!str_contains(json_encode(N::shares($id)), 'Not opened'));
+    nt_ok($f['a'], 'POST', $u.'/share/'.$f['b'], ['can_edit' => 1]); assert_eq(3, nt_ok($f['b'], 'POST', $u, ['title' => 'Launch list', 'body' => '<p>by b</p>', 'rev' => 2])['rev']);
+    assert_eq('<p>by b</p>', nt_ok($f['a'], 'GET', $u.'?since=2')['note']['html']); assert_true(nt_ok($f['a'], 'GET', $u.'?since=3')['same']);
+    nt_ok($f['a'], 'POST', $u.'/share/'.$f['b'], ['remove' => 1]); assert_eq(404, nt_req($f['b'], 'GET', $u)[0]); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM notifications WHERE user_id=? AND url LIKE ? AND read_at IS NULL', [$f['b'], "%/notes/$id"])); },
+
+  'a receiver can take a note off the list; a note in the trash is hidden from receivers' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Leave me'); $id = $n['id']; nt_share($f['a'], $id, [$f['b'], $f['c']]);
+    nt_ok($f['b'], 'POST', "/notes/$id/leave"); assert_eq(404, nt_req($f['b'], 'GET', "/notes/$id")[0]);
+    nt_ok($f['a'], 'POST', "/notes/$id/state", ['do' => 'trash']); assert_eq(404, nt_req($f['c'], 'GET', "/notes/$id")[0]); assert_true(!in_array($id, nt_ids($f['c'], 'view=with_me'), true));
+    nt_ok($f['a'], 'POST', "/notes/$id/state", ['do' => 'restore']); assert_eq(200, nt_req($f['c'], 'GET', "/notes/$id")[0]); },
+
+  'notes can only be shared with active people who use Niyanta notes' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'To nobody'); $off = make_user('employee', 'off@notesunit.test', ['status' => 'inactive']);
+    [$s] = nt_req($f['a'], 'POST', '/notes/'.$n['id'].'/share', ['user_ids' => $off.','.$f['a'].',999999']); assert_eq(422, $s); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM note_shares WHERE note_id=?', [$n['id']])); },
+
+  'views: pinned, archived and trash; pins and labels are personal' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Organise'); $id = $n['id']; nt_share($f['a'], $id, [$f['b']]);
+    nt_ok($f['a'], 'POST', "/notes/$id/meta", ['field' => 'pin', 'value' => 1]); assert_true(in_array($id, nt_ids($f['a'], 'view=pinned'), true) && !in_array($id, nt_ids($f['b'], 'view=pinned'), true));
+    $l = nt_ok($f['b'], 'POST', '/notes/labels', ['name' => 'Mine']); assert_eq($l['id'], nt_ok($f['b'], 'POST', '/notes/labels', ['name' => 'mine'])['id']);
+    nt_ok($f['b'], 'POST', "/notes/$id/meta", ['field' => 'labels', 'value' => $l['id']]); assert_eq([$id], nt_ids($f['b'], 'label='.$l['id'])); assert_eq([], nt_ok($f['a'], 'GET', "/notes/$id")['note']['labels']);
+    nt_ok($f['a'], 'POST', "/notes/$id/meta", ['field' => 'labels', 'value' => $l['id']]); assert_eq([], nt_ids($f['a'], 'label='.$l['id']), 'label of another person');
+    nt_ok($f['a'], 'POST', "/notes/$id/state", ['do' => 'archive']); assert_true(!in_array($id, nt_ids($f['a']), true) && in_array($id, nt_ids($f['a'], 'view=archived'), true) && in_array($id, nt_ids($f['a'], 'q=Organise'), true)); },
+
+  'versions: at most one per ten minutes, the last twenty, restore keeps the text from before' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'History', '<p>v1</p>'); $id = $n['id']; $rev = 1;
+    foreach (['v2', 'v3'] as $t) { $rev = nt_ok($f['a'], 'POST', "/notes/$id", ['title' => 'History', 'body' => "<p>$t</p>", 'rev' => $rev])['rev']; }
+    assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM note_versions WHERE note_id=?', [$id]));
+    for ($i = 0; $i < 23; $i++) { DB::update('notes', ['versioned_at' => date('Y-m-d H:i:s', time() - 700)], 'id=?', [$id]); $rev = nt_ok($f['a'], 'POST', "/notes/$id", ['title' => 'History', 'body' => "<p>w$i</p>", 'rev' => $rev])['rev']; }
+    $v = nt_ok($f['a'], 'GET', "/notes/$id/versions")['items']; assert_eq(S::KEEP, count($v)); $old = end($v);
+    $html = nt_ok($f['a'], 'GET', "/notes/$id/versions/".$old['id'])['html']; assert_eq($html, nt_ok($f['a'], 'POST', "/notes/$id/versions/".$old['id'].'/restore')['note']['html']);
+    assert_eq('<p>w22</p>', DB::value('SELECT body_html FROM note_versions WHERE note_id=? ORDER BY id DESC LIMIT 1', [$id])); },
+
+  'trash: deleted after 30 days, not earlier; delete now needs the trash first' => function () {
+    $f = nt_fx(); $a = nt_new($f['a'], 'Old'); $b = nt_new($f['a'], 'Newer'); assert_eq(422, nt_req($f['a'], 'POST', '/notes/'.$a['id'].'/state', ['do' => 'purge'])[0]);
+    foreach ([$a, $b] as $n) { nt_ok($f['a'], 'POST', '/notes/'.$n['id'].'/state', ['do' => 'trash']); }
+    DB::update('notes', ['trashed_at' => date('Y-m-d H:i:s', time() - 31 * 86400)], 'id=?', [$a['id']]); DB::update('notes', ['trashed_at' => date('Y-m-d H:i:s', time() - 29 * 86400)], 'id=?', [$b['id']]);
+    S::cleanup(); assert_eq(null, DB::value('SELECT id FROM notes WHERE id=?', [$a['id']])); assert_true((bool) DB::value('SELECT id FROM notes WHERE id=?', [$b['id']]));
+    nt_ok($f['a'], 'POST', '/notes/trash/empty'); assert_eq(null, DB::value('SELECT id FROM notes WHERE id=?', [$b['id']])); },
+
+  'an emptied note is dropped, one with text is not' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Stay'); assert_true(!nt_ok($f['a'], 'POST', '/notes/'.$n['id'].'/state', ['do' => 'discard'])['gone']);
+    nt_ok($f['a'], 'POST', '/notes/'.$n['id'], ['title' => '', 'body' => '<p><br></p>', 'rev' => 1]); assert_true(nt_ok($f['a'], 'POST', '/notes/'.$n['id'].'/state', ['do' => 'discard'])['gone']); },
+
+  'reminder: sent once, only to the writer, not for trashed notes' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Call back'); $id = $n['id']; nt_share($f['a'], $id, [$f['b']]);
+    assert_eq(422, nt_req($f['a'], 'POST', "/notes/$id/meta", ['field' => 'remind', 'value' => date('Y-m-d\TH:i', time() - 3600)])[0]);
+    nt_ok($f['a'], 'POST', "/notes/$id/meta", ['field' => 'remind', 'value' => date('Y-m-d\TH:i', time() + 7200)]);
+    $c = static fn (int $u) => (int) DB::value("SELECT COUNT(*) FROM notifications WHERE user_id=? AND title LIKE 'Reminder: Call back%'", [$u]);
+    N::remind(); assert_eq(0, $c($f['a'])); $t = date('Y-m-d H:i:s', time() + 7300); N::remind($t); N::remind($t); assert_eq([1, 0], [$c($f['a']), $c($f['b'])]); },
+
+  'global search finds own and shared notes only; the assistant and AI apps never see notes' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Quokka budget'); $has = static function (int $u): bool { act_as($u); return str_contains(json_encode(N::search('Quokka', nt_user($u))), 'Quokka budget'); };
+    assert_true($has($f['a'])); assert_true(!$has($f['b']) && !$has($GLOBALS['ADMIN_ID'])); nt_share($f['a'], $n['id'], [$f['b']]); assert_true($has($f['b']) && !$has($GLOBALS['ADMIN_ID']));
+    act_as($f['a']); $m = new ReflectionMethod(\Modules\Ai\Services\Tools::class, 't_search_records'); assert_true(!str_contains(json_encode($m->invoke(null, nt_user($f['a']), ['query' => 'Quokka'])), 'Quokka budget')); },
+
+  'a linked project shows only to people who may see it, and only such projects can be linked' => function () {
+    $f = nt_fx(); $p = DB::insert('projects', ['name' => 'Blue Harbour site', 'status' => 'active', 'manager_id' => $f['c'], 'created_by' => $f['c'], 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')]);
+    \Modules\Projects\Services\ProjectAccess::flush(); $n = nt_new($f['c'], 'Kickoff'); $id = $n['id']; $x = nt_ok($f['c'], 'POST', "/notes/$id/meta", ['field' => 'link', 'project_id' => $p]); assert_eq('Blue Harbour site', $x['note']['project']['name']); assert_true(in_array($id, nt_ids($f['c'], 'q=Harbour'), true));
+    nt_share($f['c'], $id, [$f['b']]); $r = nt_req($f['b'], 'GET', "/notes/$id"); assert_true(!str_contains($r[2], 'Blue Harbour')); assert_true(!str_contains(nt_req($f['b'], 'GET', '/notes')[2], 'Blue Harbour') && !in_array($id, nt_ids($f['b'], 'q=Harbour'), true));
+    $o = nt_new($f['b'], 'Other'); assert_eq(422, nt_req($f['b'], 'POST', '/notes/'.$o['id'].'/meta', ['field' => 'link', 'project_id' => $p])[0]); },
+
+  'a line becomes a task on my own list' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Plan'); nt_ok($f['a'], 'POST', '/notes/'.$n['id'].'/task', ['title' => 'Order the printer paper']); assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM todos WHERE title='Order the printer paper' AND assignee_id=?", [$f['a']])); },
+
+  'the activity log never holds a title or text; a deleted person takes the notes along' => function () {
+    $f = nt_fx(); $u = make_user('employee', 'gone@notesunit.test'); $n = nt_new($u, 'Walrus title', '<p>walrus body</p>'); nt_share($u, $n['id'], [$f['b']], 0, 'walrus message'); nt_ok($u, 'POST', '/notes/'.$n['id'].'/state', ['do' => 'trash']); nt_ok($u, 'POST', '/notes/'.$n['id'].'/state', ['do' => 'purge']);
+    foreach (DB::all("SELECT * FROM audit_logs WHERE action LIKE 'notes.%'") as $a) { assert_true(stripos(json_encode($a), 'walrus') === false); } assert_true((int) DB::value("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'notes.%' AND user_id=?", [$u]) >= 2);
+    $m = nt_new($u, 'Last one'); nt_share($u, $m['id'], [$f['b']]); DB::delete('users', 'id=?', [$u]); assert_eq(null, DB::value('SELECT id FROM notes WHERE id=?', [$m['id']])); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM note_shares WHERE note_id=?', [$m['id']])); },
+
+  'the Notes feature can be switched off' => function () {
+    $f = nt_fx(); Features::set('feature:notes', false);
+    try { act_as($f['a']); assert_true(in_array(http('GET', '/notes')->status(), [403, 404], true)); } finally { Features::set('feature:notes', true); } },
+];
