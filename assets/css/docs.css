@@ -11,7 +11,6 @@
 .cd-row{display:flex;gap:14px;align-items:flex-start;padding:14px 10px;margin:0 -10px;border-top:1px solid var(--border);scroll-margin-top:90px;border-radius:0}
 .cd-row:first-of-type{border-top:0}
 .cd-row:target{background:var(--lav-s);border-radius:14px}
-.cd-row.need .cd-ic,.cd-row.need .hr-ft{box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--lemon)}
 .cd-ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;flex:none}
 .cd-row .hr-ft{width:46px;height:46px}
 .cd-info{flex:1;min-width:0}
@@ -20,10 +19,6 @@
 .cd-desc{font-size:.86rem;color:var(--muted);margin:2px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .cd-sub-meta{display:flex;flex-wrap:wrap;gap:.1rem .4rem;font-size:.78rem;color:var(--muted);margin-top:4px}
 .cd-sub-meta span+span::before{content:"·";margin-right:.4rem}
-.cd-prog{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:8px}
-.cd-prog button{display:inline-flex;align-items:center;gap:.45rem;border:1px solid var(--border);background:var(--surface-2);color:var(--text);border-radius:99px;padding:4px 12px;font:550 .78rem/1.4 var(--font);cursor:pointer}
-.cd-prog button:hover{background:var(--surface-3)}
-.cd-prog .progress{width:70px;height:6px;flex:none}
 .cd-do{display:flex;gap:.35rem;align-items:center;flex:none;flex-wrap:wrap;justify-content:flex-end;padding-top:5px}
 .cd-do form,.cd-acts form{margin:0}
 .cd-peek .modal-head{gap:1rem;align-items:flex-start}
@@ -64,7 +59,6 @@
 .cd-step .grow{min-width:min(220px,60%)}
 .cd-step form{margin:0}
 .cd-step-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--lemon-s);color:var(--lemon-d);flex:none}
-.cd-step-ic.ok{background:var(--mint-s);color:var(--mint-d)}
 .cd-step-ic.ask{background:var(--sky-s);color:var(--sky-d)}
 .cd-to{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}.cd-to legend{padding:0;margin-bottom:6px;font-size:.84rem;font-weight:650}.cd-to label{flex:1 1 190px;min-width:0;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:14px;cursor:pointer}.cd-to label:has(:checked){border-color:var(--primary);background:var(--lav-s)}.cd-to input{margin:3px 0 0;flex:none;width:auto}.cd-to span{min-width:0}.cd-to b,.cd-to small{display:block;overflow-wrap:anywhere}.cd-to b{font-size:.88rem}.cd-to small{color:var(--muted);font-size:.78rem}
 /* editor page */

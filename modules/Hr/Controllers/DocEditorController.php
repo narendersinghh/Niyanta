@@ -14,7 +14,7 @@ final class DocEditorController extends Controller {
     $w = $d ? CompanyDocs::working($d) : ['title' => '', 'category' => isset(CompanyDocController::CATS[$c]) ? $c : 'policy', 'description' => '', 'html' => ''];
     if ($w['title'] === CompanyDocs::UNTITLED) { $w['title'] = ''; }
     return $this->view('hr::documents/edit', ['title' => $w['title'] ?: 'Write a document', 'd' => $d, 'w' => $w, 'cats' => CompanyDocController::CATS, 'pdf' => DocPdf::check($w['title'], $w['html'], $w['description']), 'byGoraiya' => $d && !$d['version'] && DB::value("SELECT 1 FROM company_doc_jobs WHERE document_id=? AND status='done' LIMIT 1", [(int) $d['id']]),
-      'audience' => count(Gate::usersWith('hr.company_docs.view')), 'acks' => $d && (int) $d['requires_ack'] ? (int) DB::value('SELECT COUNT(*) FROM company_document_acks WHERE document_id=?', [(int) $d['id']]) : 0, 'confirm' => DocWriter::CONFIRM, 'styles' => ['css/hr.css', 'css/editor.css', 'css/docs.css'], 'scripts' => ['js/editor.js', 'js/docs.js']]); }
+      'audience' => count(Gate::usersWith('hr.company_docs.view')), 'confirm' => DocWriter::CONFIRM, 'styles' => ['css/hr.css', 'css/editor.css', 'css/docs.css'], 'scripts' => ['js/editor.js', 'js/docs.js']]); }
 
   public function create(): Response { return $this->editor(null); }
   public function edit(int $id): Response { return $this->editor($this->doc($id)); }
@@ -61,11 +61,11 @@ final class DocEditorController extends Controller {
 
   public function publish(int $id): Response {
     $d = $this->doc($id); $w = CompanyDocs::working($d);
-    $o = $this->validate(['requires_ack' => 'boolean', 'notify' => 'boolean', 'reset_acks' => 'boolean', 'note' => 'nullable|max:255']);
+    $o = $this->validate(['notify' => 'boolean', 'note' => 'nullable|max:255']);
     $err = $w['title'] === CompanyDocs::UNTITLED ? 'Give the document a title before publishing.' : (Html::isEmpty($w['html']) ? 'The document is still empty. Write something before publishing.' : ($this->request->int('rev') !== (int) $d['draft_rev'] ? 'The document was changed after you opened it. Please check it once more, then publish.' : null));
     if ($err) { $this->flash($err, 'error'); return $this->redirect('/hr/documents/'.$id.'/edit'); }
     $x = CompanyDocs::publish($d, $o, $this->uid());
-    $this->flash('“'.$w['title'].'” is published'.($x['new'] ? ' as version '.$x['version'] : '').($x['reset'] ? '. Everyone has been asked to read it again.' : '.'));
+    $this->flash('“'.$w['title'].'” is published'.($x['new'] ? ' as version '.$x['version'] : '').'.');
     return $this->redirect('/hr/documents/'.$id); }
 
   /** Drop the unpublished changes of a published document. */

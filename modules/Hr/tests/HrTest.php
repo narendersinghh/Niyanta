@@ -132,24 +132,19 @@ return [
     assert_eq(12.0, (float) DB::value('SELECT annual_quota FROM leave_types WHERE id=?', [hr_oh()]));
     assert_eq('12', \Core\Settings::get('hr.optional_holidays_default'));
     http('POST', '/hr/leave/optional-quota', ['quota' => 15]); },
-  'company documents: HR publishes, everyone reads and acknowledges' => function () {
+  'company documents: HR publishes, everyone reads' => function () {
     ['hr' => $hr, 'emp' => $emp] = hr_fixture();
-    $id = DB::insert('company_documents', ['title' => 'Leave policy', 'category' => 'policy', 'requires_ack' => 1, 'created_by' => $hr, 'created_at' => date('Y-m-d H:i:s')]);
+    $id = DB::insert('company_documents', ['title' => 'Leave policy', 'category' => 'policy', 'created_by' => $hr, 'created_at' => date('Y-m-d H:i:s')]);
     act_as($emp);
     assert_eq(200, http('GET', '/hr/documents')->status());
     assert_true(str_contains(http('GET', '/hr/documents')->body(), 'Leave policy'));
     assert_eq(403, http('POST', "/hr/documents/$id/delete")->status(), 'employees cannot delete');
     assert_eq(403, http('POST', '/hr/documents', ['title' => 'X', 'category' => 'policy'])->status(), 'employees cannot publish');
-    assert_eq(1, count(\Modules\Hr\Controllers\CompanyDocController::pendingFor($emp)), 'awaiting acknowledgement');
-    http('POST', "/hr/documents/$id/ack");
-    http('POST', "/hr/documents/$id/ack");
-    assert_eq(1, (int) DB::value('SELECT COUNT(*) FROM company_document_acks WHERE document_id=? AND user_id=?', [$id, $emp]), 'idempotent');
-    assert_eq(0, count(\Modules\Hr\Controllers\CompanyDocController::pendingFor($emp)));
     $cb = Modules::get('hr')['file_access']['company_doc'];
     $u = static fn (int $uid) => DB::first('SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$uid]);
     assert_true($cb($u($emp), $id, [], 'view') && !$cb($u($emp), $id, [], 'delete') && $cb($u($hr), $id, [], 'delete'), 'file access');
     act_as($hr);
-    assert_eq(302, http('POST', "/hr/documents/$id", ['title' => 'Leave policy 2031', 'category' => 'handbook', 'requires_ack' => 1])->status());
+    assert_eq(302, http('POST', "/hr/documents/$id", ['title' => 'Leave policy 2031', 'category' => 'handbook'])->status());
     assert_eq('handbook', DB::value('SELECT category FROM company_documents WHERE id=?', [$id]));
     assert_eq(302, http('POST', "/hr/documents/$id/delete")->status());
     assert_true(!DB::value('SELECT 1 FROM company_documents WHERE id=?', [$id]), 'deleted'); },

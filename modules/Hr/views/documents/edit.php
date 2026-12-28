@@ -1,5 +1,5 @@
 <?php
-/* Write or edit a company document. $d (row|null = new), $w (working copy), $cats, $pdf (DocPdf::check), $byGoraiya, $audience, $acks, $confirm */
+/* Write or edit a company document. $d (row|null = new), $w (working copy), $cats, $pdf (DocPdf::check), $byGoraiya, $audience, $confirm */
 $id = $d ? (int) $d['id'] : 0; $live = $d && $d['status'] === 'published'; $v = (int) ($d['version'] ?? 0); $base = '/hr/documents/'.$id; $maxMb = (int) setting('storage.max_upload_mb', 10);
 $open = substr_count(mb_strtolower($w['html']), $confirm); $changes = $live && $d['draft_at'];
 [$stLabel, $stCol] = $changes ? ['Unpublished changes', 'lemon'] : ($live ? ['Published', 'mint'] : ['Draft', 'gray']);
@@ -40,8 +40,6 @@ $open = substr_count(mb_strtolower($w['html']), $confirm); $changes = $live && $
     <p class="small muted mb0"><?= $audience === 1 ? 'One person' : (int) $audience.' people' ?> will be able to read it in Niyanta and as a PDF.</p>
     <div class="cd-open-warn alert warn mb0" data-cd-open<?= $open ? '' : ' hidden' ?>><?= icon('alert', 'sm') ?><div><b><span data-cd-open-n><?= $open ?></span> marked <?= e($confirm) ?>.</b> Better fill these in first.</div></div>
     <?php if ($v): ?><div class="field"><label for="cd-note">What changed?</label><input id="cd-note" type="text" name="note" maxlength="255" placeholder="e.g. New rule for half days"><div class="hint">Shown with the document and in the history.</div></div><?php endif ?>
-    <label class="check"><input type="checkbox" name="requires_ack" value="1"<?= checked($d['requires_ack'] ?? 0) ?> data-cd-ack> <span>Everyone confirms “I have read this”</span></label>
-    <?php if ($v): ?><label class="check cd-sub" data-cd-reset<?= ($d['requires_ack'] ?? 0) ? '' : ' hidden' ?>><input type="checkbox" name="reset_acks" value="1"> <span>Ask everyone to read it again<?= $acks ? ' ('.(int) $acks.' already confirmed)' : '' ?></span></label><?php endif ?>
     <label class="check"><input type="checkbox" name="notify" value="1" checked> <span>Tell the team in Niyanta</span></label>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('send', 'sm') ?> Publish</button></div>
   </form></dialog>

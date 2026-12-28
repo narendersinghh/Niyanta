@@ -186,7 +186,6 @@ button.hr-tick:hover{border-color:var(--primary)}
 .hr-doc-ack .progress{flex:1}
 .hr-doc-foot{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;margin-top:auto;padding-top:12px;border-top:1px solid var(--border)}
 .hr-doc-foot .hr-push{display:flex;gap:.3rem}
-.hr-ack-list{max-height:320px;overflow:auto}
 .hr-docs-side{display:flex;flex-direction:column;gap:6px}
 @media (max-width:1200px){.hr-months{grid-template-columns:repeat(4,minmax(0,1fr))}.hr-sec{grid-template-columns:1fr;gap:14px}}
 @media (max-width:900px){.hr-facts{grid-template-columns:1fr 1fr}.hr-facts>div:nth-child(3){border-left:0}.hr-facts>div:nth-child(n+3){border-top:1px solid var(--border)}.hr-cal{gap:4px}.hr-day{min-height:70px;padding:5px;border-radius:12px}.hr-ev{font-size:.62rem;padding:1px 4px}.hr-dow{padding:0;font-size:.6rem;text-align:center}.hr-months{grid-template-columns:repeat(3,minmax(0,1fr))}.hero.hr-hero .illus{width:150px}.hr-eff{grid-template-columns:1fr 1fr}.hr-oh-card{grid-template-columns:auto 1fr}.hr-oh-card .hr-oh-form{grid-column:1/-1}}

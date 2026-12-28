@@ -449,14 +449,14 @@ final class Tools {
 
   private static function t_company_documents(array $u, array $a): array {
     $q = self::str($a, 'query', 80);
-    $sql = "SELECT d.id, d.title, d.category, d.description, d.source, d.requires_ack, d.updated_at, d.created_at, (SELECT 1 FROM company_document_acks k WHERE k.document_id=d.id AND k.user_id=?) AS acked FROM company_documents d WHERE d.status='published'";
-    $p = [$u['id']];
+    $sql = "SELECT d.id, d.title, d.category, d.description, d.source, d.updated_at, d.created_at FROM company_documents d WHERE d.status='published'";
+    $p = [];
     if ($q !== '') { $sql .= ' AND (d.title LIKE ? OR d.description LIKE ? OR d.category LIKE ? OR d.body_text LIKE ?)'; $l = DB::like($q); array_push($p, $l, $l, $l, $l); }
     $rows = DB::all($sql.' ORDER BY d.title LIMIT 20', $p);
     /* the text itself only when the search is narrow: a few documents fit in an answer, a whole library does not */
     $ids = $q !== '' && count($rows) <= 3 ? array_map('intval', array_column(array_filter($rows, static fn ($r) => $r['source'] === 'written'), 'id')) : [];
     $text = $ids ? DB::pairs('SELECT id, LEFT(body_text, 6000) FROM company_documents WHERE id IN '.DB::in($ids), $ids) : [];
-    return ['count' => count($rows), 'url' => '/hr/documents', 'documents' => array_map(static fn ($r) => ['title' => $r['title'], 'category' => $r['category'], 'about' => self::cut($r['description'], 200), 'needs_acknowledgement' => (bool) $r['requires_ack'], 'acknowledged_by_you' => (bool) $r['acked'], 'updated' => substr((string) ($r['updated_at'] ?: $r['created_at']), 0, 10)] + ($r['source'] === 'written' ? ['url' => '/hr/documents/'.$r['id']] : []) + (isset($text[$r['id']]) ? ['text' => (string) $text[$r['id']]] : []), $rows)]; }
+    return ['count' => count($rows), 'url' => '/hr/documents', 'documents' => array_map(static fn ($r) => ['title' => $r['title'], 'category' => $r['category'], 'about' => self::cut($r['description'], 200), 'updated' => substr((string) ($r['updated_at'] ?: $r['created_at']), 0, 10)] + ($r['source'] === 'written' ? ['url' => '/hr/documents/'.$r['id']] : []) + (isset($text[$r['id']]) ? ['text' => (string) $text[$r['id']]] : []), $rows)]; }
 
   /** Team attendance board of a day, scoped exactly like /attendance/team (Team::where). */
   private static function t_team_attendance(array $u, array $a): array {
