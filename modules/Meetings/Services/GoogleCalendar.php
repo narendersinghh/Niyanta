@@ -178,8 +178,9 @@ final class GoogleCalendar {
       $r = $by[$map[$m['activity_id']]][strtolower((string) $m['email'])] ?? null;
       if ($r && $r !== $m['response'] && (!$m['user_id'] || !$m['response'])) { DB::update('meeting_attendees', ['response' => $r, 'responded_at' => date('Y-m-d H:i:s')], 'id=?', [$m['id']]); } } }
 
-  /** The member's own coming events, shaped like Schedule rows. Only ever call it with the signed-in member's id. Old copies (a day without contact) are not shown. */
+  /** The member's own coming events, shaped like Schedule rows. Only ever call it with the signed-in member's id. Old copies (a day without contact) are not shown, and nothing while someone else is logged in as the member. */
   public static function events(int $uid): array {
+    if (!Google::personal()) { return []; }
     $rows = DB::all("SELECT e.event_id, e.starts_at, e.ends_at, e.data_enc FROM meeting_google_events e JOIN meeting_google g ON g.user_id=e.user_id AND g.last_sync_at>? WHERE e.user_id=? AND e.ends_at>? ORDER BY e.starts_at, e.id LIMIT 200", [date('Y-m-d H:i:s', time() - 86400), $uid, date('Y-m-d H:i:s')]);
     $out = [];
     foreach ($rows as $r) {

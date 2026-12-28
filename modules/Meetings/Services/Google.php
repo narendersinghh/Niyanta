@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Meetings\Services;
-use Core\{Audit, Crypto, DB, Notify, Settings};
+use Core\{Audit, Auth, Crypto, DB, Notify, Settings};
 
 /**
  * Google sign-in for calendars: OAuth 2 authorization code flow with PKCE, a session-bound state and offline access, over plain cURL. A Super Admin saves the company's OAuth client
@@ -19,6 +19,9 @@ final class Google {
   public static function configured(): bool { return trim((string) Settings::get('meetings.google_client_id', '')) !== '' && (string) Settings::get('meetings.google_client_secret', '') !== ''; }
   public static function redirectUri(): string { return absolute_url('/meetings/google/callback'); }
   private static function client(): array { return ['client_id' => trim((string) Settings::get('meetings.google_client_id', '')), 'client_secret' => trim((string) Settings::get('meetings.google_client_secret', ''))]; }
+
+  /** False while a Super Admin is logged in as the member: the own calendar and its connection are for the real person only. */
+  public static function personal(): bool { return Auth::impersonator() === null; }
 
   /** The member's connection without its tokens, or null. */
   public static function status(int $uid): ?array { return DB::first('SELECT user_id, email, state, last_sync_at, last_error, created_at FROM meeting_google WHERE user_id=?', [$uid]); }

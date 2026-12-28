@@ -61,7 +61,7 @@ function mg_fx(): array {
     $c = DB::insert('clients', ['name' => 'Cara', 'company' => 'Calendar Client Co', 'email' => 'cara@calclient.example', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
     DB::insert('client_managers', ['client_id' => $c, 'user_id' => $mgr]);
     $con = DB::insert('client_contacts', ['client_id' => $c, 'name' => 'Cara Contact', 'email' => 'cara.c@calclient.example']);
-    \Modules\Crm\Services\ClientAccess::flush();
+    \Modules\Projects\Services\ProjectAccess::flush(); \Modules\Crm\Services\ClientAccess::flush();
     $f = compact('mgr', 'mate', 'emp', 'out', 'c', 'con'); }
   DB::query('DELETE FROM meeting_google'); DB::query('DELETE FROM meeting_google_events');
   return [$f, $g]; }
@@ -94,7 +94,7 @@ return [
     act_as($f['mgr']); $id = mg_new($f, ['join_url' => 'https://zoom.us/j/123456?pwd=a']); $a = Schedule::find($id);
     assert_eq('https://zoom.us/j/123456?pwd=a', $a['join_url']); assert_eq(null, $a['google_state'], 'nothing queued');
     Settings::setMany(['meetings.google_client_secret' => 'shh-secret']);
-    assert_true(!str_contains((string) DB::value("SELECT value FROM settings WHERE name='meetings.google_client_secret'"), 'shh-secret'), 'secret encrypted at rest'); },
+    assert_true(!str_contains((string) DB::value("SELECT value FROM settings WHERE `key`='meetings.google_client_secret'"), 'shh-secret'), 'secret encrypted at rest'); },
 
   'meeting link: only full http(s) addresses' => function () {
     [$f] = mg_fx(); act_as($f['mgr']);
@@ -179,6 +179,18 @@ return [
     GoogleCalendar::run(); assert_eq($n, $reads(), 'the job respects the wait');
     DB::update('meeting_google', ['backoff_until' => date('Y-m-d H:i:s', time() - 5), 'last_sync_at' => date('Y-m-d H:i:s', time() - 1000)], 'user_id=?', [$f['mgr']]); GoogleCalendar::run(); assert_eq($n + 1, $reads(), 'and reads again when it is over'); },
 
+  'logged in as a member: their own Google events and account are not shown, connect, refresh and disconnect are refused' => function () {
+    [$f, $g] = mg_fx(); mg_connect($g, $f['emp'], 'elif.private@gcal.test'); $t = static fn (int $h) => ['dateTime' => date('c', time() + $h * 3600)];
+    $g->cal['elif.private@gcal.test']['x'] = ['id' => 'x', 'status' => 'confirmed', 'summary' => 'Private yoga', 'start' => $t(2), 'end' => $t(3)]; mg_post('/meetings/google/refresh');
+    act_as($f['mgr']); $id = mg_new($f, ['title' => 'Visible sync', 'users' => [$f['emp']]]);
+    $pages = static function (): string { $b = ''; foreach (['/', '/meetings/my', '/account'] as $p) { Upcoming::forgetAssets(); $b .= http('GET', $p)->body(); } return $b; };
+    act_as($f['emp']); $b = $pages(); assert_true(substr_count($b, 'Private yoga') >= 2 && str_contains($b, 'elif.private@gcal.test'), 'the member sees them');
+    $sa = (int) $GLOBALS['ADMIN_ID']; act_as($sa); http('POST', '/login-as/'.$f['emp']); $_SESSION['_csrf'] = 'test-token'; Core\Auth::forget(); Core\Gate::flush(); assert_true(Core\Auth::id() === $f['emp'] && Core\Auth::impersonator()['id'] === $sa, 'logged in as the member');
+    $b = $pages(); assert_true(str_contains($b, 'Visible sync'), 'Niyanta meetings show'); assert_true(!str_contains($b, 'Private yoga') && !str_contains($b, 'elif.private@gcal.test') && !str_contains($b, '/meetings/google/') && str_contains($b, 'Google Calendar is private'), 'nothing of the Google account');
+    $n = count($g->calls); foreach ([['GET', '/meetings/google/connect'], ['GET', '/meetings/google/callback?state=a&code=b'], ['POST', '/meetings/google/refresh'], ['POST', '/meetings/google/disconnect']] as [$m, $p]) { assert_eq(403, http($m, $p)->status(), $p); }
+    assert_eq($n, count($g->calls), 'Google is not asked'); assert_eq('ok', Google::status($f['emp'])['state'], 'still connected');
+    http('POST', '/login-as/end'); Core\Auth::forget(); assert_eq($sa, Core\Auth::id()); },
+
   'invitations: shown to the invited, answers, organiser told about a no, limited page for people without Meetings access' => function () {
     [$f, $g] = mg_fx(); act_as($f['mgr']); $id = mg_new($f, ['title' => 'Invite check', 'join_url' => 'https://meet.google.com/aaa-bbbb-ccc', 'occurred_at' => date('Y-m-d\TH:i', time() + 300)]);
     assert_true(str_contains((string) DB::value("SELECT body FROM notifications WHERE user_id=? AND title='Meeting invite: Invite check'", [$f['emp']]), 'you are invited by Gina Gcal'), 'notification says who invited');
@@ -200,6 +212,8 @@ return [
     foreach ([$f['mgr'], $f['emp'], $GLOBALS['ADMIN_ID']] as $u) { act_as($u); assert_true(str_contains((string) http('GET', '/meetings/event/'.$id)->body(), 'Internal secret sync'), 'may open: '.$u); }
     foreach ([$f['mate'], $f['out']] as $u) { act_as($u); assert_eq(404, http('GET', '/meetings/event/'.$id)->status()); foreach (['/', '/meetings?tab=upcoming', '/meetings?tab=log', '/search?q=secret+sync'] as $p) { Upcoming::forgetAssets(); assert_true(!str_contains((string) http('GET', $p)->body(), 'Internal secret sync'), 'hidden from '.$u.' on '.$p); } }
     act_as($f['mgr']); assert_true(!str_contains((string) http('GET', '/clients/'.$f['c'])->body(), 'Internal secret sync'), 'not on the client page');
+    $pid = DB::insert('projects', ['name' => 'Gcal Handbook', 'client_id' => null, 'status' => 'active', 'manager_id' => $f['mate'], 'created_by' => $f['mate'], 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')]);
+    assert_eq(null, Schedule::match(null, $pid, $a['occurred_at']), 'notes of an internal project never land on an internal meeting');
     mg_post('/meetings/event/'.$id.'/cancel', ['note' => 'moved']); assert_eq('cancelled', Schedule::find($id)['meeting_status'], 'the organiser manages it');
     /* a member with meetings.use but no client rights */
     $rid = DB::insert('roles', ['name' => 'Planner', 'slug' => 'planner-gcal']); DB::insert('role_permissions', ['role_id' => $rid, 'permission' => 'meetings.use']);

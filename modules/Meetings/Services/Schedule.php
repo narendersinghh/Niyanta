@@ -193,8 +193,8 @@ final class Schedule {
     $ts = strtotime($at) ?: time();
     $sql = "SELECT a.id FROM client_activities a WHERE a.type='meeting' AND a.meeting_status='scheduled' AND a.occurred_at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM meeting_transcripts mt WHERE mt.activity_id=a.id)";
     $p = [date('Y-m-d H:i:s', $ts - 10800), date('Y-m-d H:i:s', $ts + 10800)];
-    if ($cid) { $sql .= ' AND a.client_id=?'; $p[] = $cid; } else { $sql .= ' AND a.client_id IS NULL'; }
-    if ($pid) { $sql .= ' AND (a.project_id=? OR a.project_id IS NULL)'; $p[] = $pid; }
+    if ($cid) { $sql .= ' AND a.client_id=?'; $p[] = $cid; } else { $sql .= ' AND a.client_id IS NULL AND a.project_id=?'; $p[] = $pid; } /* never someone's internal meeting */
+    if ($cid && $pid) { $sql .= ' AND (a.project_id=? OR a.project_id IS NULL)'; $p[] = $pid; }
     $id = DB::value($sql.' ORDER BY a.project_id IS NULL, ABS(TIMESTAMPDIFF(MINUTE, a.occurred_at, ?)) LIMIT 1', [...$p, date('Y-m-d H:i:s', $ts)]);
     return $id ? (int) $id : null; }
 

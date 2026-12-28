@@ -65,11 +65,11 @@ final class Upcoming {
   public static function widget(array $u): string {
     $rows = self::mine($u, 6); $next = null;
     foreach ($rows as $i => $r) { if (($r['my_response'] ?? null) !== 'no') { $next = $r; unset($rows[$i]); break; } }
-    $gc = Google::configured() ? Google::status((int) $u['id']) : null;
+    $ask = Google::configured() && Google::personal(); $gc = $ask ? Google::status((int) $u['id']) : null;
     return View::partial('meetings::partials/next_up', ['next' => $next, 'rows' => array_slice(array_values($rows), 0, 4), 'people' => $next && $next['id'] ? Schedule::attendees((int) $next['id']) : [], 'uid' => (int) $u['id'], 'listUrl' => can('meetings.use') ? '/meetings?tab=upcoming' : '/meetings/my',
-      'offer' => Google::configured() && ($gc['state'] ?? '') !== 'ok' ? ($gc ? 'Reconnect Google Calendar' : 'Connect Google Calendar') : null]); }
+      'offer' => $ask && ($gc['state'] ?? '') !== 'ok' ? ($gc ? 'Reconnect Google Calendar' : 'Connect Google Calendar') : null]); }
 
   /** "Connect Google Calendar" / connected card (My account, Meetings, My meetings). $slim: one line. */
   public static function googleCard(array $u, bool $slim = false): string {
     if (!feature_on('meetings')) { return ''; }
-    return View::partial('meetings::partials/google_card', ['c' => Google::status((int) $u['id']), 'ready' => Google::configured(), 'slim' => $slim, 'admin' => ($u['role_slug'] ?? '') === 'super_admin']); } }
+    return View::partial('meetings::partials/google_card', ['c' => Google::personal() ? Google::status((int) $u['id']) : null, 'own' => Google::personal(), 'name' => (string) $u['name'], 'ready' => Google::configured(), 'slim' => $slim, 'admin' => ($u['role_slug'] ?? '') === 'super_admin']); } }
