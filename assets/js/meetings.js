@@ -43,4 +43,10 @@ if(cs)cs.addEventListener("change",contacts);const ps=$("[data-mt-project]",f);i
 $$("[data-mt-filter]",f).forEach(inp=>{const list=inp.closest(".mt-people-h").nextElementSibling;inp.addEventListener("input",()=>{const q=inp.value.trim().toLowerCase();$$(".mt-chk",list).forEach(l=>{l.hidden=!!q&&!l.dataset.name.includes(q)})});inp.addEventListener("keydown",e=>{if(e.key==="Enter")e.preventDefault()})})});
 /* action items: task or to-do picks the matching assignee list */
 d.addEventListener("change",e=>{const k=e.target.closest("[data-mt-kind]");if(!k)return;const box=k.closest(".mt-action-opts");$$("[data-mt-for]",box).forEach(s=>{const on=s.dataset.mtFor===k.value;s.disabled=!on;s.classList.toggle("hide",!on)})});
+/* action items: select all */
+d.addEventListener("change",e=>{const a=e.target.closest("[data-mt-all]");if(a)$$(".mt-action .check input",a.form).forEach(x=>x.checked=a.checked)});
+/* Connect note taker: the key help follows the picked note taker; "New key" opens the dialog on that note taker and replaces that key */
+const nt=k=>$$("[data-mt-nt-help]").forEach(h=>h.classList.toggle("hide",h.dataset.mtNtHelp!==k));
+d.addEventListener("change",e=>{if(e.target.matches("[data-mt-nt]"))nt(e.target.value)});
+d.addEventListener("click",e=>{const b=e.target.closest('[data-modal="mt-connect"]');if(!b)return;$("[data-mt-nt-replace]").value=b.dataset.mtNtId||0;const r=b.dataset.mtNtSet&&$('[data-mt-nt][value="'+b.dataset.mtNtSet+'"]');if(r){r.checked=true;nt(r.value);setTimeout(()=>$("#mt-nt-key").focus(),0)}});
 })();

@@ -127,10 +127,7 @@
       pickerKey = key;
       fillProjects(sel.project_id);
       fillTasks(sel.task_id);
-      if (pickOpen) drawPick(true); }
-    const run = st.running;
-    const differs = run && ((run.project_id || null) !== (sel.project_id || null) || (run.task_id || null) !== (sel.task_id || null));
-    $('switch').classList.toggle('hide', !(st.state === 'tracking' && !ui.remote && differs)); }
+      if (pickOpen) drawPick(true); } }
 
   /* Project and Task: a button that opens a list with a search box on top (#picker, shared by both) */
   const picked = { project: '', task: '' };
@@ -544,7 +541,6 @@
   document.addEventListener('pointerdown', e => { if (pickOpen && !e.target.closest('#picker,#' + pickOpen)) closePick(); });
   document.querySelectorAll('.screen').forEach(el => el.addEventListener('scroll', () => closePick()));
   window.addEventListener('resize', () => closePick());
-  $('switch').addEventListener('click', () => T.switchProject(currentSel()));
   /* Start / Resume while tracking runs on another computer (known, or the server says so): ask, then move it here */
   const askRemote = (kind, r) => { remoteAsk = { kind, device: (r && r.device) || (ui.remote && ui.remote.device) || null }; renderModal(); };
   const started = p => Promise.resolve(p).then(r => { if (r && r.remote) askRemote('takeover', r.remote); });

@@ -380,7 +380,7 @@ function registerIpc() {
   h('signOut', () => tracker.signOut());
   h('connect', c => { c = obj(c); const op = guard.str(c.op, 20); return guard.CONNECT_OPS.includes(op) ? connect.op(op, guard.str(c.url, 300)) : { ok: false }; });
   h('action', a => { a = obj(a); const name = guard.str(a.name, 10); return ['start', 'pause', 'resume', 'switch'].includes(name) ? tracker.action(name, guard.selection(a.body)) : { ok: false }; });
-  h('select', sel => { tracker.setSelection(guard.selection(sel)); return { ok: true }; });
+  h('select', sel => tracker.choose(guard.selection(sel)));
   h('consent', () => tracker.acceptConsent());
   h('pref', p => {
     const key = guard.str(obj(p).key, 40), value = !!obj(p).value;

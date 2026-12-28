@@ -212,6 +212,9 @@ final class AgentController extends Controller {
 
   /** multipart: screenshot (JPEG/PNG/WebP), activity_pct, meeting (1/0, of the slot), display (0-based index), captured_at (ISO 8601). Keystroke and mouse counts are no longer collected (ignored if an old app sends them). */
   public function screenshot(): Response {
+    /* the connection broke during the upload, or the server could not keep the file: 503 makes every app version keep the capture and send it again */
+    $up = $this->request->file('screenshot');
+    if ($up && $up['error'] !== UPLOAD_ERR_INI_SIZE && $up['error'] !== UPLOAD_ERR_FORM_SIZE && ($up['error'] !== UPLOAD_ERR_OK || (string) $up['tmp_name'] === '')) { return $this->json(['ok' => false, 'error' => 'The screenshot did not arrive completely. It is sent again.', 'code' => 'upload_incomplete'], 503); }
     return $this->run(function (int $uid): array {
       $f = $this->request->file('screenshot') ?? throw new \DomainException('Send the image as multipart field "screenshot".');
       $num = fn (string $k): ?int => is_numeric($v = $this->request->input($k)) ? (int) $v : null;
@@ -228,11 +231,11 @@ final class AgentController extends Controller {
       if (!$u && !\Core\RateLimiter::hit('errors:agent-guest', 300, 86400)) { return $this->json(['ok' => true]); } /* signed-out reports: at most 300 a day in total */
       $msg = trim((string) ($in['message'] ?? ''));
       if ($msg === '') { return $this->json(['ok' => false, 'error' => 'message is required'], 422); }
-      if (self::noise($msg, is_array($in['context'] ?? null) ? $in['context'] : [])) { return $this->json(['ok' => true, 'ignored' => true]); }
+      if (self::noise($msg, (is_array($in['context'] ?? null) ? $in['context'] : []) + ['os' => (string) ($in['os'] ?? '')])) { return $this->json(['ok' => true, 'ignored' => true]); }
       $lvl = in_array($in['level'] ?? '', ['error', 'warning', 'info', 'fatal', 'exception', 'rejection'], true) ? $in['level'] : 'error';
       $ctx = array_filter(['os' => mb_substr((string) ($in['os'] ?? ''), 0, 60), 'arch' => mb_substr((string) ($in['arch'] ?? ''), 0, 20), 'where' => mb_substr((string) ($in['where'] ?? ''), 0, 120), 'stack' => mb_substr((string) ($in['stack'] ?? ''), 0, 8000),
         'device' => $u['token_name'] ?? null, 'details' => is_array($in['context'] ?? null) ? array_slice($in['context'], 0, 30) : null]);
-      ErrorLog::record('desktop', $lvl, $msg, isset($in['file']) ? mb_substr((string) $in['file'], 0, 200) : null, isset($in['line']) && is_numeric($in['line']) ? (int) $in['line'] : null, $ctx, 'desktop:'.mb_substr((string) ($in['where'] ?? 'app'), 0, 100), $this->appVersion() ?? 'desktop', $u ? (int) $u['id'] : null);
+      ErrorLog::record('desktop', $lvl, $msg, isset($in['file']) ? mb_substr((string) $in['file'], 0, 200) : null, isset($in['line']) && is_numeric($in['line']) ? (int) $in['line'] : null, $ctx, 'desktop:'.mb_substr((string) ($in['where'] ?? 'app'), 0, 100), (is_string($in['app_version'] ?? null) && preg_match('/^\d+(\.\d+){1,3}$/', $in['app_version']) ? $in['app_version'] : $this->appVersion()) ?? 'desktop', $u ? (int) $u['id'] : null);
       return $this->json(['ok' => true]); }
     catch (\Throwable $e) { error_log('Agent error report failed: '.$e->getMessage()); return $this->json(['ok' => false], 500); } }
 
@@ -244,6 +247,8 @@ final class AgentController extends Controller {
   public static function noise(string $msg, array $ctx): bool {
     if (preg_match('/^(queue|signin|updater|connect|sync): (Cannot reach your workspace|The server did not answer in time|The connection was interrupted|net::ERR_(QUIC_PROTOCOL_ERROR|NETWORK_CHANGED|INTERNET_DISCONNECTED|CONNECTION_(RESET|CLOSED|TIMED_OUT|REFUSED|ABORTED)|NAME_NOT_RESOLVED|TIMED_OUT|ADDRESS_UNREACHABLE|PROXY_CONNECTION_FAILED|SSL_PROTOCOL_ERROR|HTTP2_PROTOCOL_ERROR))/i', $msg)) { return true; }
     if (preg_match('/^(process|renderer): \w+ process gone: (killed|crashed)$/i', $msg) && (str_ends_with($msg, 'killed') || in_array((int) ($ctx['exitCode'] ?? 0), [1073807364, -1073741205, 3221226091], true))) { return true; } /* 0x40010004, 0xC000026B: Windows shutting down or signing out */
+    /* Windows / Linux refuse a capture while the screen is off, locked or switching; the next one works */
+    if (preg_match('/^capture: (Failed to get sources|Screen capture returned empty images)/i', $msg) && ($ctx['permission'] ?? '') === 'granted' && !str_starts_with((string) ($ctx['os'] ?? ''), 'darwin')) { return true; }
     /* the server or its gateway was briefly busy (database blips, proxy timeouts): older apps report these after 5 retries */
     if (preg_match('/^(queue|sync|signin|connect): (The server is busy|Unexpected answer from the server \(HTTP 50[234]\))/i', $msg)) { return true; }
     return in_array((int) ($ctx['status'] ?? 0), [502, 503, 504], true); }

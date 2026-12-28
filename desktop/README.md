@@ -232,7 +232,7 @@ to object to (checked by `scripts/prefs-check.js`):
 settings), the update card when there is one, notices, the **status card** (state chip, a big counter: the session since the
 last Start, Resume or project switch while tracking, with the day total in medium size below; while the tracker is off
 (paused, on a break, not tracking, not started) the counter shows today's tracked time, frozen and dimmed, and never ticks;
-the project / task), project and task pickers, the main button (Start,
+the project / task), project and task pickers (choosing another one while tracking moves the timer to it at once), the main button (Start,
 Pause or Resume), **Meeting mode**, today's summary (Total, Active, Activity %, Idle) and the sync line. Light and dark follow
 the OS; only the Niyanta brand colours are used. Everything is reachable with the keyboard (dialogs keep the focus inside,
 Escape closes them).
