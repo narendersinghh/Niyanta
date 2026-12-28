@@ -14,9 +14,8 @@ final class Fathom implements Notetaker {
   private const PAGES = 5;
 
   public static function meta(): array {
-    return ['key' => 'fathom', 'label' => 'Fathom', 'header' => 'X-Api-Key', 'icon' => 'camera', 'interval' => 15, 'backoff' => 30, 'max' => 40,
-      'hint' => 'In Fathom open Settings › API Access and generate an API key (each team member uses their own).', 'docs' => 'https://developers.fathom.ai',
-      'blurb' => 'Fathom records Zoom, Google Meet and Teams calls. New meetings arrive every 15 minutes with the transcript, summary and action items.']; }
+    return ['key' => 'fathom', 'label' => 'Fathom', 'icon' => 'camera', 'interval' => 15, 'backoff' => 30, 'max' => 40,
+      'hint' => 'In Fathom open Settings › API Access and generate an API key.', 'docs' => 'https://developers.fathom.ai']; }
 
   public static function get(string $key, string $path, array $q = []): array {
     $url = self::URL.$path.($q ? '?'.http_build_query($q, '', '&', PHP_QUERY_RFC3986) : '');

@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Meetings\Controllers;
-use Core\{Audit, Controller, DB, Gate, Notify, Response, ValidationException};
+use Core\{Audit, Controller, DB, Gate, Notify, Response, Session, ValidationException};
 use Modules\Crm\Services\ClientAccess;
 use Modules\Meetings\Services\{Attach, Detector, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, NotetakerError, Notetakers, Parser, Recap, Schedule, Summarizer, Ui};
 use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
@@ -32,19 +32,21 @@ final class MeetingController extends Controller {
   public function index(): Response {
     $u = $this->user();
     [$w, $p] = MA::scope($u, 'mt');
-    $sel = "SELECT mt.id, mt.title, mt.source, mt.tool, mt.meeting_at, mt.created_at, mt.duration_min, mt.status, mt.confidence, mt.reasons, mt.summary_status, mt.summary_error, mt.client_id, mt.project_id, mt.activity_id, mt.chars, mt.owner_id, COALESCE(NULLIF(c.company,''), c.name) AS client_name, p.name AS project_name, o.name AS owner_name FROM meeting_transcripts mt LEFT JOIN clients c ON c.id=mt.client_id LEFT JOIN projects p ON p.id=mt.project_id LEFT JOIN users o ON o.id=mt.owner_id WHERE $w";
+    $cols = "SELECT mt.id, mt.title, mt.source, mt.tool, mt.meeting_at, mt.created_at, mt.duration_min, mt.status, mt.confidence, mt.reasons, mt.summary_status, mt.summary_error, mt.client_id, mt.project_id, mt.activity_id, mt.chars, mt.owner_id, COALESCE(NULLIF(c.company,''), c.name) AS client_name, p.name AS project_name, o.name AS owner_name";
+    $from = " FROM meeting_transcripts mt LEFT JOIN clients c ON c.id=mt.client_id LEFT JOIN projects p ON p.id=mt.project_id LEFT JOIN users o ON o.id=mt.owner_id WHERE $w";
+    $sel = $cols.$from;
     $counts = DB::first("SELECT COALESCE(SUM(mt.status='to_sort'),0) AS sort, COALESCE(SUM(mt.status='linked' AND mt.reviewed_at IS NULL AND mt.summary_status IN ('done','failed')),0) AS review, COUNT(*) AS total FROM meeting_transcripts mt WHERE $w", $p);
     $counts = array_map('intval', $counts);
     $upcoming = Schedule::upcoming($u, null, null, 30);
     $counts['upcoming'] = count($upcoming);
     $tab = in_array($t = $this->request->str('tab'), self::TABS, true) ? $t : ($counts['sort'] + $counts['review'] ? 'sort' : 'upcoming');
-    $data = ['title' => 'Meetings', 'tab' => $tab, 'counts' => $counts, 'newDialog' => Ui::newDialog(['return' => 'meetings']), 'canPlan' => Schedule::canPlan($u), 'manager' => MA::manager($u), 'ai' => Summarizer::available(), 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']] + $this->targets();
+    $data = ['title' => 'Meetings', 'tab' => $tab, 'counts' => $counts, 'newDialog' => Ui::newDialog(['return' => 'meetings']), 'canPlan' => Schedule::canPlan($u), 'conns' => Notetakers::forUser((int) $u['id']), 'providers' => Notetakers::all(), 'manager' => MA::manager($u), 'ai' => Summarizer::available(), 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']] + $this->targets();
     if ($tab === 'upcoming') { $data['upcoming'] = $upcoming; $data['needsNotes'] = Schedule::needsNotes($u, 20); }
     elseif ($tab === 'sort') {
       $data['toSort'] = DB::all("$sel AND mt.status='to_sort' ORDER BY mt.id DESC LIMIT 50", $p);
       $data['planned'] = [];
       if ($this->can('crm.clients.manage')) { foreach ($data['toSort'] as $r) { $data['planned'][(int) $r['id']] = Schedule::candidates($u, $r); } }
-      $data['toReview'] = DB::all("$sel AND mt.status='linked' AND mt.reviewed_at IS NULL AND mt.summary_status IN ('done','failed') ORDER BY mt.id DESC LIMIT 30", $p); }
+      $data['toReview'] = DB::all("$cols, mt.summary, mt.actions$from AND mt.status='linked' AND mt.reviewed_at IS NULL AND mt.summary_status IN ('done','failed') ORDER BY mt.id DESC LIMIT 30", $p); }
     elseif ($tab === 'recent') {
       $q = mb_substr($this->request->str('q'), 0, 100); $src = $this->request->str('source');
       $sql = $sel; $pp = $p;
@@ -53,10 +55,7 @@ final class MeetingController extends Controller {
       $data['p'] = DB::paginate($sql.' ORDER BY COALESCE(mt.meeting_at, mt.created_at) DESC, mt.id DESC', $pp, 20);
       $data['q'] = $q; $data['source'] = $src; }
     else {
-      $data['providers'] = Notetakers::all(); $data['conns'] = [];
-      foreach (Notetakers::forUser((int) $u['id']) as $c) { $data['conns'][$c['provider']][] = $c; }
-      $data['company'] = [];
-      if ($data['manager']) { foreach ($data['providers'] as $k => $m) { if (Notetakers::companyKey($k)) { $data['company'][$k] = Notetakers::companyState($k); } } }
+      $data['team'] = $data['manager'] ? Notetakers::stats() : [];
       $data['inbox'] = Inbox::address(); $data['inboxState'] = \Core\Settings::json('meetings.inbox_state'); $data['inboxOn'] = Inbox::configured();
       $data['stats'] = $data['manager'] ? Inbox::stats() : [];
       $data['dropped'] = $data['manager'] ? DB::all("SELECT from_email, subject, reason, created_at FROM meeting_mail_log WHERE outcome='dropped' ORDER BY id DESC LIMIT 8") : []; }
@@ -148,7 +147,7 @@ final class MeetingController extends Controller {
     $this->flash('Summary queued. Goraiya writes it in the background within a minute or two.');
     return $this->redirect('/meetings/'.$id); }
 
-  /** Ticked action items become project tasks (needs task rights on the project) or to-dos (Todos module), with assignee and due date. */
+  /** Ticked action items become project tasks (needs task rights on the project) or to-dos (Todos module), with assignee and due date; the steps go into the description. With "one" all ticked items become a single task (assignee and kind of the first). */
   public function actions(int $id): Response {
     $u = $this->user();
     $t = $this->editable($id);
@@ -159,22 +158,24 @@ final class MeetingController extends Controller {
     if (!$pick) { throw new ValidationException(['items' => 'Tick at least one action item.']); }
     $pid = $t['project_id'] ? (int) $t['project_id'] : null;
     $now = date('Y-m-d H:i:s'); $made = ['task' => 0, 'todo' => 0];
-    DB::transaction(function () use ($pick, $items, &$done, $pid, $u, $now, &$made, $t) {
-      foreach ($pick as $i => $row) {
-        $i = (int) $i;
-        if (!isset($items[$i]) || isset($done[$i]) || !is_array($row) || empty($row['on'])) { continue; }
-        $kind = ($row['kind'] ?? 'task') === 'todo' ? 'todo' : 'task';
-        $title = mb_substr(trim((string) ($row['title'] ?? '')) ?: $items[$i]['text'], 0, 255);
-        $due = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($row['due'] ?? '')) ? (string) $row['due'] : null;
-        $who = (int) ($row['assignee'] ?? 0) ?: null;
-        $desc = 'From the meeting "'.$t['title'].'"'.($t['meeting_at'] ? ' on '.fdate($t['meeting_at']) : '').'. '.url('/meetings/'.$t['id']);
+    $jobs = [];
+    foreach ($pick as $i => $row) {
+      $i = (int) $i;
+      if (!isset($items[$i]) || isset($done[$i]) || !is_array($row) || empty($row['on'])) { continue; }
+      $jobs[] = ['of' => [$i], 'kind' => ($row['kind'] ?? 'task') === 'todo' ? 'todo' : 'task', 'who' => (int) ($row['assignee'] ?? 0) ?: null, 'text' => trim((string) ($row['title'] ?? '')) ?: $items[$i]['text'],
+        'steps' => array_values(array_filter((array) ($items[$i]['steps'] ?? []), 'is_string')), 'owner' => (string) ($items[$i]['owner'] ?? ''), 'due' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($row['due'] ?? '')) ? (string) $row['due'] : '']; }
+    if (count($jobs) > 1 && $this->request->str('one') !== '') { $jobs = [['of' => array_merge(...array_column($jobs, 'of'))] + Summarizer::combine($jobs) + $jobs[0]]; }
+    DB::transaction(function () use ($jobs, &$done, $pid, $u, $now, &$made, $t) {
+      foreach ($jobs as $j) {
+        $kind = $j['kind']; $who = $j['who']; $due = $j['due'] ?: null; $title = mb_substr($j['text'], 0, 255);
+        $desc = ($j['steps'] ? "Steps:\n- ".implode("\n- ", $j['steps'])."\n\n" : '').'From the meeting "'.$t['title'].'"'.($t['meeting_at'] ? ' on '.fdate($t['meeting_at']) : '').'. '.url('/meetings/'.$t['id']);
         if ($kind === 'task') {
           if (!$pid || !feature_on('projects') || !PA::canManageTasks($u, $pid)) { throw new ValidationException(['items' => 'You cannot add tasks to this project. Create to-dos instead.']); }
           if ($who && !isset(PS::team($pid)[$who])) { throw new ValidationException(['items' => 'Task assignees must be members of the project.']); }
           $tid = DB::insert('tasks', ['project_id' => $pid, 'title' => $title, 'description' => $desc, 'status' => 'todo', 'priority' => 'medium', 'assignee_id' => $who, 'due_date' => $due, 'billable' => 0, 'position' => (int) DB::value('SELECT IFNULL(MAX(position),0)+1 FROM tasks WHERE project_id=? AND status=\'todo\'', [$pid]), 'created_by' => (int) $u['id'], 'created_at' => $now, 'updated_at' => $now]);
           PS::notifyAssignee(['id' => $tid, 'project_id' => $pid, 'title' => $title, 'assignee_id' => $who, 'due_date' => $due], (int) $u['id']);
           Audit::log('projects.task.create', 'task', $tid, ['project_id' => $pid, 'title' => $title, 'from' => 'meeting '.$t['id']]);
-          $done[$i] = ['task', $tid]; $made['task']++; }
+          $made['task']++; }
         else {
           if (!feature_on('todos') || !class_exists(\Modules\Todos\Services\Todos::class) || !\Modules\Todos\Services\Todos::canCreate($u)) { throw new ValidationException(['items' => 'To-dos are not available to you.']); }
           $who = $who ?: (int) $u['id'];
@@ -182,7 +183,8 @@ final class MeetingController extends Controller {
           $tid = DB::insert('todos', ['title' => $title, 'description' => $desc, 'priority' => 'medium', 'assignee_id' => $who, 'created_by' => (int) $u['id'], 'due_date' => $due, 'status' => 'open', 'created_at' => $now, 'updated_at' => $now]);
           if ($who !== (int) $u['id']) { Notify::user($who, 'New task from '.$u['name'].': '.$title, $due ? 'Due '.fdate($due).'.' : '', '/todos', false, 'check-square'); }
           Audit::log('todos.create', 'todo', $tid, ['assignee_id' => $who, 'from' => 'meeting '.$t['id']]);
-          $done[$i] = ['todo', $tid]; $made['todo']++; } }
+          $made['todo']++; }
+        foreach ($j['of'] as $i) { $done[$i] = [$kind, $tid, $title]; } }
       DB::update('meeting_transcripts', ['actions' => json_encode($done), 'updated_at' => $now], 'id=?', [$t['id']]); });
     if ($made['task']) { PS::recalcProgress($pid); }
     $this->flash(trim(($made['task'] ? $made['task'].' task'.($made['task'] === 1 ? '' : 's').' created. ' : '').($made['todo'] ? $made['todo'].' to-do'.($made['todo'] === 1 ? '' : 's').' created.' : '')) ?: 'Nothing new to create.');
@@ -203,15 +205,22 @@ final class MeetingController extends Controller {
   private function conn(int $id): array { return Notetakers::own($id, $this->uid()) ?? $this->abort(404, 'Connection not found.'); }
   private function toConnections(): Response { return $this->redirect('/meetings?tab=connections'); }
 
+  /** The one "Connect note taker" dialog: the picked note taker and its API key. */
+  public function connect(): Response { return $this->saveConnection($this->request->str('provider')); }
+
+  /** Back to the open dialog with the message; the key itself is never kept in the session. */
+  private function connectError(string $p, string $msg): Response { Session::flash('errors', ['api_key' => $msg]); Session::flash('old', ['provider' => $p, 'replace' => $this->request->int('replace')]); return $this->toConnections(); }
+
   /** Connect an account (or update the one with the same key): the key is checked with one request first. */
   public function saveConnection(string $provider): Response {
     $p = $this->provider($provider); $m = Notetakers::meta($p);
     $key = trim($this->request->str('api_key')); $label = mb_substr(trim($this->request->str('label')), 0, 100);
-    if (!preg_match('/^[A-Za-z0-9._\-:=+\/]{16,300}$/', $key)) { throw new ValidationException(['api_key_'.$p => 'Paste the API key. '.$m['hint']]); }
+    if (!preg_match('/^[A-Za-z0-9._\-:=+\/]{16,300}$/', $key)) { return $this->connectError($p, 'That does not look like a '.$m['label'].' API key. Copy the whole key and paste it here.'); }
     $acct = '';
     try { $acct = (Notetakers::cls($p))::test($key); }
-    catch (NotetakerError $e) { if ($e->kind !== 'rate') { throw new ValidationException(['api_key_'.$p => $e->getMessage()]); } }
-    $id = Notetakers::save($this->uid(), $p, $key, $label !== '' ? $label : ($acct ?: null));
+    catch (NotetakerError $e) { if ($e->kind !== 'rate') { return $this->connectError($p, $e->kind === 'auth' ? $m['label'].' did not accept this key. Check that you copied the whole key.' : $e->getMessage()); } }
+    try { $id = Notetakers::save($this->uid(), $p, $key, $label !== '' ? $label : ($acct ?: null), $this->request->int('replace')); }
+    catch (ValidationException $e) { return $this->connectError($p, (string) reset($e->errors)); }
     Audit::log('meetings.'.$p.'.connect', 'user', $this->uid(), ['connection' => $id]);
     $this->flash($m['label'].' connected'.($acct !== '' ? ' ('.$acct.')' : '').'. New meetings arrive every '.$m['interval'].' minutes, or use Fetch now.');
     return $this->toConnections(); }
@@ -242,13 +251,12 @@ final class MeetingController extends Controller {
     $this->flash(Notetakers::label($p).' disconnected. Meetings already imported stay.');
     return $this->toConnections(); }
 
-  /** Fetch now for all of the user's accounts of a provider, plus the company key for meetings managers. */
+  /** Fetch now for all of the user's accounts of a provider. */
   public function fetchProvider(string $provider): Response {
     $p = $this->provider($provider); $u = $this->user(); $out = [];
     foreach (DB::all('SELECT * FROM meeting_connections WHERE user_id=? AND provider=? ORDER BY id', [(int) $u['id'], $p]) as $c) { $out[] = Notetakers::sync($p, $c, true, $u); }
-    if (MA::manager($u) && Notetakers::companyKey($p)) { $out[] = Notetakers::sync($p, null, true); }
     $l = Notetakers::label($p);
-    $this->flash($out ? $l.': '.implode('; ', array_map(static fn ($s) => preg_replace('/^.+? (user \d+|company key): /', '', $s), $out)) : 'Connect '.$l.' first.', $out ? 'success' : 'error');
+    $this->flash($out ? $l.': '.implode('; ', array_map(static fn ($s) => preg_replace('/^.+? user \d+: /', '', $s), $out)) : 'Connect '.$l.' first.', $out ? 'success' : 'error');
     return $this->toConnections(); }
 
   /** Recent Fireflies meetings for the dialog picker (JSON). */

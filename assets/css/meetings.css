@@ -32,17 +32,31 @@
 .mt-addr code{font-size:.8rem;padding:3px 8px;border-radius:8px;background:var(--surface);color:var(--sky-d);word-break:break-all}
 .mt-attach .mt-addr{margin:0}
 .mt-list{display:grid;gap:12px}
-.mt-item{border:1px solid var(--border);border-radius:16px;padding:12px 14px;display:grid;gap:10px;background:var(--surface)}
-.mt-item-h{display:flex;gap:10px;align-items:flex-start}
-.mt-item-h a.b{color:var(--text)}.mt-item-h a.b:hover{color:var(--primary)}
+.mt-cols{grid-template-columns:minmax(0,65fr) minmax(0,35fr);align-items:start}
+.mt-item{border:1px solid var(--border);border-radius:16px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;background:var(--surface);overflow-wrap:anywhere}
+.mt-item a.b{color:var(--text)}.mt-item a.b:hover{color:var(--primary)}
+.mt-item-f{display:flex;gap:6px;flex-wrap:wrap}.mt-item-f form{margin:0}
+.mt-other>summary{display:inline-flex;align-items:center;gap:5px;cursor:pointer;list-style:none;font-size:.82rem;font-weight:650;color:var(--primary)}
+.mt-other>summary::-webkit-details-marker{display:none}
+.mt-other>summary .ic{width:13px;height:13px;transition:transform .15s}.mt-other[open]>summary .ic{transform:rotate(90deg)}
+.mt-rev{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);text-decoration:none}
+.mt-rev:hover{border-color:color-mix(in srgb,var(--primary) 45%,var(--border))}
+.mt-rev>.grow{display:grid;gap:3px;overflow-wrap:anywhere}
+.mt-rev>.ic{width:16px;height:16px;flex:none;align-self:center;color:var(--muted)}
+.mt-rev-text{font-size:.86rem;line-height:1.5;margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.mt-rev-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.mt-ic.bad{background:var(--red-s);color:var(--red-d)}
+@media (max-width:1120px){.mt-cols{grid-template-columns:minmax(0,1fr)}}
 .mt-suggest{display:flex;gap:6px;align-items:flex-start;font-size:.8rem;padding:8px 10px;border-radius:12px;background:var(--surface-2)}
 .mt-suggest .ic{width:14px;height:14px;flex:none;margin-top:2px;color:var(--primary)}
-.mt-assign .form-grid{margin-bottom:8px}
-.mt-dismiss{justify-self:end;margin-top:-44px}
+.mt-assign{display:grid;gap:10px;margin-top:10px}.mt-assign .field{margin:0;min-width:0}.mt-assign .btn{justify-self:start}
 .mt-actions{display:grid;gap:10px}
 .mt-action{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:14px}
 .mt-action.done{background:var(--mint-s);border-color:transparent}
 .mt-action input[type=text]{width:100%}
+.mt-steps{margin:8px 0 6px;padding-left:18px;display:grid;gap:3px;font-size:.84rem;overflow-wrap:anywhere}
+.mt-action.done .mt-steps{color:var(--muted)}
+.mt-all{font-size:.82rem}
 .mt-action-opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .mt-action-opts select,.mt-action-opts input{width:auto;min-width:0;flex:1 1 140px}
 .mt-transcript summary{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none}
@@ -58,7 +72,7 @@
 .mt-reasons ul{margin:4px 0 0;padding-left:16px;color:var(--muted)}
 .mt-tools{margin:0;padding-left:18px;display:grid;gap:8px}
 .mt-drop-log ul{margin:6px 0 0;padding-left:16px;display:grid;gap:3px}
-@media (max-width:560px){.mt-dismiss{margin-top:0;justify-self:start}.mt-addr code{width:100%}}
+@media (max-width:560px){.mt-addr code{width:100%}}
 /* New meeting dialog, upcoming lists, meeting page, quick assign */
 dialog.mt-plan{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px)}
 .mt-plan-form{margin:0}
@@ -98,8 +112,8 @@ dialog.mt-plan{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px
 .mt-up-card{margin-bottom:16px}
 .crm .mt-up-card .card-head,.mt-up-card .card-head{margin-bottom:10px}
 .mt-quick{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.mt-quick form{margin:0}
-.mt-quick .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-quick form{margin:0;min-width:0;max-width:100%}
+.mt-quick .btn{max-width:100%}
 .mt-kv dd a{font-weight:600}
 .mt-sub{margin:14px 0 4px;font-size:.86rem}
 .mt-body{white-space:normal;margin:0 0 10px}
@@ -109,4 +123,18 @@ dialog.mt-plan{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px
 .mt-up-n{display:inline-flex;align-items:center;gap:4px;flex:none;font-size:.76rem;font-weight:650;color:var(--muted)}
 .mt-up-n .ic{width:13px;height:13px}
 @media (max-width:640px){.mt-plan .modal-body{max-height:calc(100dvh - 96px)}}
-.mt-conn{display:grid;gap:6px;border-top:1px solid var(--border);padding-top:10px;margin-top:10px}.mt-conn .kv{margin:0}.mt-conn.bad{border-top-color:var(--red)}.mt-conn-add{margin-top:10px}.mt-conn-add>summary{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:650;color:var(--primary)}
+/* note takers: connection lines and the one connect dialog */
+#note-takers{grid-column:1/-1}
+.mt-nt-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--border)}.mt-nt-row:first-child{border-top:0;padding-top:0}
+.mt-nt-row>.grow{flex:1 1 200px;overflow-wrap:anywhere}
+.mt-nt-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.88rem}
+.mt-nt-acts{display:flex;gap:4px;flex-wrap:wrap}.mt-nt-acts form{margin:0}
+dialog.mt-connect{width:min(500px,calc(100vw - 32px))}
+.mt-nt-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mt-nt{position:relative;display:grid;justify-items:center;gap:6px;padding:12px 6px;border:1.5px solid var(--border);border-radius:16px;background:var(--surface);cursor:pointer;font-size:.86rem;margin:0}
+.mt-nt input{position:absolute;opacity:0;width:1px;height:1px}
+.mt-nt:hover{border-color:color-mix(in srgb,var(--primary) 45%,var(--border))}
+.mt-nt:has(input:checked){border-color:var(--primary);background:color-mix(in srgb,var(--lav-s) 55%,var(--surface))}
+.mt-nt:has(input:focus-visible){box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 18%,transparent)}
+.mt-nt-help{display:flex;gap:8px;align-items:flex-start;margin-top:8px;padding:9px 12px;border-radius:12px;background:var(--surface-2);font-size:.82rem;line-height:1.45}.mt-nt-help.hide{display:none}.mt-nt-help a{color:var(--primary);font-weight:650}
+.mt-nt-help .ic{width:14px;height:14px;flex:none;margin-top:2px;color:var(--primary)}

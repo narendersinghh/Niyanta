@@ -15,9 +15,8 @@ final class Tldv implements Notetaker {
   private const LIMIT = 50;
 
   public static function meta(): array {
-    return ['key' => 'tldv', 'label' => 'tl;dv', 'header' => 'x-api-key', 'icon' => 'sparkles', 'interval' => 15, 'backoff' => 30, 'max' => 10,
-      'hint' => 'In tl;dv open Settings › Personal settings › API keys and create a key (the API is part of the Business plan).', 'docs' => 'https://doc.tldv.io',
-      'blurb' => 'tl;dv records Google Meet, Zoom and Teams. New meetings arrive every 15 minutes with the transcript and notes (up to 10 per run).']; }
+    return ['key' => 'tldv', 'label' => 'tl;dv', 'icon' => 'sparkles', 'interval' => 15, 'backoff' => 30, 'max' => 10,
+      'hint' => 'In tl;dv open Settings › Personal settings › API keys and create a key. It needs the tl;dv Business plan.', 'docs' => 'https://doc.tldv.io']; }
 
   /** JSON of a GET, or null when $optional and the resource does not exist (404). */
   public static function get(string $key, string $path, array $q = [], bool $optional = false): ?array {
