@@ -5,16 +5,27 @@ namespace Core;
 final class Auth {
   private static ?array $user = null;
   private static bool $loaded = false;
+  /** The Super Admin behind the session while logged in as a team member (id, name), else null. */
+  private static ?array $by = null;
+  /** What only the person may do, never someone logged in as them: password, tokens and devices, monitoring consent, signatures and read confirmations (any method for private notes). */
+  private const OWN = '#^(POST /(account/password|account/ai-apps/|oauth/|time/consent|time/desktop/connect|time/tokens/|hr/documents/\d+/(sign|ack)$|hr/process-tasks/\d+/ack$)|[A-Z]+ /notes(/|$))#';
 
   public static function user(): ?array {
     if (self::$loaded) { return self::$user; }
-    self::$loaded = true;
+    self::$loaded = true; self::$by = null;
     $id = (int) Session::get('uid', 0);
     if (!$id) { return null; }
     $idle = max(5, (int) Settings::get('security.session_idle_minutes', 10080)) * 60;
     $absolute = max(1, (int) Settings::get('security.session_absolute_hours', 168)) * 3600;
     if (time() - (int) Session::get('last_seen', 0) > $idle || time() - (int) Session::get('login_at', 0) > $absolute || Session::get('fp') !== self::fingerprint()) { self::logout(); return null; }
     $u = DB::first('SELECT u.*, r.slug AS role_slug, r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.status=\'active\' LIMIT 1', [$id]);
+    $as = Session::get('as');
+    if ($as) {
+      /* logged in as a team member: only while the Super Admin behind it is still one, and signed in */
+      $by = DB::first("SELECT u.id, u.name, u.session_version FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.status='active' AND r.slug='super_admin' LIMIT 1", [(int) $as['uid']]);
+      if (!$by || (int) $by['session_version'] !== (int) $as['sv']) { self::logout(); return null; }
+      if (!$u || (int) $u['session_version'] !== (int) Session::get('sv', -1)) { self::leaveUser(); return self::user(); } /* the member was deactivated or signed out everywhere meanwhile: back to the own account */
+      self::$by = ['id' => (int) $by['id'], 'name' => $by['name']]; }
     if (!$u || (int) $u['session_version'] !== (int) Session::get('sv', -1)) { self::logout(); return null; }
     /* refreshed at most once a minute: an unchanged session is not rewritten (session.lazy_write), saving a disk write per request */
     if (time() - (int) Session::get('last_seen', 0) >= 60) { Session::put('last_seen', time()); }
@@ -22,10 +33,43 @@ final class Auth {
     return self::$user = $u; }
 
   /** Act as $u for the rest of this request without a session (bearer-token APIs such as the MCP server): Gate, Audit and services then see this user. */
-  public static function actAs(array $u): void { unset($u['password_hash']); self::$user = $u; self::$loaded = true; }
+  public static function actAs(array $u): void { unset($u['password_hash']); self::$user = $u; self::$loaded = true; self::$by = null; }
 
   /** Reset the per-request user cache (used by tests and after login). */
-  public static function forget(): void { self::$user = null; self::$loaded = false; }
+  public static function forget(): void { self::$user = null; self::$loaded = false; self::$by = null; }
+
+  public static function impersonator(): ?array { return self::$by; }
+  /** Is this request something only the member may do themselves? (checked by the router while a Super Admin is logged in as them) */
+  public static function ownOnly(string $method, string $path): bool { return self::$by !== null && preg_match(self::OWN, $method.' '.$path) === 1; }
+
+  /**
+   * "Log in as": this session continues as the team member until leaveUser(). Super Admin only; no password is needed, read or
+   * changed, the member's own sessions, devices and last sign-in stay untouched, and every activity logged meanwhile names the Super Admin.
+   */
+  public static function loginAs(int $id): void {
+    $me = self::user();
+    if (!$me || $me['role_slug'] !== 'super_admin') { throw new HttpException(403, 'Only a Super Admin can log in as a team member.'); }
+    if (self::$by) { throw new \DomainException('You are already logged in as '.$me['name'].'. Go back to your account first.'); }
+    if ($id === (int) $me['id']) { throw new \DomainException('This is your own account.'); }
+    $u = DB::first('SELECT id, name, status, session_version FROM users WHERE id=?', [$id]) ?? throw new HttpException(404, 'User not found.');
+    if ($u['status'] !== 'active') { throw new \DomainException($u['name'].' is not active, so nobody can log in to this account.'); }
+    Audit::log('user.login_as', 'user', $id, ['name' => $u['name']], (int) $me['id']);
+    Session::regenerate();
+    Session::put('as', ['uid' => (int) $me['id'], 'sv' => (int) $me['session_version']]);
+    self::become($id, (int) $u['session_version']); }
+
+  /** Back to the Super Admin's own account; false when nobody is logged in as someone else. */
+  public static function leaveUser(): bool {
+    if (!($as = Session::get('as'))) { return false; }
+    $id = (int) Session::get('uid', 0);
+    Session::forget('as'); self::$by = null;
+    Session::regenerate();
+    self::become((int) $as['uid'], (int) $as['sv']);
+    Audit::log('user.login_as_end', 'user', $id, [], (int) $as['uid']);
+    return true; }
+
+  /** Point the session at another account; the sign-in time stays (the absolute limit keeps counting), forms opened before stop working. */
+  private static function become(int $id, int $sv): void { Session::put('uid', $id); Session::put('sv', $sv); unset($_SESSION['_csrf']); self::forget(); }
 
   public static function check(): bool { return self::user() !== null; }
   public static function id(): ?int { return self::user()['id'] ?? null; }
@@ -82,6 +126,7 @@ final class Auth {
 
   public static function login(int $id, int $sv): void {
     Session::regenerate();
+    Session::forget('as');
     Session::put('uid', $id);
     Session::put('sv', $sv);
     Session::put('fp', self::fingerprint());
@@ -93,8 +138,8 @@ final class Auth {
     Audit::log('auth.login', 'user', $id, [], $id); }
 
   public static function logout(): void {
-    if ($id = (int) Session::get('uid', 0)) { Audit::log('auth.logout', 'user', $id, [], $id); }
-    self::$user = null;
+    if ($id = (int) (Session::get('as')['uid'] ?? Session::get('uid', 0))) { Audit::log('auth.logout', 'user', $id, [], $id); }
+    self::$user = null; self::$by = null;
     Session::destroy(); }
 
   /** Invalidate all sessions of a user (password change, deactivation). */
