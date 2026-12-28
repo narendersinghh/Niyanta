@@ -1,0 +1,11 @@
+<?php use Modules\Reports\Services\Notes;
+/** One shared "Add note" dialog; js/reports.js fills in who it is for. Reopens after a mistake. Needs $projectOptions. */
+$bad = (bool) array_intersect(['body', 'type', 'user_id', 'project_id'], array_keys(errors())); ?>
+<dialog class="modal" id="rp-note" aria-labelledby="rp-note-t"<?= $bad ? ' data-reopen="'.(int) old('user_id').'"' : '' ?>><div class="modal-head"><h3 id="rp-note-t">Note for <span data-note-who>this person</span></h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
+  <form class="modal-body stack" method="post" action="<?= e(url('/reports/notes')) ?>"><?= csrf_field() ?><input type="hidden" name="user_id" value="<?= $bad ? (int) old('user_id') : '' ?>"><input type="hidden" name="return" value="<?= e($return) ?>">
+    <div class="rp-types" role="radiogroup" aria-label="Kind of note"><?php foreach (Notes::TYPES as $k => [$l, $ic, $tone]): ?><label class="rp-type"><input type="radio" name="type" value="<?= e($k) ?>"<?= old('type', 'suggestion') === $k ? ' checked' : '' ?>><span><i class="pill-<?= e($tone) ?>"><?= icon($ic, 'sm') ?></i><?= e($l) ?></span></label><?php endforeach ?></div>
+    <div class="field"><label for="rp-nb">Your note *</label><textarea id="rp-nb" name="body" rows="5" maxlength="3000" required placeholder="Write it the way you would say it in person."><?= $bad ? e(old('body')) : '' ?></textarea><?= error_for('body') ?></div>
+    <?php if ($projectOptions): ?><div class="field"><label for="rp-np">About a project (optional)</label><select id="rp-np" name="project_id"><option value="">No project</option><?php foreach ($projectOptions as $i => $n): ?><option value="<?= (int) $i ?>"<?= $bad ? selected($i, old('project_id')) : '' ?>><?= e($n) ?></option><?php endforeach ?></select><?= error_for('project_id') ?></div><?php endif ?>
+    <p class="muted small mb0"><?= icon('eye', 'sm') ?> Only this person and people with access to Company Reports can read it. The notification says that you left a note, not what it says.</p>
+    <div class="flex" style="justify-content:flex-end"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('send', 'sm') ?> Send note</button></div>
+  </form></dialog>

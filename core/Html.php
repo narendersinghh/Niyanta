@@ -5,7 +5,7 @@ namespace Core;
  * Allow-list HTML sanitizer for rich text written in the browser (project briefs). Never trust the client: every save goes through clean().
  * The input is parsed with DOMDocument (no network, no entity expansion) and rebuilt from scratch, so only listed tags and attributes survive:
  * links are http(s)/mailto or this app's own file URLs (always rel="noopener noreferrer" target="_blank"), images only this app's file URLs,
- * checklists are <ul data-checklist><li data-checked="true|false">, table cells keep small colspan/rowspan. Everything else is dropped or unwrapped.
+ * checklists are <ul data-checklist><li data-checked="true|false">, <hr data-break> is a page break, table cells keep small colspan/rowspan. Everything else is dropped or unwrapped.
  */
 final class Html {
   public const MAX = 512000;
@@ -120,6 +120,7 @@ final class Html {
       case 'ul':
         if ($n->hasAttribute('data-checklist')) { $attrs = ' data-checklist'; }
         break;
+      case 'hr': if ($n->hasAttribute('data-break')) { $attrs = ' data-break'; } break; /* page break of a printed document */
       case 'li':
         if ($n->parentNode instanceof \DOMElement && $n->parentNode->hasAttribute('data-checklist')) { $attrs = ' data-checked="'.($n->getAttribute('data-checked') === 'true' ? 'true' : 'false').'"'; }
         break;

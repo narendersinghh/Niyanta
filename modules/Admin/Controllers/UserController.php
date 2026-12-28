@@ -15,12 +15,12 @@ final class UserController extends Controller {
     $roleStats = DB::all("SELECT r.id, r.name, r.slug, COUNT(u.id) AS n FROM roles r LEFT JOIN users u ON u.status<>'inactive' AND ".Gate::roleSql()." GROUP BY r.id, r.name, r.slug ORDER BY r.id");
     return $this->view('admin::users/index', ['title' => 'Users', 'p' => $page, 'roles' => array_column($roleStats, 'name', 'id'), 'roleStats' => $roleStats, 'total' => (int) DB::value("SELECT COUNT(*) FROM users WHERE status<>'inactive'"), 'f' => ['q' => $q, 'role' => $role, 'status' => $status], 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js']]); }
 
-  public function create(): Response { return $this->view('admin::users/form', ['title' => 'Add user', 'u' => ['id' => null, 'status' => 'active', 'role_id' => null, 'manager_id' => null], 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'extra' => []] + $this->lookups()); }
+  public function create(): Response { return $this->view('admin::users/form', ['title' => 'Add user', 'u' => ['id' => null, 'status' => 'active', 'role_id' => null, 'manager_id' => null], 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'has' => []] + $this->lookups()); }
 
   public function edit(int $id): Response {
     $u = $this->findOr404('users', $id);
     $this->guardTarget($u);
-    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'extra' => array_keys(Gate::extraRoles($id)), 'hrLinks' => $this->hrLinks($id)] + $this->lookups()); }
+    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'has' => [(int) $u['role_id'], ...array_keys(Gate::extraRoles($id))], 'hrLinks' => $this->hrLinks($id)] + $this->lookups()); }
 
   /** Account | HR profile | Work & pay tab bar: only the pages the viewer can open. */
   private function hrLinks(int $id): array {
@@ -32,7 +32,7 @@ final class UserController extends Controller {
 
   private function lookups(): array {
     $roles = Auth::isSuperAdmin() ? DB::pairs('SELECT id, name FROM roles ORDER BY id') : DB::pairs("SELECT id, name FROM roles WHERE slug<>'super_admin' ORDER BY id");
-    return ['roles' => $roles, 'saRole' => (int) DB::value("SELECT id FROM roles WHERE slug='super_admin'"), 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name")]; }
+    return ['roles' => $roles, 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name")]; }
 
   private function guardTarget(?array $u, ?int $roleId = null): void {
     if (Auth::isSuperAdmin()) { return; }
@@ -40,21 +40,27 @@ final class UserController extends Controller {
     if (($u && (int) $u['role_id'] === $sa) || $roleId === $sa) { $this->abort(403, 'Only a Super Admin can manage Super Admin accounts.'); } }
 
   private function rules(?int $id): array {
-    return ['name' => 'required|max:150', 'email' => 'required|email|max:190|unique:users,email'.($id ? ",$id" : ''), 'phone' => 'nullable|phone', 'whatsapp' => 'nullable|phone', 'role_id' => 'required|integer|exists:roles,id', 'status' => 'required|in:active,inactive',
+    return ['name' => 'required|max:150', 'email' => 'required|email|max:190|unique:users,email'.($id ? ",$id" : ''), 'phone' => 'nullable|phone', 'whatsapp' => 'nullable|phone', 'status' => 'required|in:active,inactive',
       'designation' => 'nullable|max:120', 'department' => 'nullable|max:120', 'manager_id' => 'nullable|integer|exists:users,id', 'employee_code' => 'nullable|max:40|unique:users,employee_code'.($id ? ",$id" : ''), 'joined_on' => 'nullable|date']; }
 
-  /** Ticked extra roles, or null when the form did not send them. */
-  private function extra(): ?array { return $this->request->input('extra_roles') === null ? null : array_map('intval', $this->request->arr('extra_roles')); }
+  /** [main role id, extra role ids] from the Roles field. Super Admin always leads; otherwise the current main role stays while it is still chosen. */
+  private function pickedRoles(?array $u): array {
+    $all = array_map('intval', DB::pairs('SELECT slug, id FROM roles')); $sa = $all['super_admin'];
+    $ids = array_values(array_intersect(array_unique(array_map('intval', $this->request->arr('roles') ?: [$this->request->int('role_id')])), $all));
+    if (!$ids) { throw new \Core\ValidationException(['roles' => 'Choose at least one role.']); }
+    $main = in_array($sa, $ids, true) ? $sa : ($u && in_array((int) $u['role_id'], $ids, true) ? (int) $u['role_id'] : $ids[0]);
+    $this->guardTarget($u, $main);
+    return [$main, array_values(array_diff($ids, [$main]))]; }
 
   public function store(): Response {
-    $d = $this->validate($this->rules(null), ['role_id' => 'Role', 'manager_id' => 'Reporting manager', 'whatsapp' => 'WhatsApp number']);
-    $this->guardTarget(null, (int) $d['role_id']);
+    $d = $this->validate($this->rules(null), ['manager_id' => 'Reporting manager', 'whatsapp' => 'WhatsApp number']);
+    [$d['role_id'], $extra] = $this->pickedRoles(null);
     $pass = (string) $this->request->input('password', '');
     $invite = $pass === '';
     if (!$invite && ($e = Auth::validatePassword($pass))) { throw new \Core\ValidationException(['password' => $e]); }
     $now = date('Y-m-d H:i:s');
     $id = DB::insert('users', $d + ['password_hash' => Auth::hash($invite ? bin2hex(random_bytes(24)) : $pass), 'created_at' => $now, 'updated_at' => $now]);
-    Gate::setExtraRoles($id, (int) $d['role_id'], $this->extra() ?? []);
+    Gate::setExtraRoles($id, $d['role_id'], $extra);
     if ($invite) { $this->sendInvite($id); }
     Audit::log('user.create', 'user', $id, ['role_id' => $d['role_id'], 'extra_roles' => array_keys(Gate::extraRoles($id)), 'invited' => $invite]);
     $this->flash($invite ? 'User created and invitation email queued.' : 'User created.');
@@ -62,11 +68,10 @@ final class UserController extends Controller {
 
   public function update(int $id): Response {
     $u = $this->findOr404('users', $id);
-    $d = $this->validate($this->rules($id), ['role_id' => 'Role', 'manager_id' => 'Reporting manager', 'whatsapp' => 'WhatsApp number']);
-    $this->guardTarget($u, (int) $d['role_id']);
-    if ($id === Auth::id() && ((int) $d['role_id'] !== (int) $u['role_id'] || $d['status'] !== 'active')) { $this->abort(422, 'You cannot change your own role or deactivate yourself.'); }
-    $extra = $this->extra();
-    if ($id === Auth::id() && $extra !== null && !Auth::isSuperAdmin() && array_values(array_diff($extra, [0, (int) $u['role_id']])) != array_keys(Gate::extraRoles($id))) { $this->abort(422, 'You cannot change your own roles.'); }
+    $d = $this->validate($this->rules($id), ['manager_id' => 'Reporting manager', 'whatsapp' => 'WhatsApp number']);
+    [$d['role_id'], $extra] = $this->pickedRoles($u);
+    $had = array_keys(Gate::extraRoles($id));
+    if ($id === Auth::id() && ($d['role_id'] !== (int) $u['role_id'] || $d['status'] !== 'active' || (!Auth::isSuperAdmin() && (array_diff($extra, $had) || array_diff($had, $extra))))) { $this->abort(422, 'You cannot change your own roles or deactivate yourself.'); }
     if ((int) $d['manager_id'] === $id) { $d['manager_id'] = null; }
     $pass = (string) $this->request->input('password', '');
     if ($pass !== '') {
@@ -75,7 +80,7 @@ final class UserController extends Controller {
     DB::update('users', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     if ($pass !== '' || $d['status'] !== 'active' || (int) $d['role_id'] !== (int) $u['role_id']) { Auth::bumpSessions($id); }
     if ($pass !== '') { Auth::revokeDevices($id); }
-    $roles = $extra === null && (int) $d['role_id'] === (int) $u['role_id'] ? false : Gate::setExtraRoles($id, (int) $d['role_id'], $extra ?? array_keys(Gate::extraRoles($id)));
+    $roles = Gate::setExtraRoles($id, $d['role_id'], $extra);
     Audit::log('user.update', 'user', $id, ($roles ? ['extra_roles' => array_keys(Gate::extraRoles($id))] : []) + ['changed' => array_keys(array_diff_assoc(array_map('strval', array_intersect_key($d, $u)), array_map('strval', array_intersect_key($u, $d))))]);
     $this->flash('User updated.');
     return $this->redirect('/admin/users'); }

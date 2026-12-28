@@ -1,0 +1,12 @@
+<?php use Modules\Reports\Services\Notes;
+echo partial('partials/page_head', ['title' => 'Notes for me', 'subtitle' => 'Suggestions, ideas and feedback written to you. Only you and people with access to Company Reports can read them.', 'actions' => $viewer ? '<a class="btn ghost" href="'.e(url('/reports')).'">'.icon('trend-up', 'sm').' Company Reports</a>' : '']); ?>
+<?php if (!$p['items']): ?><div class="card"><?= empty_state('No notes yet', 'When someone leaves you a note, you will find it here.', 'empty-box') ?></div><?php else: ?>
+<div class="rp-mine"><?php foreach ($p['items'] as $n): [$l, $ic, $tone] = Notes::TYPES[$n['type']]; $id = (int) $n['id']; $new = !$n['read_at']; ?>
+<article class="card rp-mn<?= $new ? ' new' : '' ?><?= $open === $id ? ' here' : '' ?>" id="note-<?= $id ?>"><i class="rp-ki pill-<?= e($tone) ?>"><?= icon($ic) ?></i><div class="grow">
+  <div class="rp-nh"><b><?= e($l) ?></b><?php if ($new): ?><span class="pill pill-lav">New</span><?php endif ?><span class="muted small">from <?= e($n['author'] ?? 'a former colleague') ?> · <?= e(fdatetime($n['created_at'])) ?></span></div>
+  <p class="rp-nt"><?= nl2br(e($n['body'])) ?></p>
+  <?php if ($n['project']): ?><p class="small muted"><?= icon('folder', 'sm') ?> <a href="<?= e(url('/projects/'.(int) $n['project_id'])) ?>"><?= e($n['project']) ?></a></p><?php endif ?>
+  <?php if ($n['reply'] !== null): ?><div class="rp-reply"><b class="small">Your reply</b><span class="muted xs"> <?= e(fdatetime($n['replied_at'])) ?></span><p><?= nl2br(e($n['reply'])) ?></p></div><?php endif ?>
+  <div class="rp-acts"><?php if ($new): ?><form method="post" action="<?= e(url('/reports/my-notes/'.$id.'/read')) ?>"><?= csrf_field() ?><button class="btn sm soft"><?= icon('check', 'sm') ?> Mark as read</button></form><?php endif ?>
+  <?php if ($n['reply'] === null): ?><details<?= errors() && $open === $id ? ' open' : '' ?>><summary class="btn sm ghost"><?= icon('message', 'sm') ?> Reply</summary><form class="stack" method="post" action="<?= e(url('/reports/my-notes/'.$id.'/reply')) ?>"><?= csrf_field() ?><textarea name="reply" rows="3" maxlength="1000" required aria-label="Your reply" placeholder="A short reply. You can reply once."></textarea><button class="btn sm primary"><?= icon('send', 'sm') ?> Send reply</button></form></details><?php endif ?></div>
+</div></article><?php endforeach ?></div><?= pager($p) ?><?php endif ?>

@@ -21,6 +21,9 @@
 .rte-doc pre code{border:0;padding:0;background:none;font-size:inherit}
 .rte-doc a{color:var(--lav-d);text-decoration:underline;text-underline-offset:2px;font-weight:550}
 .rte-doc hr{border:0;border-top:2px solid var(--border);margin:1.3em 0}
+.rte-doc hr[data-break]{border:0;height:0;margin:.4em 0;visibility:hidden}
+.rte-area hr[data-break]{visibility:visible;border-top:2px dashed color-mix(in srgb,var(--primary) 45%,transparent);margin:1.6em 0;overflow:visible;text-align:center}
+.rte-area hr[data-break]::after{content:"Page break";position:relative;top:-.85em;padding:0 .7em;background:var(--surface);color:var(--lav-d);font-size:.74rem;font-weight:650}
 .rte-doc img{max-width:100%;height:auto;border-radius:var(--r-sm);border:1px solid var(--border);margin:.25em 0;vertical-align:middle}
 .rte-doc table{border-collapse:collapse;width:100%;margin:0 0 1em;font-size:.9rem}
 .rte-doc th,.rte-doc td{border:1px solid var(--border);padding:.45em .7em;text-align:left;vertical-align:top;min-width:70px}
@@ -77,4 +80,4 @@
 .brief-hist li.on a{background:var(--lav-s)}
 .brief-hist a:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,transparent);outline-offset:1px}
 @media (max-width:700px){.rte-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;top:62px}.rte-area{padding:14px;min-height:300px}.rte-area.is-empty::before{left:14px;right:14px;top:14px}.rte-doc table{display:block;overflow-x:auto;width:auto;max-width:100%}.rte-hint{display:none}.rte-foot .btn{flex:1}}
-@media print{.rte-bar,.rte-foot,.brief-side-acts{display:none}}
+@media print{.rte-bar,.rte-foot,.brief-side-acts{display:none}.rte-doc hr[data-break]{break-after:page}}
