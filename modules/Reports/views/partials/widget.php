@@ -1,0 +1,2 @@
+<?php $n = count($rows); $who = array_values(array_unique(array_map(static fn ($r) => $r['name'] ?? 'A colleague', $rows))); $names = count($who) > 2 ? $who[0].', '.$who[1].' and others' : implode(' and ', $who); ?>
+<a class="card rp-card" href="<?= e(url('/reports/my-notes')) ?>"><span class="rp-ki pill-lav"><?= icon('message') ?></span><span class="grow"><b><?= $n === 1 ? 'You have a new note' : 'You have '.$n.' new notes' ?></b><span class="muted small">From <?= e($names) ?></span></span><?= icon('chevron-right', 'sm') ?></a>

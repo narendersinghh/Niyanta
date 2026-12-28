@@ -1,0 +1,2 @@
+<?php use Modules\Reports\Services\Health; ?>
+<details class="card rp-rules"><summary><?= icon('info', 'sm') ?> How the status is decided</summary><ul><?php foreach (Health::RULES[$tab] as $t): ?><li><?= e($t) ?></li><?php endforeach ?></ul><p class="muted small mb0">On time means finished by the due date. Only tasks due in the chosen period count towards the on-time rate, and only from <?= Health::MIN_TASKS ?> tasks on. Overdue tasks are counted as of today.</p></details>

@@ -1,0 +1,2 @@
+<?php /** Tiles: $tiles = [[label, value, icon, tone, delta html, sub], ...] */ ?>
+<div class="rp-kpis"><?php foreach ($tiles as [$l, $v, $ic, $tone, $d, $sub]): ?><div class="card rp-kpi"><span class="rp-ki pill-<?= e($tone) ?>"><?= icon($ic) ?></span><div class="grow"><small><?= e($l) ?></small><b><?= e((string) $v) ?></b><span class="rp-ks"><?= $d ?><?php if ($sub !== ''): ?><span class="muted"><?= e($sub) ?></span><?php endif ?></span></div></div><?php endforeach ?></div>
