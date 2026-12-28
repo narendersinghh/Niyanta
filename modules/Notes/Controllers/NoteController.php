@@ -47,17 +47,23 @@ final class NoteController extends Controller {
 
   /** POST /notes: first save of a new note (the browser only sends it once there is something in it). */
   public function store(): Response {
-    [$id, $old] = Store::create($this->uid(), $this->request->str('title'), $this->html(), $this->request->str('ckey'), $this->request->str('color'));
+    $this->writer();
+    [$id, $old] = Store::create($this->uid(), $this->request->str('title'), $this->html(), $this->request->str('ckey'), $this->request->str('color'), $this->request->str('tok'), $this->request->int('bye') === 1);
     return $this->json(['ok' => true, 'existing' => $old] + $this->data($id)); }
 
+  /** The page says whose text it is: after signing in as somebody else in another tab, nothing may land in the wrong account. */
+  private function writer(): void { if ($this->request->int('uid') && $this->request->int('uid') !== $this->uid()) { $this->abort(401, 'You are signed in with another account now.'); } }
+
+  /** The text; missing altogether (the server cut off a request that was too large) is an error, never an empty note. */
   private function html(): string {
-    $h = $this->request->body('body', '');
+    $h = $this->request->body('body');
     return is_string($h) ? $h : throw new ValidationException(['body' => 'Nothing to save.']); }
 
   /** POST /notes/{id}: autosave. 409 with the other version when the note changed since the editor's revision. */
   public function save(int $id): Response {
+    $this->writer();
     $n = $this->note($id, 'edit'); $uid = $this->uid();
-    $r = Store::save($n, $uid, $this->request->str('title'), $this->html(), $this->request->int('rev'), $this->request->str('tok'), array_slice(explode(',', $this->request->str('prev')), 0, 10), $this->request->int('snap') === 1);
+    $r = Store::save($n, $uid, $this->request->str('title'), $this->html(), $this->request->int('rev'), $this->request->str('tok'), array_slice(explode(',', $this->request->str('prev')), 0, 10), $this->request->int('snap') === 1, $this->request->int('bye') === 1, $this->request->str('last'));
     if ($r['ok']) { return $this->json($r); }
     $n = $this->note($id);
     return $this->json(['error' => 'This note was changed meanwhile.', 'conflict' => true, 'theirs' => ['title' => $n['title'], 'html' => $n['body_html'], 'rev' => (int) $n['rev'], 'by' => (int) $n['edited_by'] === $uid ? 'You, in another window or device' : ($n['editor_name'] ?? 'Someone'), 'ago' => ago($n['updated_at'])]], 409); }
@@ -87,7 +93,7 @@ final class NoteController extends Controller {
   /** POST /notes/{id}/state: archive | restore | trash | purge | discard (an emptied new note). */
   public function state(int $id): Response {
     $n = $this->note($id, 'own'); $do = $this->request->str('do');
-    if ($do === 'discard') { return $this->json(['ok' => true, 'gone' => Store::discardEmpty($n)]); }
+    if ($do === 'discard') { $x = Store::discardEmpty($n); return $this->json(['ok' => true, 'gone' => $x !== ''] + ($x === 'trash' ? ['message' => 'The empty note is in the trash, with its older text in the version history.'] : [])); }
     if ($do === 'purge') {
       if ($n['state'] !== 'trash') { $this->abort(422, 'Move the note to the trash first.'); }
       Store::purge([$id]); \Core\Audit::log('notes.delete', 'note', $id);
@@ -103,7 +109,8 @@ final class NoteController extends Controller {
 
   /** POST /notes/{id}/duplicate: my own copy; body/title = my unsaved version after a conflict ("Keep both"). */
   public function duplicate(int $id): Response {
-    $n = $this->note($id); $mine = $this->request->body('body') !== null;
+    $n = $this->note($id); $mine = $this->request->int('mine') === 1;
+    if (!$mine && $this->request->str('x') === '') { throw new ValidationException(['body' => 'Nothing to copy.']); }
     return $this->json(['ok' => true, 'message' => 'Copy created.'] + $this->data(Store::duplicate($n, $this->uid(), $mine ? $this->html() : null, $mine ? $this->request->str('title') : null))); }
 
   /** Version history is for the owner only: old versions may hold text that was removed before sharing. */

@@ -49,7 +49,7 @@ return [
     [$s, $d] = nt_req($f['a'], 'POST', $u, ['title' => 'Draft', 'body' => '<p>old tab</p>', 'rev' => 1, 'tok' => 'tokent9']);
     assert_eq(409, $s); assert_true($d['conflict'] && $d['theirs']['html'] === '<p>three</p>' && $d['theirs']['rev'] === 3); assert_eq('<p>three</p>', DB::value('SELECT body_html FROM notes WHERE id=?', [$n['id']]));
     /* "Keep both" stores the unsaved version as its own note */
-    $c = nt_ok($f['a'], 'POST', $u.'/duplicate', ['title' => 'Draft', 'body' => '<p>old tab</p>'])['note']; assert_eq('<p>old tab</p>', $c['html']); assert_true($c['id'] !== $n['id']); },
+    $c = nt_ok($f['a'], 'POST', $u.'/duplicate', ['mine' => 1, 'title' => 'Draft', 'body' => '<p>old tab</p>'])['note']; assert_eq('<p>old tab</p>', $c['html']); assert_true($c['id'] !== $n['id']); },
 
   'a new note sent twice is one note; the text is cleaned' => function () {
     $f = nt_fx(); $x = ['title' => 'Once', 'body' => '<p onclick="x()">Hi<script>alert(1)</script></p>', 'ckey' => 'samekey01'];
@@ -111,14 +111,51 @@ return [
     nt_ok($f['a'], 'POST', '/notes/trash/empty'); assert_eq(null, DB::value('SELECT id FROM notes WHERE id=?', [$b['id']])); },
 
   'an emptied note is dropped, one with text is not' => function () {
-    $f = nt_fx(); $n = nt_new($f['a'], 'Stay'); assert_true(!nt_ok($f['a'], 'POST', '/notes/'.$n['id'].'/state', ['do' => 'discard'])['gone']);
+    $f = nt_fx(); $n = nt_new($f['a'], 'Stay', '<p>Short</p>'); assert_true(!nt_ok($f['a'], 'POST', '/notes/'.$n['id'].'/state', ['do' => 'discard'])['gone']);
     nt_ok($f['a'], 'POST', '/notes/'.$n['id'], ['title' => '', 'body' => '<p><br></p>', 'rev' => 1]); assert_true(nt_ok($f['a'], 'POST', '/notes/'.$n['id'].'/state', ['do' => 'discard'])['gone']); },
+
+  'emptying a note with real text keeps that text: history plus trash, never gone at once' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Trip', '<p>Everything I need to remember about the trip</p>'); $u = '/notes/'.$n['id'];
+    nt_ok($f['a'], 'POST', $u, ['title' => '', 'body' => '<p><br></p>', 'rev' => 1]); assert_true(nt_ok($f['a'], 'POST', $u.'/state', ['do' => 'discard'])['gone']);
+    assert_eq('trash', DB::value('SELECT state FROM notes WHERE id=?', [$n['id']])); assert_true(str_contains((string) DB::value('SELECT body_html FROM note_versions WHERE note_id=?', [$n['id']]), 'about the trip')); },
+
+  'a save that lost its text on the way, or comes from a page of another account, changes nothing' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Whole'); $u = '/notes/'.$n['id']; $all = static fn () => (int) DB::value('SELECT COUNT(*) FROM notes');
+    $c = $all(); assert_eq(422, nt_req($f['a'], 'POST', $u, ['rev' => 1])[0]); assert_eq(422, nt_req($f['a'], 'POST', '/notes')[0]); assert_eq(422, nt_req($f['a'], 'POST', $u.'/duplicate')[0]);
+    assert_eq(401, nt_req($f['b'], 'POST', '/notes', ['uid' => $f['a'], 'title' => 'Not yours', 'body' => '<p>x</p>'])[0]); assert_eq(401, nt_req($f['a'], 'POST', $u, ['uid' => $f['b'], 'title' => 'x', 'body' => '<p>x</p>', 'rev' => 1])[0]);
+    assert_eq($c, $all()); assert_eq('<p>Text</p>', DB::value('SELECT body_html FROM notes WHERE id=?', [$n['id']])); },
+
+  'a save sent while the page closed is recognised later, also after more edits elsewhere' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Bye'); $u = '/notes/'.$n['id'];
+    nt_ok($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>last words</p>', 'rev' => 1, 'tok' => 'byetoken1', 'bye' => 1]); nt_ok($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>from the phone</p>', 'rev' => 2, 'tok' => 'phone0001']);
+    assert_eq(['byetoken1'], nt_ok($f['a'], 'GET', $u)['note']['toks']); assert_eq(3, nt_ok($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>last words</p>', 'rev' => 1, 'last' => 'byetoken1'])['rev']);
+    assert_eq('<p>from the phone</p>', DB::value('SELECT body_html FROM notes WHERE id=?', [$n['id']])); assert_eq(409, nt_req($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>last words</p>', 'rev' => 1, 'last' => 'neverseen'])[0]); },
+
+  'notifications never store a title, text or message; the bell shows them to the person only' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Pelican party', '<p>pelican details</p>'); $id = $n['id']; nt_share($f['a'], $id, [$f['b']], 0, 'pelican message'); DB::update('notes', ['remind_at' => date('Y-m-d H:i:s', time() - 60)], 'id=?', [$id]); N::remind();
+    foreach (DB::all('SELECT title, body FROM notifications WHERE url=?', ["/notes/$id"]) as $r) { assert_true(stripos(json_encode($r), 'pelican') === false); }
+    $b = nt_req($f['b'], 'GET', '/notifications/feed')[2]; assert_true(str_contains($b, 'shared a note with you: Pelican party') && str_contains($b, 'pelican message')); assert_true(str_contains(nt_req($f['a'], 'GET', '/notifications/feed')[2], 'Reminder: Pelican party'));
+    nt_ok($f['a'], 'POST', "/notes/$id/state", ['do' => 'trash']); assert_true(!str_contains(nt_req($f['b'], 'GET', '/notifications/feed')[2], 'Pelican')); },
+
+  'a Super Admin logged in as a team member finds no trace of the notes' => function () {
+    $f = nt_fx(); $n = nt_new($f['a'], 'Narwhal letter', '<p>narwhal text</p>'); $id = $n['id']; nt_share($f['a'], $id, [$f['b']], 1, 'narwhal hello');
+    foreach (['a', 'b'] as $w) { nt_ok($f[$w], 'POST', "/notes/$id/meta", ['field' => 'pin', 'value' => 1]); } DB::update('note_shares', ['seen_rev' => null], 'note_id=?', [$id]); DB::update('notes', ['remind_at' => date('Y-m-d H:i:s', time() - 60)], 'id=?', [$id]); N::remind();
+    $file = DB::insert('files', ['module' => 'notes', 'entity_type' => 'note', 'entity_id' => $id, 'disk_path' => 'notes/none.png', 'original_name' => 'note.png', 'mime' => 'image/png', 'size' => 10, 'uploaded_by' => $f['a'], 'created_at' => date('Y-m-d H:i:s')]);
+    $page = static function (string $p): array { \Core\Gate::flush(); $r = http('GET', $p); return [$r->status(), $r->body()]; }; $traces = '~narwhal|/notes\b|nt-quick|nt-w\b~i';
+    foreach ([$f['a'], $f['b']] as $u) {
+      act_as($u); unset($_SERVER['HTTP_ACCEPT']); [, $h] = $page('/'); assert_true(str_contains($h, 'Narwhal letter') && str_contains($h, 'nt-quick') && str_contains($h, 'href="'.e(url('/notes')).'"'), 'the person sees all of it');
+      $_SESSION['as'] = ['uid' => $GLOBALS['ADMIN_ID'], 'sv' => (int) DB::value('SELECT session_version FROM users WHERE id=?', [$GLOBALS['ADMIN_ID']])]; \Core\Auth::forget(); assert_true(\Core\Auth::user() !== null && \Core\Auth::impersonator() !== null);
+      foreach (['/', '/notifications', '/search?q=narwhal'] as $p) { [$s, $h] = $page($p); assert_eq(200, $s, $p); $h = str_replace('value="narwhal"', '', preg_replace('~<title>.*?</title>|“narwhal”|&quot;narwhal&quot;~i', '', $h)); assert_true(!preg_match($traces, $h, $m), "$p shows ".($m[0] ?? '')); }
+      foreach (['/notes', "/notes/$id", '/notes/options?what=people'] as $p) { assert_eq(403, $page($p)[0], $p); } assert_true(in_array($page("/files/$file/view")[0], [403, 404], true));
+      $_SERVER['HTTP_ACCEPT'] = 'application/json'; foreach (['/notifications/feed', '/search?q=narwhal'] as $p) { [, $h] = $page($p); assert_true(!preg_match('~narwhal (letter|text|hello)|notes~i', stripslashes($h)), "$p: $h"); }
+      http('POST', '/notifications/read'); assert_true((int) DB::value('SELECT COUNT(*) FROM notifications WHERE user_id=? AND url=? AND read_at IS NULL', [$u, "/notes/$id"]) > 0, 'still unread for the person'); unset($_SESSION['as']); }
+    \Core\Auth::forget(); \Core\Gate::flush(); },
 
   'reminder: sent once, only to the writer, not for trashed notes' => function () {
     $f = nt_fx(); $n = nt_new($f['a'], 'Call back'); $id = $n['id']; nt_share($f['a'], $id, [$f['b']]);
     assert_eq(422, nt_req($f['a'], 'POST', "/notes/$id/meta", ['field' => 'remind', 'value' => date('Y-m-d\TH:i', time() - 3600)])[0]);
     nt_ok($f['a'], 'POST', "/notes/$id/meta", ['field' => 'remind', 'value' => date('Y-m-d\TH:i', time() + 7200)]);
-    $c = static fn (int $u) => (int) DB::value("SELECT COUNT(*) FROM notifications WHERE user_id=? AND title LIKE 'Reminder: Call back%'", [$u]);
+    $c = static fn (int $u) => (int) DB::value("SELECT COUNT(*) FROM notifications WHERE user_id=? AND title LIKE 'Reminder%' AND url=?", [$u, "/notes/$id"]);
     N::remind(); assert_eq(0, $c($f['a'])); $t = date('Y-m-d H:i:s', time() + 7300); N::remind($t); N::remind($t); assert_eq([1, 0], [$c($f['a']), $c($f['b'])]); },
 
   'global search finds own and shared notes only; the assistant and AI apps never see notes' => function () {
@@ -138,6 +175,8 @@ return [
   'the activity log never holds a title or text; a deleted person takes the notes along' => function () {
     $f = nt_fx(); $u = make_user('employee', 'gone@notesunit.test'); $n = nt_new($u, 'Walrus title', '<p>walrus body</p>'); nt_share($u, $n['id'], [$f['b']], 0, 'walrus message'); nt_ok($u, 'POST', '/notes/'.$n['id'].'/state', ['do' => 'trash']); nt_ok($u, 'POST', '/notes/'.$n['id'].'/state', ['do' => 'purge']);
     foreach (DB::all("SELECT * FROM audit_logs WHERE action LIKE 'notes.%'") as $a) { assert_true(stripos(json_encode($a), 'walrus') === false); } assert_true((int) DB::value("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'notes.%' AND user_id=?", [$u]) >= 2);
+    /* deleting the account relies on the foreign keys; a stand-in database without them cannot show it */
+    $pdo = DB::pdo(); if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' && !$pdo->query('PRAGMA foreign_keys')->fetchColumn()) { return; }
     $m = nt_new($u, 'Last one'); nt_share($u, $m['id'], [$f['b']]); DB::delete('users', 'id=?', [$u]); assert_eq(null, DB::value('SELECT id FROM notes WHERE id=?', [$m['id']])); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM note_shares WHERE note_id=?', [$m['id']])); },
 
   'the Notes feature can be switched off' => function () {

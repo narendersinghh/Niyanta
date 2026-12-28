@@ -29,26 +29,30 @@ final class NoteStore {
   public static function title(#[\SensitiveParameter] string $t): string { return mb_substr(trim((string) preg_replace('/\s+/u', ' ', mb_scrub($t, 'UTF-8'))), 0, 190); }
 
   /** New note. $ckey is the browser's own key for it: sending the same key again returns the same note (existing = true). Returns [id, existing]. */
-  public static function create(int $uid, #[\SensitiveParameter] string $title, #[\SensitiveParameter] string $html, string $ckey = '', string $color = ''): array {
+  public static function create(int $uid, #[\SensitiveParameter] string $title, #[\SensitiveParameter] string $html, string $ckey = '', string $color = '', string $tok = '', bool $bye = false): array {
     $ckey = preg_match('/^[a-z0-9]{8,24}$/', $ckey) ? $ckey : null;
     if ($ckey && ($id = DB::value('SELECT id FROM notes WHERE user_id=? AND ckey=?', [$uid, $ckey]))) { return [(int) $id, true]; }
     $now = self::now();
-    try { return [DB::insert('notes', self::derive(self::title($title), self::clean(0, $html)) + ['user_id' => $uid, 'ckey' => $ckey, 'color' => isset(Notes::COLORS[$color]) ? $color : '', 'edited_by' => $uid, 'versioned_at' => $now, 'created_at' => $now, 'updated_at' => $now]), false]; }
+    try { return [DB::insert('notes', self::derive(self::title($title), self::clean(0, $html)) + ['user_id' => $uid, 'ckey' => $ckey, 'save_tok' => self::tok($tok), 'left_toks' => $bye ? (string) self::tok($tok) : '', 'color' => isset(Notes::COLORS[$color]) ? $color : '', 'edited_by' => $uid, 'versioned_at' => $now, 'created_at' => $now, 'updated_at' => $now]), false]; }
     catch (\PDOException $e) { if ($ckey && ($id = DB::value('SELECT id FROM notes WHERE user_id=? AND ckey=?', [$uid, $ckey]))) { return [(int) $id, true]; } throw $e; } }
+
+  private static function tok(string $t): ?string { return preg_match('/^[a-z0-9]{6,24}$/', $t) ? $t : null; }
 
   /**
    * Autosave. $base = the revision the editor started from; $tok marks this save, $prev lists the editor's saves whose answer never arrived.
    * Returns ['ok' => true, rev, ...] or ['ok' => false] when somebody else (or another tab) changed the note meanwhile: nothing is overwritten.
    * $snap keeps the current text in the version history first (used when the person chose their version over the other one).
+   * $bye: sent while the page was closing, so its answer is never read. $last: such a save of this text; when it did arrive there is nothing left to do.
    */
-  public static function save(array $n, int $uid, #[\SensitiveParameter] string $title, #[\SensitiveParameter] string $html, int $base, string $tok = '', array $prev = [], bool $snap = false): array {
+  public static function save(array $n, int $uid, #[\SensitiveParameter] string $title, #[\SensitiveParameter] string $html, int $base, string $tok = '', array $prev = [], bool $snap = false, bool $bye = false, string $last = ''): array {
     $id = (int) $n['id']; $rev = (int) $n['rev']; $d = self::derive(self::title($title), self::clean($id, $html));
     $same = $d['title'] === $n['title'] && $d['body_html'] === $n['body_html'];
+    if (!$same && $last !== '' && in_array($last, explode(',', $n['left_toks']), true)) { $same = true; $d = self::derive($n['title'], $n['body_html']); }
     if (!$same && $base !== $rev && !($n['save_tok'] && (int) $n['edited_by'] === $uid && in_array($n['save_tok'], $prev, true))) { return ['ok' => false]; }
     if (!$same) {
       $now = self::now(); $age = time() - strtotime($n['versioned_at']);
-      $keep = trim($n['title'].$n['body_html']) !== '' && ($snap || $age >= self::SNAP || ($age >= 60 && $n['edited_by'] !== null && (int) $n['edited_by'] !== $uid));
-      $tok = preg_match('/^[a-z0-9]{6,24}$/', $tok) ? $tok : null;
+      $keep = trim($n['title'].$n['body_html']) !== '' && ($snap || $age >= self::SNAP || ($age >= 60 && $n['edited_by'] !== null && (int) $n['edited_by'] !== $uid) || self::wiped($n, $d));
+      $tok = self::tok($tok); if ($bye && $tok) { $d['left_toks'] = implode(',', array_slice([...array_filter(explode(',', $n['left_toks'])), $tok], -8)); }
       $done = DB::transaction(static function () use ($n, $id, $rev, $uid, $d, $now, $keep, $tok): bool {
         if (!DB::update('notes', $d + ['rev' => $rev + 1, 'save_tok' => $tok, 'edited_by' => $uid, 'updated_at' => $now] + ($n['mine'] ? ['seen_rev' => $rev + 1] : []) + ($keep ? ['versioned_at' => $now] : []), 'id=? AND rev=?', [$id, $rev])) { return false; }
         if (!$n['mine']) { DB::update('note_shares', ['seen_rev' => $rev + 1, 'seen_at' => $now], 'note_id=? AND user_id=?', [$id, $uid]); }
@@ -58,6 +62,11 @@ final class NoteStore {
       $rev++; }
     [$h, $x] = Notes::heading($d['title'], $d['excerpt']);
     return ['ok' => true, 'id' => $id, 'rev' => $rev, 'heading' => $h, 'excerpt' => $x, 'checks' => $d['checks_total'] ? $d['checks_done'].'/'.$d['checks_total'] : '', 'ago' => 'just now']; }
+
+  /** Most of the text is gone at once (select all and one wrong key): the text from before goes to the history, whatever the time. */
+  private static function wiped(array $n, array $d): bool {
+    $old = mb_strlen($n['title'].$n['body_text']); $new = mb_strlen($d['title'].$d['body_text']);
+    return $old >= 20 && $new === 0 || $old >= 200 && $new < $old / 2; }
 
   /** Keep the text of row $n as a version (dated when it was last edited); only the last KEEP stay. */
   private static function snapshot(array $n): void {
@@ -99,11 +108,12 @@ final class NoteStore {
   public static function state(array $n, string $to): void {
     DB::update('notes', ['state' => $to, 'trashed_at' => $to === 'trash' ? self::now() : null] + ($to === 'active' ? [] : ['pinned' => 0]), 'id=?', [(int) $n['id']]); }
 
-  /** A new note without any text left is dropped when its writer leaves it (never when it was shared, holds images or has a history). */
-  public static function discardEmpty(array $n): bool {
-    if (!$n['mine'] || $n['title'] !== '' || $n['body_html'] !== '' || DB::value('SELECT 1 FROM note_shares WHERE note_id=? UNION SELECT 1 FROM note_versions WHERE note_id=? LIMIT 1', [(int) $n['id'], (int) $n['id']])) { return false; }
+  /** A note without any text left goes when its writer leaves it: 'purged', or 'trash' when its history still holds text. '' = it stays (not empty, or shared). */
+  public static function discardEmpty(array $n): string {
+    if (!$n['mine'] || $n['state'] === 'trash' || $n['title'] !== '' || $n['body_html'] !== '' || DB::value('SELECT 1 FROM note_shares WHERE note_id=? LIMIT 1', [(int) $n['id']])) { return ''; }
+    if (DB::value('SELECT 1 FROM note_versions WHERE note_id=? LIMIT 1', [(int) $n['id']])) { self::state($n, 'trash'); return 'trash'; }
     self::purge([(int) $n['id']]);
-    return true; }
+    return 'purged'; }
 
   /** Delete notes for good: images on disk, share notifications, then the rows (shares, labels and versions cascade). */
   public static function purge(array $ids): int {
@@ -162,8 +172,8 @@ final class NoteStore {
       foreach ($ids as $x) {
         if (in_array($x, $have, true)) { DB::update('note_shares', ['can_edit' => (int) $edit], 'note_id=? AND user_id=?', [$id, $x]); continue; }
         DB::insert('note_shares', ['note_id' => $id, 'user_id' => $x, 'can_edit' => (int) $edit, 'message' => $message, 'created_at' => $now]); $added[] = $x; } });
-    [$h] = Notes::heading($n['title'], $n['excerpt']);
-    foreach ($added as $x) { Notify::user($x, $me['name'].' shared a note with you: '.$h, $message !== '' ? '“'.$message.'”' : ($edit ? 'You can view and edit it.' : 'You can view it.'), '/notes/'.$id, false, 'file-text'); }
+    /* neutral on purpose: Notes::notices adds the title and message only when the person looks at it */
+    foreach ($added as $x) { Notify::user($x, $me['name'].' shared a note with you', $edit ? 'You can view and edit it.' : 'You can view it.', '/notes/'.$id, false, 'file-text'); }
     Audit::log('notes.share', 'note', $id, ['people' => count($ids), 'can_edit' => $edit]);
     return count($added); }
 

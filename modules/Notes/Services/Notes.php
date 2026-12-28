@@ -125,7 +125,7 @@ final class Notes {
   public static function payload(array $u, array $n): array {
     $id = (int) $n['id']; $mine = $n['mine'];
     $link = static fn (string $w): ?array => $n[$w.'_id'] && self::linkVisible($u, $w, (int) $n[$w.'_id']) ? ['id' => (int) $n[$w.'_id'], 'name' => $n[$w.'_name'], 'url' => url('/'.$w.'s/'.$n[$w.'_id'])] : null;
-    return ['id' => $id, 'title' => $n['title'], 'html' => $n['body_html'], 'rev' => (int) $n['rev'], 'tok' => (int) $n['edited_by'] === (int) $u['id'] ? (string) $n['save_tok'] : '', 'color' => $n['color'], 'state' => $n['state'], 'pinned' => (int) ($mine ? $n['pinned'] : $n['share_pinned']) === 1, 'mine' => $mine, 'edit' => $n['can_edit'],
+    return ['id' => $id, 'title' => $n['title'], 'html' => $n['body_html'], 'rev' => (int) $n['rev'], 'tok' => (int) $n['edited_by'] === (int) $u['id'] ? (string) $n['save_tok'] : '', 'toks' => array_values(array_filter(explode(',', $n['left_toks']))), 'color' => $n['color'], 'state' => $n['state'], 'pinned' => (int) ($mine ? $n['pinned'] : $n['share_pinned']) === 1, 'mine' => $mine, 'edit' => $n['can_edit'],
       'labels' => array_map('intval', DB::column('SELECT m.label_id FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE m.note_id=? AND l.user_id=?', [$id, (int) $u['id']])),
       'project' => $link('project'), 'client' => $link('client'), 'remind' => $mine && $n['remind_at'] ? ['at' => substr(str_replace(' ', 'T', $n['remind_at']), 0, 16), 'label' => fdatetime($n['remind_at'])] : null,
       'owner' => $mine ? null : ['name' => $n['owner_name'], 'av' => avatar($n['owner_name'], $n['owner_avatar'], 'sm'), 'message' => (string) $n['share_message']], 'shares' => $mine ? self::shares($id) : [],
@@ -154,11 +154,24 @@ final class Notes {
       [$h] = self::heading($r['title'], $r['excerpt']);
       return ['title' => $h, 'meta' => ($r['mine'] ? ($r['state'] === 'archived' ? 'Archived · ' : '') : 'From '.$r['owner_name'].' · ').'edited '.ago($r['updated_at']), 'url' => '/notes/'.$r['id'], 'icon' => 'file-text']; }, $rows)]; }
 
+  /** Bell and notifications page ('notices' hook): stored notifications about notes never hold a title or text; both are added here, for the person themselves only. Returns [row index => [title, body]]. */
+  public static function notices(array $rows): array {
+    $ids = [];
+    foreach ($rows as $i => $r) { if (preg_match('#^/notes/(\d+)$#', (string) $r['url'], $m)) { $ids[$i] = (int) $m[1]; } }
+    if (!$ids || !Gate::allows('notes.use')) { return []; }
+    $uid = (int) Auth::id(); $in = array_values(array_unique($ids)); $out = [];
+    $n = array_column(DB::all("SELECT n.id, n.title, n.excerpt, s.message FROM notes n LEFT JOIN note_shares s ON s.note_id=n.id AND s.user_id=? WHERE n.id IN ".DB::in($in)." AND n.state<>'trash' AND (n.user_id=? OR s.id IS NOT NULL)", [$uid, ...$in, $uid]), null, 'id');
+    foreach ($ids as $i => $id) {
+      if (!isset($n[$id])) { continue; }
+      [$h, $rest] = self::heading($n[$id]['title'], $n[$id]['excerpt']);
+      $out[$i] = $rows[$i]['icon'] === 'clock' ? ['title' => 'Reminder: '.$h, 'body' => str_limit($rest, 160)] : ['title' => $rows[$i]['title'].': '.$h] + ((string) $n[$id]['message'] !== '' ? ['body' => '“'.$n[$id]['message'].'”'] : []); }
+    return $out; }
+
   /** Cron: due reminders, each claimed first so two runs never send it twice. */
   public static function remind(?string $now = null): string {
     $now ??= date('Y-m-d H:i:s'); $sent = 0;
-    foreach (DB::all("SELECT n.id, n.user_id, n.title, n.excerpt, n.remind_at FROM notes n JOIN users u ON u.id=n.user_id AND u.status='active' WHERE n.remind_at<=? AND n.state<>'trash' ORDER BY n.remind_at LIMIT 200", [$now]) as $n) {
+    foreach (DB::all("SELECT n.id, n.user_id, n.remind_at FROM notes n JOIN users u ON u.id=n.user_id AND u.status='active' WHERE n.remind_at<=? AND n.state<>'trash' ORDER BY n.remind_at LIMIT 200", [$now]) as $n) {
       if (!DB::update('notes', ['remind_at' => null], 'id=? AND remind_at=?', [(int) $n['id'], $n['remind_at']])) { continue; }
-      [$h, $rest] = self::heading($n['title'], $n['excerpt']);
-      Notify::user((int) $n['user_id'], 'Reminder: '.$h, str_limit($rest, 160), '/notes/'.$n['id'], false, 'clock'); $sent++; }
+      /* neutral on purpose, see notices() */
+      Notify::user((int) $n['user_id'], 'Reminder about one of your notes', 'Open it to read it.', '/notes/'.$n['id'], false, 'clock'); $sent++; }
     return "reminders $sent"; } }

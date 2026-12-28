@@ -5,6 +5,8 @@ use Modules\Notes\Services\{Notes, NoteStore};
 return [
   'key' => 'notes', 'name' => 'Notes', 'icon' => 'file-text', 'order' => 18, 'version' => '1.0.0',
   'description' => 'Private notes for everyone: text, lists and checklists that save themselves, with labels, reminders, version history and sharing with chosen team members.',
+  /* only for the person: a Super Admin logged in as somebody has no notes.* permission (menu, top bar, dashboard, search, images) */
+  'own_only' => true,
   'permissions' => ['notes.use' => ['label' => 'Write private notes and share them with team members', 'roles' => ['manager', 'hr', 'employee']]],
   'nav' => [['label' => 'Notes', 'icon' => 'file-text', 'color' => '#2E9BF6', 'url' => '/notes', 'perm' => 'notes.use', 'section' => 'main', 'order' => 4, 'badge' => [Notes::class, 'badge']]],
   'routes' => function (Core\Router $r): void {
@@ -33,7 +35,8 @@ return [
     ['zone' => 'side', 'order' => 4, 'perm' => 'notes.use', 'render' => [Notes::class, 'sharedWidget']],
     ['zone' => 'side', 'order' => 45, 'perm' => 'notes.use', 'render' => [Notes::class, 'pinnedWidget']]],
   'search' => [Notes::class, 'search'],
-  'topbar' => static fn (array $user): string => Core\Gate::allows('notes.use', $user) ? '<style>@media(max-width:560px){.nt-quick{display:none}}</style><a class="icon-btn nt-quick" href="'.e(url('/notes?new=1')).'" title="New note" aria-label="New note">'.Notes::icon('note-plus', '').'</a>' : '',
+  'notices' => [Notes::class, 'notices'],
+  'topbar' => static fn (array $user): string => Core\Gate::allows('notes.use', $user) ? '<style>@media(max-width:560px){.nt-quick{display:none}}</style><a class="icon-btn nt-quick" href="'.e(url('/notes?new=1')).'" title="New note (Alt+N)" aria-label="New note" accesskey="n">'.Notes::icon('note-plus', '').'</a>' : '',
   'cron' => [
     'reminders' => ['feature' => 'notes', 'every' => 5, 'run' => [Notes::class, 'remind']],
     'cleanup' => ['feature' => 'notes', 'daily' => '03:40', 'run' => [NoteStore::class, 'cleanup']]],

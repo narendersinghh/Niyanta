@@ -12,6 +12,8 @@ final class Gate {
     $user ??= Auth::user();
     if (!$user) { return false; }
     if (!Features::permEnabled($perm)) { return false; }
+    /* manifest 'own_only' (personal notes): nobody logged in as this person may use it, Super Admin rights included */
+    if (Auth::impersonator() && !empty(Modules::get((string) strstr($perm, '.', true))['own_only'])) { return false; }
     if ($user['role_slug'] === 'super_admin') { return true; }
     $mod = strstr($perm, '.', true);
     if ($mod && Modules::exists($mod) && !Modules::enabled($mod)) { return false; }
