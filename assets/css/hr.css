@@ -164,7 +164,7 @@ button.hr-tick:hover{border-color:var(--primary)}
 .hr-mini .cal .d{font-size:.7rem;font-weight:600}
 .cal .d.hr-opt-d{background:var(--sky-s);color:var(--sky-d)}
 .cal .d.hol{background:#C2412C;color:#fff}
-.hr-balance-hero{display:flex;align-items:center;gap:1rem;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:12px 16px;margin-top:14px;max-width:440px}
+.hr-balance-hero{display:flex;align-items:center;gap:1rem;background:rgba(14,10,50,.28);border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:12px 16px;margin-top:14px;max-width:440px}
 .hr-balance-hero .ring{--c:#fff;background:conic-gradient(#fff calc(var(--v)*1%),rgba(255,255,255,.25) 0)}
 .hr-balance-hero .ring::before{background:#6a4cf0;color:#fff}
 .hr-balance-hero b{font-size:1.05rem}
