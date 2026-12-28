@@ -19,6 +19,8 @@ final class Audit {
     try {
       $r = Request::current();
       $uid ??= Auth::id();
+      /* done while a Super Admin was logged in as this person: say who it really was */
+      if (($by = Auth::impersonator()) && $uid !== $by['id']) { $meta = ['done by' => $by['name']] + $meta; }
       DB::insert('audit_logs', ['user_id' => $uid, 'important' => self::important($action, $uid) ? 1 : 0, 'action' => substr($action, 0, 100), 'entity_type' => $type, 'entity_id' => $id, 'meta' => $meta ? json_encode($meta, JSON_UNESCAPED_UNICODE) : null, 'ip' => PHP_SAPI === 'cli' ? 'cli' : $r->ip(), 'user_agent' => PHP_SAPI === 'cli' ? 'cron' : $r->userAgent(), 'created_at' => date('Y-m-d H:i:s')]); }
     catch (\Throwable $e) { error_log('Audit failed: '.$e->getMessage()); } }
 

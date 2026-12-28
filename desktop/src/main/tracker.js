@@ -45,6 +45,7 @@ const errors = require('./errors');
 const permfix = require('./permfix');
 const { MEETING_MS } = require('../shared/status');
 
+const same = (a, b) => (a.project_id || null) === (b.project_id || null) && (a.task_id || null) === (b.task_id || null);
 const ACTIONS = { start: 'day/start', pause: 'pause', resume: 'resume', switch: 'switch' };
 const SAVE_MS = 15000;
 /* update checks: shortly after start, then every 5 hours; after waking or unlocking at most once per 15 minutes */
@@ -330,6 +331,7 @@ class Tracker extends EventEmitter {
     else if (was === 'tracking' && this.state !== 'tracking') this.pomo.rest();
     if (this.state !== 'paused') this.idlePause = null;
     if (was !== this.state) this.saveSession(true);
+    this.showRunning();
     this.changed(); }
 
   get state() { return this.snap ? (this.remote ? 'remote' : this.snap.state) : 'not_started'; }
@@ -397,6 +399,8 @@ class Tracker extends EventEmitter {
        computer, an automatic pause of this one (quit, sleep, lock) must not stop it; only pauseRemote() pauses there */
     if (this.remote && name !== 'pause') return { ok: false, remote: this.remoteInfo() };
     if (this.remote && !body.anywhere) return { ok: true, skipped: true };
+    /* a project picked while paused counts for every way to resume */
+    if (name === 'resume' && this.picked && body.project_id === undefined) body = Object.assign({}, this.selection, body);
     body = Object.assign({}, body, { at: at || new Date().toISOString() });
     const atMs = Math.min(Date.now(), Date.parse(body.at) || Date.now());
     if (name === 'pause' && this.idleFrom) this.closeIdle(Math.max(this.idleFrom, atMs));
@@ -1032,8 +1036,30 @@ class Tracker extends EventEmitter {
 
   /** The project / task picked in the window; remembered (per person) for the next start when the server has no last entry. */
   setSelection(sel) {
+    if (same(this.selection, sel)) return;
     this.selection = { project_id: sel.project_id || null, task_id: sel.task_id || null };
     if (this.boot && this.boot.user) store.set('selection', Object.assign({ user: this.boot.user.id }, this.selection)); }
+
+  /**
+   * Picked in the window: while tracking here the timer moves to it at once, no gap and no extra button. Picks follow one
+   * another (project, then its task): each waits for the one before, and only the newest is sent. Refused by the server:
+   * the window goes back to what is really running. While paused it is what every Resume (window, tray, automatic) continues.
+   */
+  choose(sel) {
+    this.setSelection(sel);
+    if (this.state !== 'tracking') this.picked = true;
+    this.changed();
+    this.choosing = (this.choosing || Promise.resolve()).then(() => this.follow());
+    return this.choosing; }
+  async follow() {
+    const run = this.state === 'tracking' && this.snap.running;
+    if (!run || same(run, this.selection)) return { ok: true };
+    this.following = true;
+    try { return await this.action('switch', { project_id: this.selection.project_id, task_id: this.selection.task_id }); }
+    catch (e) { return { ok: false }; }
+    finally { this.following = false; this.showRunning(); } }
+  /** The pickers show what is running here (not while a pick is on its way). */
+  showRunning() { const r = !this.following && this.state === 'tracking' && this.snap.running; if (r) { this.picked = false; if (!same(r, this.selection)) { this.selection = { project_id: r.project_id || null, task_id: r.task_id || null }; this.changed(); } } }
 
   ui() {
     const v = this.view();

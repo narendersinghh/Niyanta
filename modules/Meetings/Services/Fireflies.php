@@ -4,8 +4,7 @@ use Core\Cache;
 use Modules\Ai\Services\{AiException, Http};
 
 /**
- * Fireflies.ai GraphQL API (the free plan includes it): per-user keys (Meetings › Connections) and an optional company-wide key (Settings › Meetings),
- * stored encrypted. Sync lists transcripts since the last sync with their sentences and summary; external id "fireflies:<id>" dedupes against
+ * Fireflies.ai GraphQL API (the free plan includes it): per-user keys (Meetings › Connections), stored encrypted. Sync lists transcripts since the last sync with their sentences and summary; external id "fireflies:<id>" dedupes against
  * uploads and recap e-mails. The free plan allows about 50 requests a day, so each connection is checked at most every 30 minutes and backs off on 429.
  * Connections, sync and back-off are shared with the other note-takers (Notetakers); the methods below keep the Fireflies-only entry points working.
  */
@@ -69,9 +68,8 @@ final class Fireflies implements Notetaker {
   /* ---------- Notetaker ---------- */
 
   public static function meta(): array {
-    return ['key' => 'fireflies', 'label' => 'Fireflies', 'header' => 'Authorization: Bearer', 'icon' => 'zap', 'interval' => self::MIN_INTERVAL, 'backoff' => self::BACKOFF, 'max' => 20,
-      'hint' => 'In Fireflies open Integrations › Fireflies API (app.fireflies.ai › Settings › Developer settings) and copy the API key.', 'docs' => 'https://docs.fireflies.ai',
-      'blurb' => 'Fireflies\' free plan includes an API. New meetings arrive every 30 minutes (the free plan allows about 50 requests a day).']; }
+    return ['key' => 'fireflies', 'label' => 'Fireflies', 'icon' => 'zap', 'interval' => self::MIN_INTERVAL, 'backoff' => self::BACKOFF, 'max' => 20,
+      'hint' => 'In Fireflies open Settings › Developer settings and copy the API key. The free plan includes it.', 'docs' => 'https://docs.fireflies.ai']; }
 
   public static function test(string $key): string { $u = self::request($key, 'query { user { email name } }')['user'] ?? []; return (string) ($u['email'] ?? $u['name'] ?? ''); }
 
@@ -83,15 +81,14 @@ final class Fireflies implements Notetaker {
   /* ---------- connections (kept for existing callers) ---------- */
 
   public static function userKey(int $uid): ?string { return Notetakers::userKey($uid, 'fireflies'); }
-  public static function companyKey(): ?string { return Notetakers::companyKey('fireflies'); }
 
-  /** Key the user may fetch with in the picker: their own, else the company key for meetings managers. */
-  public static function keyFor(array $u): ?string { return self::userKey((int) $u['id']) ?? (MeetingAccess::manager($u) ? self::companyKey() : null); }
+  /** Key the user may fetch with in the picker. */
+  public static function keyFor(array $u): ?string { return self::userKey((int) $u['id']); }
 
   public static function saveKey(int $uid, string $key): void { Notetakers::save($uid, 'fireflies', $key); }
 
-  /** Every Fireflies connection and the company key (the shared note-taker cron runs all providers). */
+  /** Every Fireflies connection (the shared note-taker cron runs all providers). */
   public static function syncAll(bool $force = false): string { return Notetakers::syncAll($force, 'fireflies'); }
 
-  /** Sync one connection (a meeting_connections row, or null for the company key). */
-  public static function sync(?array $c, bool $force = false): string { return Notetakers::sync('fireflies', $c, $force); } }
+  /** Sync one connection (a meeting_connections row). */
+  public static function sync(array $c, bool $force = false): string { return Notetakers::sync('fireflies', $c, $force); } }

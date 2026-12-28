@@ -39,7 +39,7 @@ function mt_fx(): array {
   Settings::setMany(['meetings.inbox_address' => 'notes@niyanta.example', 'meetings.allowed_domains' => '', 'meetings.auto_create' => '1', 'meetings.retention_days' => '365']);
   return $f = compact('mgr', 'mate', 'outsider', 'emp', 'boss', 'c', 'c2', 'gen', 'orbit', 'nova', 'harvest', 'ops'); }
 
-function mt_user(int $id): array { return DB::first('SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$id]); }
+if (!function_exists('mt_user')) { function mt_user(int $id): array { return DB::first('SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$id]); } } /* also in ManualTimeTest, same process */
 function mt_ai(bool $on): void {
   DB::query('DELETE FROM ai_models');
   if ($on) { DB::insert('ai_models', ['label' => 'Mock', 'preset' => 'mock', 'provider' => 'mock', 'model' => 'mock-openai', 'is_default' => 1, 'active' => 1, 'created_at' => date('Y-m-d H:i:s')]); }
@@ -391,6 +391,41 @@ return [
     assert_true(microtime(true) - $t0 < 4, 'timeout honoured');
     assert_eq('inbox not configured', Inbox::run()); },
 
+  'few action items: steps kept, related ones merged, never more than the limit, old summaries still read' => function () {
+    $j = static fn (array $items) => Summarizer::decode(json_encode(['overview' => 'x', 'action_items' => $items]))['action_items'];
+    $a = $j([['text' => 'Finish the homepage', 'steps' => ['Share the draft', '', 'Fix the banner', 'finish the homepage'], 'owner' => 'Maya', 'due' => '2026-11-20'], 'Send the invoice', ['task' => 'TBD'], ['text' => 'Follow up']]);
+    assert_eq([['Finish the homepage', ['Share the draft', 'Fix the banner']], ['Send the invoice', []]], array_map(static fn ($x) => [$x['text'], $x['steps']], $a), 'steps read, empty and vague ones dropped');
+    $a = $j([['text' => 'Update homepage banner', 'owner' => 'Maya', 'due' => '2026-11-22'], ['text' => 'Update the homepage banner', 'owner' => 'Maya', 'due' => '2026-11-20'], ['text' => 'Update homepage banner', 'owner' => 'Kiran']]);
+    assert_eq([['Maya', '2026-11-20'], ['Kiran', '']], array_map(static fn ($x) => [$x['owner'], $x['due']], $a), 'the same task of one person once, other people keep theirs');
+    $many = array_map(static fn ($i) => ['text' => ['Rewrite homepage copy', 'Test checkout payments', 'Plan newsletter calendar', 'Order office chairs', 'Migrate mail server', 'Review analytics goals', 'Book photo shoot', 'Translate product manual', 'Renew domain names', 'Draft hosting offer', 'Collect customer quotes', 'Fix login timeout', 'Prepare webinar slides', 'Compare shipping rates', 'Archive old campaigns', 'Update staff handbook', 'Clean image library', 'Schedule server backup'][$i], 'owner' => ['Maya', 'Kiran', 'Priya'][$i % 3], 'due' => $i === 9 ? '2026-11-09' : ''], range(0, 17));
+    $a = $j($many);
+    assert_eq(Summarizer::MAX_ACTIONS, count($a), 'capped');
+    $all = json_encode($a);
+    foreach ($many as $m) { assert_true(str_contains($all, $m['text']), 'nothing is lost: '.$m['text']); }
+    foreach ($a as $x) { assert_true(!str_contains($x['owner'], ','), 'only tasks of one person are merged'); assert_true(array_keys($x) === ['text', 'steps', 'owner', 'due'], 'clean shape'); }
+    assert_true(str_contains(Summarizer::format(['overview' => '', 'decisions' => [], 'client_requests' => [], 'open_questions' => [], 'next_meeting' => '', 'action_items' => [['text' => 'Old item', 'owner' => 'Maya', 'due' => ''], ['text' => 'New item', 'steps' => ['One step'], 'owner' => '', 'due' => '']]], ['source' => 'paste']), "• Old item (Maya)\n• New item\n\u{00A0}\u{00A0}\u{00A0}- One step"), 'log text with and without steps');
+    assert_eq(null, Summarizer::keepMade(''));
+    assert_eq(['p0' => ['task', 5, 'A'], 'p1' => ['todo', 5]], json_decode((string) Summarizer::keepMade('{"0":["task",5,"A"],"1":["task",5,"A"],"3":["todo",5]}'), true), 'made tasks survive a new summary'); },
+
+  'action items: steps go into the task, ticked ones can become one task, tasks made before a re-run stay listed' => function () {
+    $f = mt_fx(); mt_ai(true); act_as($f['mgr']);
+    $res = MeetingService::ingest(['title' => 'Orbit Portal steps', 'text' => 'Maya Meetunit: I will prepare the steps test for everyone.', 'participants' => []], ['source' => 'paste', 'owner_id' => $f['mgr'], 'user' => mt_user($f['mgr']), 'project_id' => $f['orbit'], 'confirmed' => true]);
+    $sum = ['overview' => 'x', 'decisions' => [], 'client_requests' => [], 'open_questions' => [], 'next_meeting' => '', 'action_items' => [['text' => 'Finish the portal home', 'steps' => ['Share the draft', 'Fix the <banner>'], 'owner' => 'Maya Meetunit', 'due' => ''], ['text' => 'Old style item', 'owner' => '', 'due' => '2026-11-21'], ['text' => 'Third item', 'steps' => [], 'owner' => '', 'due' => '2026-11-19']]];
+    DB::update('meeting_transcripts', ['summary' => json_encode($sum), 'summary_status' => 'done', 'actions' => null], 'id=?', [$res['id']]);
+    $b = (string) http('GET', '/meetings/'.$res['id'])->body();
+    assert_true(str_contains($b, '<li>Fix the &lt;banner&gt;</li>') && str_contains($b, 'Create as one task') && str_contains($b, 'Select all'), 'steps, one task, select all');
+    http('POST', '/meetings/'.$res['id'].'/actions', ['items' => [0 => ['on' => '1', 'kind' => 'task', 'title' => 'Finish the portal home', 'assignee' => (string) $f['mate'], 'due' => '']]]);
+    $task = DB::first("SELECT * FROM tasks WHERE title='Finish the portal home'");
+    assert_true($task && str_starts_with($task['description'], "Steps:\n- Share the draft\n- Fix the <banner>\n\nFrom the meeting"), 'steps in the description');
+    http('POST', '/meetings/'.$res['id'].'/actions', ['one' => '1', 'items' => [1 => ['on' => '1', 'kind' => 'todo', 'title' => 'Portal rest', 'assignee' => '', 'due' => '2026-11-21'], 2 => ['on' => '1', 'kind' => 'todo', 'title' => 'Third item', 'assignee' => '', 'due' => '2026-11-19']]]);
+    $todo = DB::all("SELECT * FROM todos WHERE title LIKE 'Portal rest%' OR title='Third item'");
+    assert_true(count($todo) === 1 && str_contains($todo[0]['description'], '- Portal rest') && str_contains($todo[0]['description'], '- Third item') && $todo[0]['due_date'] === '2026-11-19', 'one to-do for both: '.json_encode($todo));
+    $acts = json_decode((string) DB::value('SELECT actions FROM meeting_transcripts WHERE id=?', [$res['id']]), true);
+    assert_eq([$acts[1][1], 'todo'], [$acts[2][1], $acts[1][0]], 'both items are done');
+    assert_true(Summarizer::run($res['id']), 'summary again');
+    $b = (string) http('GET', '/meetings/'.$res['id'])->body();
+    assert_true(str_contains($b, 'Created from an earlier summary') && str_contains($b, 'Finish the portal home') && str_contains($b, 'Create selected'), 'earlier tasks listed, new items open'); },
+
   'action items become project tasks (with task rights) or to-dos, once; assignees checked' => function () {
     $f = mt_fx(); mt_ai(true); act_as($f['mgr']);
     $res = MeetingService::ingest(['title' => 'Orbit Portal planning', 'text' => "Maya Meetunit: I will draft the API spec by 2026-11-25.\nKiran Meetunit: I will set up CI.", 'participants' => []], ['source' => 'paste', 'owner_id' => $f['mgr'], 'user' => mt_user($f['mgr']), 'project_id' => $f['orbit'], 'confirmed' => true]);
@@ -510,7 +545,7 @@ return [
     act_as($GLOBALS['ADMIN_ID']);
     $s = (string) http('GET', '/admin/settings/meetings')->body();
     assert_true(str_contains($s, 'Niyanta never records audio') && str_contains($s, '--meeting-mail') && str_contains($s, 'name="s[meetings.imap_password]"'), 'settings page with privacy copy and pipe help');
-    http('POST', '/admin/settings/meetings', ['s' => ['meetings.inbox_address' => 'notes@niyanta.example', 'meetings.imap_host' => 'imap.example.com', 'meetings.imap_port' => '993', 'meetings.imap_encryption' => 'ssl', 'meetings.imap_folder' => 'INBOX', 'meetings.imap_username' => 'notes', 'meetings.imap_password' => 'S3cret-imap', 'meetings.allowed_domains' => '', 'meetings.auto_create' => '1', 'meetings.summary_language' => 'same', 'meetings.retention_days' => '365', 'meetings.fireflies_key' => '']]);
+    http('POST', '/admin/settings/meetings', ['s' => ['meetings.inbox_address' => 'notes@niyanta.example', 'meetings.imap_host' => 'imap.example.com', 'meetings.imap_port' => '993', 'meetings.imap_encryption' => 'ssl', 'meetings.imap_folder' => 'INBOX', 'meetings.imap_username' => 'notes', 'meetings.imap_password' => 'S3cret-imap', 'meetings.allowed_domains' => '', 'meetings.auto_create' => '1', 'meetings.summary_language' => 'same', 'meetings.retention_days' => '365']]);
     assert_eq('S3cret-imap', Settings::get('meetings.imap_password'));
     assert_true(str_starts_with((string) DB::value("SELECT value FROM settings WHERE `key`='meetings.imap_password'"), 'enc:'), 'IMAP password stored encrypted');
     assert_true(Inbox::configured());

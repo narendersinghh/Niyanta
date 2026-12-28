@@ -352,6 +352,23 @@ async function main() {
   /* an older server (no heartbeat_slots): slots still go as POST /activity */
   t = make(); run(t, 4 * 60); await flush();
   ok(server.log.some(r => r.path === 'activity'), 'older server: activity is posted on its own');
+  t.stop();
+
+  /* 20. choosing a project or task while tracking moves the timer at once; the newest pick wins; a refusal goes back */
+  const PJ = [{ id: 3, name: 'A', tasks: [{ id: 4, title: 'T' }] }, { id: 5, name: 'B', tasks: [] }], sw = () => server.log.filter(r => r.path === 'switch').map(r => [r.json.project_id, r.json.task_id]);
+  t = make(); t.boot.projects = PJ; run(t, 5);
+  server.answer = (p, j) => (p === 'switch' ? Object.assign(JSON.parse(JSON.stringify(t.snap)), { running: { id: 9, started_at: iso(clock), elapsed: 0, idle_seconds: 0, project_id: j.project_id, task_id: j.task_id, device: os.hostname() } }) : null);
+  t.choose({ project_id: 3, task_id: null }); eq([t.ui().selection.project_id], [3], 'the window shows the pick at once'); await flush();
+  eq([sw(), t.snap.running.project_id, t.state], [[[3, null]], 3, 'tracking'], 'choosing a project switches the running timer without a button');
+  await t.choose({ project_id: 3, task_id: null }); eq(sw().length, 1, 'the same project again sends nothing');
+  t.choose({ project_id: 5, task_id: null }); t.choose({ project_id: 3, task_id: 4 }); await flush();
+  eq([sw().pop(), t.snap.running.task_id, t.selection], [[3, 4], 4, { project_id: 3, task_id: 4 }], 'quick picks one after another: the last one runs');
+  server.online = false; await t.choose({ project_id: 5, task_id: null }); await flush();
+  eq([t.snap.running.project_id, onDisk().filter(j => j.path === 'switch').length], [5, 1], 'offline: switched here, sent later'); t.queue.clear(); server.online = true; t.offline = false;
+  const post = t.api.post; t.api.post = async (p, j, o) => { if (p === 'switch') throw new ApiError('You cannot log time on that project.', 422); return post.call(t.api, p, j, o); };
+  await t.choose({ project_id: 3, task_id: null }); eq([t.snap.running.project_id, t.selection.project_id], [5, 5], 'refused by the server: the window goes back to the running project'); t.api.post = post;
+  await t.action('pause'); await flush(); server.log = []; server.answer = null; await t.choose({ project_id: 3, task_id: 4 }); eq(sw().length, 0, 'paused: only remembered');
+  await t.action('resume', {}); await flush(); eq(server.log.filter(r => r.path === 'resume').map(r => [r.json.project_id, r.json.task_id]), [[3, 4]], 'resume from the tray continues on the picked project');
   t.stop(); }
 
 main().catch(e => { bad++; console.error('FAIL ' + (e && e.stack || e)); }).then(() => {
