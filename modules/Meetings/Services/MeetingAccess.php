@@ -21,7 +21,7 @@ final class MeetingAccess {
     if (!($me = (int) ($u['id'] ?? 0)) || !Gate::allows('meetings.use', $u)) { return [[], []]; }
     if (isset(self::$teams[$me])) { return self::$teams[$me]; }
     $under = []; $role = []; $private = []; $peer = [];
-    foreach (DB::all("SELECT u.id, u.manager_id, r.slug, rp.permission AS lead FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.permission='meetings.use'") as $r) { $id = (int) $r['id']; $role[$id] = $r['slug']; $under[(int) $r['manager_id']][] = $id; if (in_array($r['slug'], ['super_admin', 'hr'], true)) { $private[] = $id; $peer[$id] = 1; } elseif ($r['lead'] && $r['slug'] !== 'employee') { $peer[$id] = 1; } }
+    foreach (DB::all("SELECT u.id, u.manager_id, r.slug, ".Gate::holdsSql().' AS lead FROM users u JOIN roles r ON r.id=u.role_id', ['meetings.use']) as $r) { $id = (int) $r['id']; $role[$id] = $r['slug']; $under[(int) $r['manager_id']][] = $id; if ($r['slug'] === 'super_admin' || Gate::hasRole(['id' => $id, 'role_slug' => $r['slug']], 'hr')) { $private[] = $id; $peer[$id] = 1; } elseif ($r['lead'] && ($r['slug'] !== 'employee' || Gate::extraRoles($id))) { $peer[$id] = 1; } }
     $team = []; $todo = [$me];
     while ($todo) { foreach ($under[array_pop($todo)] ?? [] as $id) { if ($id !== $me && !isset($team[$id]) && $role[$id] !== 'super_admin') { $team[$id] = 1; $todo[] = $id; } } }
     if (feature_on('projects')) { foreach (DB::column('SELECT DISTINCT pm.user_id FROM project_members pm JOIN projects p ON p.id=pm.project_id WHERE p.manager_id=?', [$me]) as $id) { if ((int) $id !== $me && !isset($peer[(int) $id])) { $team[(int) $id] = 1; } } }

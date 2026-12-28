@@ -26,7 +26,7 @@ final class SettingsController extends Controller {
     $data = $this->base($tab, $tabs[$tab][0].' · Settings') + ['fields' => SettingsSchema::fields($tab), 'sections' => SettingsSchema::sections($tab)];
     $data += match ($tab) {
       'overview' => ['health' => SystemHealth::snapshot(), 'counts' => DB::pairs('SELECT status, COUNT(*) FROM users GROUP BY status'), 'modulesOn' => count(array_filter(array_keys(Modules::all()), [Modules::class, 'enabled'])), 'lastCheck' => UpdateService::lastCheck()],
-      'users' => ['roles' => DB::all("SELECT r.name, r.slug, COUNT(u.id) AS n FROM roles r LEFT JOIN users u ON u.role_id=r.id AND u.status='active' GROUP BY r.id, r.name, r.slug ORDER BY r.id"), 'permCount' => (int) DB::value('SELECT COUNT(*) FROM permissions'),
+      'users' => ['roles' => DB::all("SELECT r.name, r.slug, COUNT(u.id) AS n FROM roles r LEFT JOIN users u ON u.status='active' AND ".\Core\Gate::roleSql()." GROUP BY r.id, r.name, r.slug ORDER BY r.id"), 'permCount' => (int) DB::value('SELECT COUNT(*) FROM permissions'),
         'sessions' => (int) DB::value("SELECT COUNT(*) FROM users WHERE status='active' AND id<>?", [$this->uid()]), 'failed' => $this->auditCount('auth.failed'), 'denied' => $this->auditCount('access.denied')],
       'features' => ['bundles' => Features::bundles(), 'raw' => DB::pairs("SELECT `key`, enabled FROM modules WHERE `key` LIKE 'feature:%'")],
       'email' => ['presets' => MailPresets::all()],

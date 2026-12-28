@@ -6,7 +6,7 @@ use Core\{DB, Gate, Modules};
 final class Team {
   private static array $cache = [];
 
-  public static function seesAll(array $u): bool { return in_array($u['role_slug'] ?? '', ['super_admin', 'hr'], true) || Gate::allows('attendance.manage', $u); }
+  public static function seesAll(array $u): bool { return ($u['role_slug'] ?? '') === 'super_admin' || Gate::hasRole($u, 'hr') || Gate::allows('attendance.manage', $u); }
 
   /** User ids in this user's team (excluding self), or null when unrestricted. */
   public static function memberIds(array $u): ?array {
