@@ -77,7 +77,7 @@ final class DocFacts {
 
   private static function exit(): array {
     if (!feature_on('employees')) { return ['Joining and leaving', []]; }
-    return ['Joining and leaving', ['New people get an onboarding checklist in Niyanta (documents to hand in, policies to read and sign).', 'People who leave get an exit checklist in Niyanta (handover, return of equipment, documents).', self::on('hr.exit_auto_deactivate', true) ? 'The Niyanta account is switched off automatically at the end of the last working day.' : 'The Niyanta account is switched off by HR after the last working day.', 'The length of the notice period is not set in Niyanta.']]; }
+    return ['Joining and leaving', ['New people get an onboarding checklist in Niyanta (documents to hand in, policies to read, agreements to sign).', 'People who leave get an exit checklist in Niyanta (handover, return of equipment, documents).', self::on('hr.exit_auto_deactivate', true) ? 'The Niyanta account is switched off automatically at the end of the last working day.' : 'The Niyanta account is switched off by HR after the last working day.', 'The length of the notice period is not set in Niyanta.']]; }
 
   private static function data(): array {
     return ['Accounts and data', ['Passwords need at least '.max(8, (int) Settings::get('security.password_min_length', 8)).' characters with letters and numbers.', 'A person is signed out of the web app after a time without activity.', 'Files, documents and screenshots in Niyanta are private and can be opened only by people with the right access.', 'Important changes in Niyanta are kept in an audit log.']]; } }

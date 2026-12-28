@@ -148,27 +148,25 @@ return [
     assert_eq('done', onb_task($pid, 'IT setup')['status'], 'HR ticks IT task');
     onb_post('/hr/process-tasks/'.onb_task($pid, 'Previous employment relieving letter')['id'].'/skip');
     assert_eq('skipped', onb_task($pid, 'Previous employment relieving letter')['status'], 'not needed'); },
-  'signed company document: download, sign, upload; completes the sign task' => function () {
+  'onboarding sign task with a company document: upload in the task, reviewed by HR' => function () {
     ['hr' => $hr, 'emp' => $emp, 'other' => $other] = onb_fixture();
     act_as($hr);
-    onb_post('/hr/documents', ['title' => 'NDA 2026', 'category' => 'policy', 'requires_signature' => '1'], true, 'nda.pdf');
+    onb_post('/hr/documents', ['title' => 'NDA 2026', 'category' => 'policy'], true, 'nda.pdf');
     $doc = DB::first("SELECT * FROM company_documents WHERE title='NDA 2026'");
-    assert_eq(1, (int) $doc['requires_signature'], 'signature flag saved');
     $pid = (int) onb_proc($emp)['id'];
     onb_post("/hr/processes/$pid/tasks", ['title' => 'Sign the NDA', 'task_type' => 'sign', 'owner' => 'employee', 'company_doc_id' => $doc['id']]);
     $t = onb_task($pid, 'Sign the NDA');
     assert_eq((int) $doc['id'], (int) $t['company_doc_id']);
     act_as($emp);
-    onb_post('/hr/documents/'.$doc['id'].'/sign', [], true, 'nda-signed.pdf');
+    onb_post('/hr/process-tasks/'.$t['id'].'/upload', [], true, 'nda-signed.pdf');
     $up = DB::first('SELECT * FROM hr_uploads WHERE company_doc_id=? AND user_id=?', [$doc['id'], $emp]);
-    assert_true($up && $up['status'] === 'pending' && !$up['task_id'], 'signed copy stored for the document');
+    assert_true($up && $up['status'] === 'pending' && (int) $up['task_id'] === (int) $t['id'], 'signed copy stored for the task');
     assert_eq('submitted', onb_task($pid, 'Sign the NDA')['status'], 'sign task waits for review');
     assert_true(ProcessService::canViewUpload((int) $up['id'], DB::first('SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$emp])), 'employee sees own signed copy');
     act_as($other);
     assert_eq(403, http('GET', '/files/'.$up['file_id'])->status(), 'others cannot download a signed copy');
     assert_eq(200, http('GET', '/hr/documents')->status(), 'documents page');
     act_as($hr);
-    assert_true(str_contains(http('GET', '/hr/documents')->body(), 'Signed copies'), 'HR sees who signed');
     onb_post('/hr/uploads/'.$up['id'].'/review', ['decision' => 'approve']);
     assert_eq('done', onb_task($pid, 'Sign the NDA')['status'], 'approved signature completes the task'); },
   'pause blocks uploads; cancel keeps data; remove only without files; reopen' => function () {

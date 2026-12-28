@@ -89,7 +89,7 @@ final class ProcessService {
     $tasks = DB::all('SELECT t.*, d.name AS done_by_name FROM hr_process_tasks t LEFT JOIN users d ON d.id=t.done_by WHERE t.process_id=? ORDER BY t.position, t.id', [(int) $p['id']]);
     $ids = array_map('intval', array_column($tasks, 'id'));
     $docIds = array_values(array_unique(array_filter(array_map('intval', array_column($tasks, 'company_doc_id')))));
-    $docs = $docIds ? array_column(DB::all('SELECT d.id, d.title, d.source, d.status, d.file_id, d.requires_ack, d.requires_signature, f.original_name FROM company_documents d LEFT JOIN files f ON f.id=d.file_id WHERE d.id IN '.DB::in($docIds), $docIds), null, 'id') : [];
+    $docs = $docIds ? array_column(DB::all('SELECT d.id, d.title, d.source, d.status, d.file_id, d.requires_ack, f.original_name FROM company_documents d LEFT JOIN files f ON f.id=d.file_id WHERE d.id IN '.DB::in($docIds), $docIds), null, 'id') : [];
     $ups = [];
     if ($ids) {
       $sql = 'SELECT h.*, f.size, f.mime, ub.name AS uploader, rb.name AS reviewer FROM hr_uploads h LEFT JOIN files f ON f.id=h.file_id LEFT JOIN users ub ON ub.id=h.uploaded_by LEFT JOIN users rb ON rb.id=h.reviewed_by WHERE h.task_id IN '.DB::in($ids);
@@ -284,21 +284,6 @@ final class ProcessService {
     $name = (string) DB::value('SELECT name FROM users WHERE id=?', [$emp]);
     if ($provide) { Notify::user($emp, 'HR added a document for you: '.$task['title'], 'Open your '.strtolower(self::KINDS[$p['kind']]).' to download it.', '/hr/processes/'.$p['id'], true, 'download'); }
     elseif ($me === $emp) { self::notifyModerators($emp, $name.' uploaded: '.$task['title'], 'Please review the file.', '/hr/processes/'.$p['id'].'#task-'.$task['id']); }
-    return $id; }
-
-  /** Signed copy of a company document uploaded from the documents page. */
-  public static function addSignature(array $doc, array $file): int {
-    if (!(int) $doc['requires_signature']) { throw new ValidationException(['file' => 'This document does not need a signed copy.']); }
-    $me = self::me();
-    $id = DB::transaction(static function () use ($doc, $file, $me): int {
-      $id = DB::insert('hr_uploads', ['user_id' => $me, 'company_doc_id' => (int) $doc['id'], 'purpose' => 'submission', 'uploaded_by' => $me, 'status' => 'pending', 'created_at' => self::now()]);
-      $fid = Storage::attach($file, 'hr', 'hr_upload', $id, 'signed_doc', self::EXT);
-      DB::update('hr_uploads', ['file_id' => $fid, 'original_name' => DB::value('SELECT original_name FROM files WHERE id=?', [$fid])], 'id=?', [$id]);
-      self::recalcFor(['task_id' => null, 'company_doc_id' => (int) $doc['id'], 'user_id' => $me]);
-      Audit::log('hr.company_doc.sign', 'company_doc', (int) $doc['id'], ['upload_id' => $id]);
-      return $id; });
-    $name = (string) DB::value('SELECT name FROM users WHERE id=?', [$me]);
-    foreach (self::moderatorIds($me, true) as $uid) { Notify::user($uid, $name.' uploaded a signed copy: '.$doc['title'], 'Please review the signed document.', '/hr/documents#doc-'.$doc['id'], false, 'file-text'); }
     return $id; }
 
   /** HR approves or rejects a submitted file. */

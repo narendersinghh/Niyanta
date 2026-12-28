@@ -13,7 +13,7 @@ final class CompanyDocs {
   /** A document counts as new for people who have not opened it for this many days. */
   public const NEW_DAYS = 30;
   /** Read by everyone who may see company documents; the working copy columns are left out so they cannot leak. */
-  public const COLS = 'd.id, d.title, d.category, d.source, d.status, d.description, d.file_id, d.requires_ack, d.requires_signature, d.version, d.published_at, d.created_by, d.created_at, d.updated_at, d.draft_at, d.draft_rev';
+  public const COLS = 'd.id, d.title, d.category, d.source, d.status, d.description, d.file_id, d.requires_ack, d.version, d.published_at, d.created_by, d.created_at, d.updated_at, d.draft_at, d.draft_rev';
 
   public static function canManage(?array $u = null): bool { return Gate::allows('hr.company_docs.manage', $u); }
 
@@ -60,31 +60,30 @@ final class CompanyDocs {
 
   /**
    * Make the working copy the published document. A changed title or text makes a new version (kept in the history); other changes do not.
-   * $o: requires_ack, requires_signature, notify, reset_acks, note. Returns ['version' =>, 'new' => bool, 'first' => bool, 'reset' => bool].
+   * $o: requires_ack, notify, reset_acks, note. Returns ['version' =>, 'new' => bool, 'first' => bool, 'reset' => bool].
    */
   public static function publish(array $d, array $o, int $uid): array {
     $id = (int) $d['id']; $w = self::working($d); $now = date('Y-m-d H:i:s');
     $last = (int) DB::value('SELECT MAX(version) FROM company_document_versions WHERE document_id=?', [$id]);
     $first = !$last; $new = $first || $w['html'] !== (string) $d['body_html'] || $w['title'] !== $d['title'] && $d['status'] === 'published' || $d['status'] === 'draft' && self::changedSince($id, $last, $w);
-    $v = $new ? $last + 1 : $last; $ack = (int) !empty($o['requires_ack']); $sign = (int) !empty($o['requires_signature']); $reset = $ack && !$first && !empty($o['reset_acks']);
-    DB::transaction(static function () use ($id, $d, $w, $o, $uid, $now, $first, $new, $v, $ack, $sign, $reset): void {
+    $v = $new ? $last + 1 : $last; $ack = (int) !empty($o['requires_ack']); $reset = $ack && !$first && !empty($o['reset_acks']);
+    DB::transaction(static function () use ($id, $d, $w, $o, $uid, $now, $first, $new, $v, $ack, $reset): void {
       $ok = DB::update('company_documents', ['title' => $w['title'], 'category' => $w['category'], 'description' => $w['description'], 'status' => 'published', 'body_html' => $w['html'], 'body_text' => Html::text($w['html']), 'version' => $v, 'published_at' => $new || !$d['published_at'] ? $now : $d['published_at'],
-        'draft_html' => null, 'draft_meta' => null, 'draft_rev' => (int) $d['draft_rev'] + 1, 'draft_at' => null, 'draft_by' => null, 'requires_ack' => $ack, 'requires_signature' => $sign, 'updated_at' => $now], 'id=? AND draft_rev=?', [$id, (int) $d['draft_rev']]);
+        'draft_html' => null, 'draft_meta' => null, 'draft_rev' => (int) $d['draft_rev'] + 1, 'draft_at' => null, 'draft_by' => null, 'requires_ack' => $ack, 'updated_at' => $now], 'id=? AND draft_rev=?', [$id, (int) $d['draft_rev']]);
       if (!$ok) { throw new \Core\ValidationException(['body' => 'Someone else changed this document just now. Open it again and check before publishing.']); }
       if ($new) { DB::insert('company_document_versions', ['document_id' => $id, 'version' => $v, 'title' => $w['title'], 'description' => $w['description'], 'body_html' => $w['html'], 'note' => mb_substr(trim((string) ($o['note'] ?? '')), 0, 255) ?: null, 'user_id' => $uid, 'created_at' => $now]); }
       if ($reset) { DB::delete('company_document_acks', 'document_id=?', [$id]); }
-      Audit::log('hr.company_doc.publish', 'company_doc', $id, ['title' => $w['title'], 'category' => $w['category'], 'version' => $v, 'requires_ack' => $ack, 'requires_signature' => $sign, 'acks_reset' => $reset]); });
+      Audit::log('hr.company_doc.publish', 'company_doc', $id, ['title' => $w['title'], 'category' => $w['category'], 'version' => $v, 'requires_ack' => $ack, 'acks_reset' => $reset]); });
     DocPdf::forget($id);
-    if ($reset || !empty($o['notify']) && ($new || $d['status'] === 'draft')) { self::tell($id, $w['title'], $first, $ack, $sign, $reset); }
+    if ($reset || !empty($o['notify']) && ($new || $d['status'] === 'draft')) { self::tell($id, $w['title'], $first, $ack, $reset); }
     return ['version' => $v, 'new' => $new, 'first' => $first, 'reset' => $reset]; }
 
   /** For a document that was taken offline: does the working copy differ from the last version? */
   private static function changedSince(int $id, int $version, array $w): bool { $l = DB::first('SELECT title, body_html FROM company_document_versions WHERE document_id=? AND version=?', [$id, $version]); return !$l || $l['title'] !== $w['title'] || $l['body_html'] !== $w['html']; }
 
-  private static function tell(int $id, string $title, bool $first, int $ack, int $sign, bool $reset): void {
+  private static function tell(int $id, string $title, bool $first, int $ack, bool $reset): void {
     [$t, $b] = match (true) {
       $reset => ['Updated: ', 'This document was updated. Please read it again and acknowledge.'],
-      $first && (bool) $sign => ['Please sign: ', 'Download the document, sign it and upload the signed copy.'],
       $first && (bool) $ack => ['Please read: ', 'A new company document needs your acknowledgement.'],
       $first => ['New document: ', 'A new company document was published.'],
       default => ['Updated: ', 'There is a new version of this company document.'] };
@@ -96,7 +95,7 @@ final class CompanyDocs {
     DB::update('company_documents', ['draft_html' => null, 'draft_meta' => null, 'draft_rev' => (int) $d['draft_rev'] + 1, 'draft_at' => null, 'draft_by' => null], 'id=?', [(int) $d['id']]);
     Audit::log('hr.company_doc.discard', 'company_doc', (int) $d['id'], ['title' => $d['title']]); }
 
-  /** Take a published document offline: it becomes a draft again (versions, acknowledgements and signed copies stay). */
+  /** Take a published document offline: it becomes a draft again (versions and acknowledgements stay). */
   public static function unpublish(array $d, int $uid): void {
     $w = self::working($d);
     DB::update('company_documents', ['title' => $w['title'], 'category' => $w['category'], 'description' => $w['description'], 'status' => 'draft', 'draft_html' => $w['html'], 'draft_meta' => null, 'draft_rev' => (int) $d['draft_rev'] + 1, 'draft_at' => date('Y-m-d H:i:s'), 'draft_by' => $uid], 'id=?', [(int) $d['id']]);
@@ -116,7 +115,7 @@ final class CompanyDocs {
     if ($d['status'] !== 'published' || Auth::impersonator()) { return; }
     DB::query('INSERT INTO company_document_reads (document_id, user_id, version, read_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE version=VALUES(version), read_at=VALUES(read_at)', [(int) $d['id'], $uid, (int) $d['version'], date('Y-m-d H:i:s')]); }
 
-  /** One status word for the viewer: [key, label, colour]. $d needs my_ack, my_sign (signed copy sent), read_at and read_version. */
+  /** One status word for the viewer: [key, label, colour]. $d needs my_ack, read_at and read_version. */
   public static function status(array $d): array {
     if ($d['status'] === 'draft') { return ['draft', 'Draft', 'gray']; }
     if ((int) $d['requires_ack'] && !$d['my_ack']) { return ['todo', 'To read', 'lemon']; }
@@ -124,6 +123,18 @@ final class CompanyDocs {
     if ($d['read_at'] && (int) $d['read_version'] < (int) $d['version'] && !$d['my_ack']) { return ['new', 'Updated', 'sky']; }
     if ($d['read_at'] || $d['my_ack']) { return ['read', 'Read', 'mint']; }
     return $since && strtotime((string) $since) > time() - self::NEW_DAYS * 86400 ? ['new', 'New', 'lav'] : ['none', '', '']; }
+
+  /** Who a person can contact when they disagree with a document: [key => [label, names, [user ids]]]. Never themselves, only active accounts. */
+  public static function contacts(array $u): array {
+    $m = !empty($u['manager_id']) && (int) $u['manager_id'] !== (int) $u['id'] ? DB::first("SELECT id, name FROM users WHERE id=? AND status='active'", [(int) $u['manager_id']]) : null;
+    $a = DB::pairs("SELECT u.id, u.name FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug='super_admin' AND u.status='active' AND u.id<>? ORDER BY u.name", [(int) $u['id']]);
+    return array_filter(['manager' => $m ? ['My manager', $m['name'], [(int) $m['id']]] : null, 'admin' => $a ? ['Admin', implode(', ', $a), array_map('intval', array_keys($a))] : null]); }
+
+  /** Send a disagreement to the chosen people. The activity log keeps who was contacted, never the message. */
+  public static function contact(array $d, array $u, string $to, array $ids, string $message): void {
+    $url = $d['source'] === 'written' ? '/hr/documents/'.$d['id'] : '/hr/documents#doc-'.$d['id'];
+    foreach ($ids as $id) { Notify::user($id, $u['name'].' disagrees with: '.$d['title'], $message, $url, false, 'message'); }
+    Audit::log('hr.company_doc.contact', 'company_doc', (int) $d['id'], ['title' => $d['title'], 'to' => $to]); }
 
   /** Headings with anchors: [html with ids, [[level, id, text], ...]]. */
   public static function toc(string $html): array {

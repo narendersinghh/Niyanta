@@ -26,7 +26,6 @@
 .cd-prog .progress{width:70px;height:6px;flex:none}
 .cd-do{display:flex;gap:.35rem;align-items:center;flex:none;flex-wrap:wrap;justify-content:flex-end;padding-top:5px}
 .cd-do form,.cd-acts form{margin:0}
-.cd-mine{margin-top:10px}
 .cd-peek .modal-head{gap:1rem;align-items:flex-start}
 .cd-peek .modal-body{max-height:min(66vh,760px)}
 .cd-peek-foot{display:flex;gap:.6rem;justify-content:flex-end;flex-wrap:wrap;padding:14px 24px 20px;border-top:1px solid var(--border)}
@@ -66,8 +65,8 @@
 .cd-step form{margin:0}
 .cd-step-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--lemon-s);color:var(--lemon-d);flex:none}
 .cd-step-ic.ok{background:var(--mint-s);color:var(--mint-d)}
-.cd-step .cd-sign{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:10px}
-.cd-sign input{flex:1 1 220px;min-width:0}
+.cd-step-ic.ask{background:var(--sky-s);color:var(--sky-d)}
+.cd-to{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}.cd-to legend{padding:0;margin-bottom:6px;font-size:.84rem;font-weight:650}.cd-to label{flex:1 1 190px;min-width:0;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:14px;cursor:pointer}.cd-to label:has(:checked){border-color:var(--primary);background:var(--lav-s)}.cd-to input{margin:3px 0 0;flex:none;width:auto}.cd-to span{min-width:0}.cd-to b,.cd-to small{display:block;overflow-wrap:anywhere}.cd-to b{font-size:.88rem}.cd-to small{color:var(--muted);font-size:.78rem}
 /* editor page */
 .cd-edit{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
 .cd-side{display:flex;flex-direction:column;gap:16px;position:sticky;top:86px;min-width:0}

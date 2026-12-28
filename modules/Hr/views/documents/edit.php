@@ -42,7 +42,6 @@ $open = substr_count(mb_strtolower($w['html']), $confirm); $changes = $live && $
     <?php if ($v): ?><div class="field"><label for="cd-note">What changed?</label><input id="cd-note" type="text" name="note" maxlength="255" placeholder="e.g. New rule for half days"><div class="hint">Shown with the document and in the history.</div></div><?php endif ?>
     <label class="check"><input type="checkbox" name="requires_ack" value="1"<?= checked($d['requires_ack'] ?? 0) ?> data-cd-ack> <span>Everyone confirms “I have read this”</span></label>
     <?php if ($v): ?><label class="check cd-sub" data-cd-reset<?= ($d['requires_ack'] ?? 0) ? '' : ' hidden' ?>><input type="checkbox" name="reset_acks" value="1"> <span>Ask everyone to read it again<?= $acks ? ' ('.(int) $acks.' already confirmed)' : '' ?></span></label><?php endif ?>
-    <label class="check"><input type="checkbox" name="requires_signature" value="1"<?= checked($d['requires_signature'] ?? 0) ?>> <span>Everyone signs it and uploads the signed copy</span></label>
     <label class="check"><input type="checkbox" name="notify" value="1" checked> <span>Tell the team in Niyanta</span></label>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('send', 'sm') ?> Publish</button></div>
   </form></dialog>

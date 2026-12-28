@@ -1,11 +1,11 @@
 <?php
 namespace Modules\Hr\Controllers;
-use Core\{Audit, Controller, DB, Gate, Notify, Response, Storage, ValidationException};
+use Core\{Audit, Auth, Controller, DB, Gate, Notify, Response, Storage, ValidationException};
 use Modules\Hr\Services\{CompanyDocs, DocPdf, DocWriter, ProcessService};
 
 /**
- * Company-wide documents (policies, handbook, forms): everyone with hr.company_docs.view reads them, HR publishes; optional read acknowledgement and
- * signed copy (download, sign, upload; HR reviews). Documents are written in Niyanta (DocEditorController, served as a page and a PDF) or uploaded.
+ * Company-wide documents (policies, handbook, forms): everyone with hr.company_docs.view reads them, HR publishes; optional read acknowledgement;
+ * whoever disagrees can contact their manager or an admin. Documents are written in Niyanta (DocEditorController, served as a page and a PDF) or uploaded.
  */
 final class CompanyDocController extends Controller {
   public const CATS = ['policy' => ['Policy', 'shield', 'lav'], 'handbook' => ['Handbook', 'book', 'mint'], 'forms' => ['Forms & templates', 'clipboard', 'lemon'], 'benefits' => ['Benefits', 'gift', 'pink'], 'other' => ['Other', 'folder', 'sky']];
@@ -28,7 +28,7 @@ final class CompanyDocController extends Controller {
       $ackDocs = array_map('intval', array_column(array_filter($docs, static fn ($d) => (int) $d['requires_ack'] === 1 && $d['status'] === 'published'), 'id'));
       if ($ackDocs) { foreach (DB::all('SELECT document_id, user_id, acknowledged_at FROM company_document_acks WHERE document_id IN '.DB::in($ackDocs), $ackDocs) as $a) { if (isset($audience[(int) $a['user_id']])) { $progress[(int) $a['document_id']][(int) $a['user_id']] = $a['acknowledged_at']; } } } }
     return $this->view('hr::documents/index', ['title' => 'Company documents', 'docs' => $docs, 'cats' => self::CATS, 'cat' => $cat, 'q' => $q, 'show' => $show, 'counts' => $counts, 'n' => $n, 'manage' => $manage, 'progress' => $progress, 'audience' => $audience, 'super' => $super = $manage && DocWriter::allowed(), 'ai' => $super ? DocWriter::status() : [false, null],
-      'styles' => ['css/hr.css', 'css/editor.css', 'css/docs.css'], 'scripts' => ['js/hr.js', 'js/docs.js']] + $this->signatures($docs, $uid, $manage)); }
+      'styles' => ['css/hr.css', 'css/editor.css', 'css/docs.css'], 'scripts' => ['js/hr.js', 'js/docs.js']] + ['contacts' => Auth::impersonator() ? [] : CompanyDocs::contacts($this->user())]); }
 
   /** Reading page of a written document. Managers can look at the working copy (?draft=1). ?peek=1 answers with the text for the quick view. */
   public function show(int $id): Response {
@@ -43,7 +43,7 @@ final class CompanyDocController extends Controller {
     [$html, $toc] = CompanyDocs::toc($w['html']);
     $ack = (int) $d['requires_ack'] ? DB::value('SELECT acknowledged_at FROM company_document_acks WHERE document_id=? AND user_id=?', [$id, $uid]) : null;
     return $this->view('hr::documents/show', ['title' => $w['title'], 'd' => $d, 'w' => $w, 'html' => $html, 'toc' => $toc, 'draft' => $draft, 'pdf' => $pdf, 'ack' => $ack, 'manage' => $manage, 'cats' => self::CATS, 'pageUrl' => '/hr/documents/'.$id, 'note' => $d['version'] && !$draft ? DB::value('SELECT note FROM company_document_versions WHERE document_id=? AND version=?', [$id, (int) $d['version']]) : null,
-      'styles' => ['css/hr.css', 'css/editor.css', 'css/docs.css'], 'scripts' => ['js/docs.js']] + ($draft ? ['mySigs' => []] : $this->signatures([$d], $uid, false))); }
+      'styles' => ['css/hr.css', 'css/editor.css', 'css/docs.css'], 'scripts' => ['js/docs.js']] + ['contacts' => $draft || Auth::impersonator() ? [] : CompanyDocs::contacts($this->user())]); }
 
   /** PDF in the browser, or as a download (?download=1). Uploaded documents open their file. Managers: ?draft=1 working copy, ?v=N an older version. */
   public function pdf(int $id): Response {
@@ -68,21 +68,9 @@ final class CompanyDocController extends Controller {
     if ($down) { Audit::logLimited('hr.company_doc.download', 'company_doc', $id, ['title' => $d['title'], 'version' => (int) $d['version']]); }
     return Response::file(DocPdf::path($d), DocPdf::name($d['title'], (int) $d['version']), 'application/pdf', !$down); }
 
-  /** Signed copies: the viewer's own per document, and (managers) everyone's, with pending deletion requests. */
-  private function signatures(array $docs, int $uid, bool $manage): array {
-    $ids = array_map('intval', array_column(array_filter($docs, static fn ($d) => (int) ($d['requires_signature'] ?? 0) === 1), 'id'));
-    if (!$ids) { return ['mySigs' => [], 'allSigs' => [], 'sigReqs' => []]; }
-    $base = 'SELECT h.*, f.size, ub.name AS uploader, rb.name AS reviewer, u.name AS emp_name, u.avatar AS emp_avatar FROM hr_uploads h LEFT JOIN files f ON f.id=h.file_id LEFT JOIN users ub ON ub.id=h.uploaded_by LEFT JOIN users rb ON rb.id=h.reviewed_by JOIN users u ON u.id=h.user_id WHERE h.purpose=\'submission\' AND h.company_doc_id IN '.DB::in($ids);
-    $mine = []; $all = [];
-    foreach (DB::all($base.' AND h.user_id=? ORDER BY h.id DESC', [...$ids, $uid]) as $r) { $mine[(int) $r['company_doc_id']][] = $r; }
-    if ($manage) { foreach (DB::all($base.' ORDER BY h.id DESC', $ids) as $r) { $all[(int) $r['company_doc_id']][(int) $r['user_id']][] = $r; } }
-    $upIds = array_map('intval', array_merge(array_column(array_merge(...array_values($mine ?: [[]])), 'id'), $manage ? array_column(array_merge(...array_map(static fn ($u) => array_merge(...array_values($u)), array_values($all ?: [[[]]]))), 'id') : []));
-    $reqs = $upIds ? array_column(DB::all("SELECT r.*, u.name AS requester FROM hr_delete_requests r LEFT JOIN users u ON u.id=r.requested_by WHERE r.status='pending' AND r.upload_id IN ".DB::in($upIds), $upIds), null, 'upload_id') : [];
-    return ['mySigs' => $mine, 'allSigs' => $all, 'sigReqs' => $reqs]; }
-
   private function data(): array {
-    $d = $this->validate(['title' => 'required|max:190', 'category' => 'required|in:'.implode(',', array_keys(self::CATS)), 'description' => 'nullable|max:2000', 'requires_ack' => 'boolean', 'requires_signature' => 'boolean'], ['requires_ack' => 'Acknowledgement', 'requires_signature' => 'Signature']);
-    $d['requires_ack'] = (int) (bool) $d['requires_ack']; $d['requires_signature'] = (int) (bool) $d['requires_signature'];
+    $d = $this->validate(['title' => 'required|max:190', 'category' => 'required|in:'.implode(',', array_keys(self::CATS)), 'description' => 'nullable|max:2000', 'requires_ack' => 'boolean'], ['requires_ack' => 'Acknowledgement']);
+    $d['requires_ack'] = (int) (bool) $d['requires_ack'];
     return $d; }
 
   public function store(): Response {
@@ -91,9 +79,9 @@ final class CompanyDocController extends Controller {
     $id = DB::transaction(function () use ($d, $file): int {
       $id = DB::insert('company_documents', $d + ['created_by' => $this->uid(), 'created_at' => date('Y-m-d H:i:s')]);
       DB::update('company_documents', ['file_id' => Storage::attach($file, 'hr', 'company_doc', $id, 'company_doc')], 'id=?', [$id]);
-      Audit::log('hr.company_doc.create', 'company_doc', $id, ['title' => $d['title'], 'category' => $d['category'], 'requires_ack' => $d['requires_ack'], 'requires_signature' => $d['requires_signature']]);
+      Audit::log('hr.company_doc.create', 'company_doc', $id, ['title' => $d['title'], 'category' => $d['category'], 'requires_ack' => $d['requires_ack']]);
       return $id; });
-    if (($d['requires_ack'] || $d['requires_signature']) && $this->request->input('notify')) { Notify::permission('hr.company_docs.view', ($d['requires_signature'] ? 'Please sign: ' : 'Please read: ').$d['title'], $d['requires_signature'] ? 'Download the document, sign it and upload the signed copy.' : 'A new company document needs your acknowledgement.', '/hr/documents'.($d['requires_signature'] ? '#doc-'.$id : '?show=pending')); }
+    if ($d['requires_ack'] && $this->request->input('notify')) { Notify::permission('hr.company_docs.view', 'Please read: '.$d['title'], 'A new company document needs your acknowledgement.', '/hr/documents?show=pending'); }
     $this->flash('“'.$d['title'].'” published.');
     return $this->redirect('/hr/documents#doc-'.$id); }
 
@@ -108,7 +96,7 @@ final class CompanyDocController extends Controller {
       if ($file) { $d['file_id'] = Storage::attach($file, 'hr', 'company_doc', $id, 'company_doc'); }
       DB::update('company_documents', $d, 'id=?', [$id]);
       if ($reset) { DB::delete('company_document_acks', 'document_id=?', [$id]); }
-      Audit::log('hr.company_doc.update', 'company_doc', $id, ['title' => $d['title'], 'category' => $d['category'], 'requires_ack' => $d['requires_ack'], 'requires_signature' => $d['requires_signature'], 'file_replaced' => (bool) $file, 'acks_reset' => $reset]); });
+      Audit::log('hr.company_doc.update', 'company_doc', $id, ['title' => $d['title'], 'category' => $d['category'], 'requires_ack' => $d['requires_ack'], 'file_replaced' => (bool) $file, 'acks_reset' => $reset]); });
     if ($file && $doc['file_id']) { Storage::remove((int) $doc['file_id']); }
     if ($reset) { Notify::permission('hr.company_docs.view', 'Updated: '.$d['title'], 'This document was updated. Please read it again and acknowledge.', '/hr/documents?show=pending'); }
     $this->flash('Document updated'.($file ? ' with the new file' : '').($reset ? ', everyone has been asked to acknowledge again.' : '.'));
@@ -130,14 +118,13 @@ final class CompanyDocController extends Controller {
     $this->flash('Thanks, your acknowledgement of “'.$doc['title'].'” was recorded.');
     return $this->back(); }
 
-  /** Upload the signed copy of a document that requires a signature; HR reviews it (approve / reject). */
-  public function sign(int $id): Response {
-    $doc = $this->published($id);
-    $file = $this->request->file('file') ?? throw new ValidationException(['file' => 'Choose the signed copy to upload.']);
-    ProcessService::addSignature($doc, $file);
-    $min = ProcessService::selfDeleteMinutes();
-    $this->flash('Signed copy uploaded. HR will review it.'.($min ? ' You can delete it yourself for the next '.$min.' minutes.' : ''));
-    return $this->redirect($doc['source'] === 'written' && $this->request->str('from') === 'page' ? '/hr/documents/'.$id : '/hr/documents#doc-'.$id); }
+  /** "I disagree": a message to the person's manager or the admins. */
+  public function contact(int $id): Response {
+    $doc = $this->published($id); $u = $this->user(); $to = CompanyDocs::contacts($u);
+    $d = $this->validate(['to' => 'required|in:'.implode(',', array_keys($to) ?: ['-']), 'message' => 'required|max:900'], ['to' => 'Send to', 'message' => 'Message']);
+    CompanyDocs::contact($doc, $u, $d['to'], $to[$d['to']][2], $d['message']);
+    $this->flash('Your message was sent to '.$to[$d['to']][1].'.');
+    return $this->back(); }
 
   private function published(int $id): array { return DB::first("SELECT * FROM company_documents WHERE id=? AND status='published'", [$id]) ?? $this->abort(404, 'Document not found.'); }
 

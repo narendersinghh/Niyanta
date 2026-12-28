@@ -7,6 +7,8 @@ if($("[data-print-now]"))addEventListener("load",()=>setTimeout(()=>print(),300)
 const peek=$("#cd-peek");if(peek){const T=$("[data-cd-peek-t]",peek),M=$("[data-cd-peek-m]",peek),B=$("[data-cd-peek-b]",peek),U=$("[data-cd-peek-url]",peek),P=$("[data-cd-peek-pdf]",peek);let turn=0;
 d.addEventListener("click",e=>{const b=e.target.closest("[data-cd-peek]");if(!b)return;const me=++turn,row=b.closest(".cd-row");T.textContent=row?$(".cd-name a,.cd-name b",row).textContent:"";M.textContent="Loading…";B.innerHTML="";P.hidden=true;U.href=N.url("hr/documents/"+b.dataset.cdPeek);peek.showModal();
 N.req("hr/documents/"+b.dataset.cdPeek+"?peek=1").then(j=>{if(me!==turn)return;T.textContent=j.title;M.textContent=j.meta;B.innerHTML=j.html||'<p class="muted">Nothing written yet.</p>';B.parentNode.scrollTop=0;U.href=j.url;P.hidden=!j.pdf;if(j.pdf)P.href=j.pdf}).catch(x=>{if(me===turn)M.textContent=x.message})})}
+/* ---- contact manager or admin ---- */
+const ct=$("#cd-contact");if(ct)d.addEventListener("click",e=>{const b=e.target.closest("[data-cd-contact]");if(!b)return;$("form",ct).action=N.url("hr/documents/"+b.dataset.cdContact+"/contact");$("[data-cd-contact-doc]",ct).textContent=b.dataset.title;ct.showModal();$("textarea",ct).focus()});
 /* ---- table of contents ---- */
 const toc=$("[data-cd-toc]");if(toc){if(innerWidth<=1100)toc.open=false;const L=$$("nav a",toc),H=L.map(a=>d.getElementById(a.hash.slice(1)));let raf=0;
 const mark=()=>{raf=0;let k=0;H.forEach((h,i)=>{if(h&&h.getBoundingClientRect().top<130)k=i});L.forEach((a,i)=>a.classList.toggle("on",i===k))};

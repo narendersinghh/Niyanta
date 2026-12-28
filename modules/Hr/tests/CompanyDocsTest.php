@@ -103,12 +103,24 @@ return [
     http('POST', "/hr/documents/$id/publish", ['rev' => (int) cdoc_row($id)['draft_rev']]); assert_eq(['published', 2], [cdoc_row($id)['status'], (int) cdoc_row($id)['version']], 'back online, same version');
     http('POST', "/hr/documents/$id/delete"); assert_true(!DB::value('SELECT 1 FROM company_documents WHERE id=?', [$id])); },
 
-  'nobody confirms, signs or reads for somebody else while logged in as them' => function () {
-    ['hr' => $hr, 'emp' => $emp] = cdoc_fx(); $id = cdoc_make($hr, 'Heron policy', '<p>Heron</p>', ['requires_ack' => 1, 'requires_signature' => 1]);
+  'nobody confirms, writes or reads for somebody else while logged in as them' => function () {
+    ['hr' => $hr, 'emp' => $emp] = cdoc_fx(); $id = cdoc_make($hr, 'Heron policy', '<p>Heron</p>', ['requires_ack' => 1]);
     act_as($GLOBALS['ADMIN_ID']); assert_eq(302, http('POST', "/login-as/$emp")->status()); Auth::forget(); \Core\Gate::flush(); $_SESSION['_csrf'] = 'test-token';
-    $b = (string) http('GET', "/hr/documents/$id")->body(); assert_true(str_contains($b, 'can confirm or sign this') && !str_contains($b, "/hr/documents/$id/ack"), 'no button');
-    assert_eq(403, http('POST', "/hr/documents/$id/ack")->status()); assert_eq(403, http('POST', "/hr/documents/$id/sign")->status());
+    $b = (string) http('GET', "/hr/documents/$id")->body(); assert_true(str_contains($b, 'can confirm this') && !str_contains($b, "/hr/documents/$id/ack"), 'no button');
+    assert_eq(403, http('POST', "/hr/documents/$id/ack")->status()); assert_eq(403, http('POST', "/hr/documents/$id/contact", ['to' => 'admin', 'message' => 'x'])->status()); assert_true(!str_contains($b, 'data-cd-contact='), 'no contact button');
     assert_true(!DB::value('SELECT 1 FROM company_document_reads WHERE document_id=? AND user_id=?', [$id, $emp]), 'opening it does not count as read'); },
+
+  'disagree: a message to the manager or the admins, not to everybody; signing is gone' => function () {
+    ['hr' => $hr, 'emp' => $emp] = cdoc_fx(); $id = cdoc_make($hr, 'Magpie policy', '<p>Magpie</p>', ['requires_ack' => 1]); $adm = (int) $GLOBALS['ADMIN_ID'];
+    $boss = make_user('manager', 'boss@cdocunit.test', ['name' => 'Bodhi Cdoc']); $got = static fn (int $u): array => DB::all("SELECT title, body, url FROM notifications WHERE user_id=? AND icon='message'", [$u]);
+    act_as($emp); $b = (string) http('GET', "/hr/documents/$id")->body(); assert_true(str_contains($b, 'Contact manager or admin') && !str_contains($b, 'My manager') && !str_contains($b, 'name="file"'), 'no manager yet: admins only, no upload');
+    http('POST', "/hr/documents/$id/contact", ['to' => 'manager', 'message' => 'x']); http('POST', "/hr/documents/$id/contact", ['to' => 'admin', 'message' => ' ']); assert_eq([0, 0], [count($got($boss)), count($got($adm))], 'needs a listed receiver and a message');
+    DB::update('users', ['manager_id' => $boss], 'id=?', [$emp]); act_as($emp); assert_true(str_contains((string) http('GET', "/hr/documents/$id")->body(), 'Bodhi Cdoc'));
+    assert_eq(302, http('POST', "/hr/documents/$id/contact", ['to' => 'manager', 'message' => 'The notice is too long <b>'])->status());
+    $m = $got($boss); assert_eq([1, 0, 0], [count($m), count($got($adm)), count($got($hr))], 'only the manager'); assert_true($m[0]['body'] === 'The notice is too long <b>' && str_ends_with($m[0]['title'], 'disagrees with: Magpie policy') && $m[0]['url'] === "/hr/documents/$id");
+    http('POST', "/hr/documents/$id/contact", ['to' => 'admin', 'message' => 'Please check']); assert_eq([1, 1], [count($got($boss)), count($got($adm))]);
+    assert_true(!DB::value("SELECT 1 FROM audit_logs WHERE action='hr.company_doc.contact' AND meta LIKE '%notice%'"), 'the log keeps no message'); assert_eq(404, http('POST', "/hr/documents/$id/sign")->status());
+    act_as($hr); http('POST', "/hr/documents/$id/unpublish"); act_as($emp); assert_eq(404, http('POST', "/hr/documents/$id/contact", ['to' => 'admin', 'message' => 'x'])->status(), 'a draft does not exist for the team'); },
 
   'HR as an extra role: may write, is asked to read, but Create with Goraiya stays with super admins' => function () {
     ['hr' => $hr] = cdoc_fx(); $two = make_user('employee', 'two@cdocunit.test', ['name' => 'Tara Cdoc']);

@@ -61,7 +61,7 @@ final class DocEditorController extends Controller {
 
   public function publish(int $id): Response {
     $d = $this->doc($id); $w = CompanyDocs::working($d);
-    $o = $this->validate(['requires_ack' => 'boolean', 'requires_signature' => 'boolean', 'notify' => 'boolean', 'reset_acks' => 'boolean', 'note' => 'nullable|max:255']);
+    $o = $this->validate(['requires_ack' => 'boolean', 'notify' => 'boolean', 'reset_acks' => 'boolean', 'note' => 'nullable|max:255']);
     $err = $w['title'] === CompanyDocs::UNTITLED ? 'Give the document a title before publishing.' : (Html::isEmpty($w['html']) ? 'The document is still empty. Write something before publishing.' : ($this->request->int('rev') !== (int) $d['draft_rev'] ? 'The document was changed after you opened it. Please check it once more, then publish.' : null));
     if ($err) { $this->flash($err, 'error'); return $this->redirect('/hr/documents/'.$id.'/edit'); }
     $x = CompanyDocs::publish($d, $o, $this->uid());
