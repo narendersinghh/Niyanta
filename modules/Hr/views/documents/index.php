@@ -2,7 +2,6 @@
 $ext = static function (?string $name): array { $x = strtolower(pathinfo((string) $name, PATHINFO_EXTENSION));
   return match (true) { $x === 'pdf' => ['PDF', 'pdf'], in_array($x, ['doc', 'docx'], true) => ['DOC', 'doc'], in_array($x, ['xls', 'xlsx', 'csv'], true) => [strtoupper($x === 'csv' ? 'CSV' : 'XLS'), 'xls'], in_array($x, ['ppt', 'pptx'], true) => ['PPT', 'ppt'], in_array($x, ['png', 'jpg', 'jpeg', 'webp', 'gif'], true) => ['IMG', 'img'], $x === 'zip' => ['ZIP', 'zip'], default => [$x !== '' ? strtoupper(substr($x, 0, 4)) : 'FILE', 'txt'] }; };
 $size = static fn ($b) => $b >= 1048576 ? round($b / 1048576, 1).' MB' : ($b >= 1024 ? round($b / 1024).' KB' : (int) $b.' B');
-$q = $_GET['q'] ?? ''; $showPending = ($_GET['show'] ?? '') === 'pending';
 $aud = count($audience);
 $maxMb = (int) setting('storage.max_upload_mb', 10);
 $mySigs ??= []; $allSigs ??= []; $sigReqs ??= [];
@@ -18,68 +17,70 @@ $docForm = static function (?array $d) use ($cats, $maxMb): string { ob_start();
   <label class="check"><input type="checkbox" name="requires_signature" value="1"<?= checked($d['requires_signature'] ?? old('requires_signature')) ?>> Requires signature, everyone downloads it, signs and uploads the signed copy</label>
   <?php if ($d): ?><label class="check small"><input type="checkbox" name="reset_acks" value="1"> When replacing the file, ask everyone to acknowledge again</label><?php else: ?><label class="check small"><input type="checkbox" name="notify" value="1" checked> Notify everyone when acknowledgement or a signature is required</label><?php endif ?>
 <?php return (string) ob_get_clean(); };
+
+$upload = $manage ? '<button type="button" class="btn ghost" data-modal="doc-new">'.icon('upload', 'sm').' Upload a file</button>' : '';
+$write = $manage ? '<a class="btn primary" href="'.e(url('/hr/documents/write'.(isset($cats[$cat]) ? '?category='.$cat : ''))).'">'.icon('edit', 'sm').' Write a document</a>' : '';
+$gor = $super && $ai[0] ? '<a class="btn soft" href="'.e(url('/hr/documents/goraiya')).'">'.icon('sparkles', 'sm').' Create with Goraiya</a>' : '';
+$link = static fn (array $set) => e(url('/hr/documents'.(($x = array_filter($set + ['category' => $cat, 'show' => $show, 'q' => $q], static fn ($v) => (string) $v !== '')) ? '?'.http_build_query($x) : '')));
+$groups = []; foreach ($docs as $d) { $groups[$d['category']][] = $d; } $groups = array_filter(array_replace(array_fill_keys(array_keys($cats), []), $groups));
+$filtered = $q !== '' || isset($cats[$cat]) || $show !== '';
 ?>
-<?= partial('partials/page_head', ['title' => 'Company documents', 'subtitle' => 'Policies, the handbook, forms and benefits, always the latest version.', 'crumbs' => [['My HR'], ['Company documents']], 'actions' => $manage ? '<button type="button" class="btn primary" data-modal="doc-new">'.icon('upload', 'sm').' Upload document</button>' : '']) ?>
-<?php if ($pending && !$showPending): ?><div class="alert warn"><?= icon('alert', 'sm') ?><div class="grow"><b><?= (int) $pending ?> document<?= $pending === 1 ? '' : 's' ?> need<?= $pending === 1 ? 's' : '' ?> your acknowledgement.</b> Please read and confirm.</div><a class="btn sm ghost" href="<?= e(url('/hr/documents?show=pending')) ?>">Show</a></div><?php endif ?>
-<div class="grid g4 mb">
-  <div class="tile bg-lav"><span class="tile-ic"><?= icon('book') ?></span><div><div class="num"><?= (int) $total ?></div><div class="lbl">Documents published</div></div></div>
-  <div class="tile bg-mint"><span class="tile-ic"><?= icon('shield') ?></span><div><div class="num"><?= (int) ($counts['policy'] ?? 0) ?></div><div class="lbl">Policies</div></div></div>
-  <div class="tile bg-lemon"><span class="tile-ic"><?= icon('clipboard') ?></span><div><div class="num"><?= (int) ($counts['forms'] ?? 0) ?></div><div class="lbl">Forms & templates</div></div></div>
-  <a class="tile bg-peach" href="<?= e(url('/hr/documents?show=pending')) ?>"><span class="tile-ic"><?= icon('check-circle') ?></span><div><div class="num"><?= (int) $pending ?></div><div class="lbl">Waiting for my OK</div></div></a>
-</div>
-<div class="card mb">
-  <form class="hr-toolbar mb0" method="get">
-    <div class="chips" aria-label="Category">
-      <a class="chip<?= !isset($cats[$cat]) && !$showPending ? ' on' : '' ?>" href="<?= e(url('/hr/documents'.($q !== '' ? '?q='.rawurlencode($q) : ''))) ?>">All <span class="n"><?= (int) $total ?></span></a>
-      <?php foreach ($cats as $k => [$l, $ic]): ?><a class="chip<?= $cat === $k ? ' on' : '' ?>" href="<?= e(url('/hr/documents?'.http_build_query(array_filter(['category' => $k, 'q' => $q])))) ?>"><?= icon($ic, 'sm') ?> <?= e($l) ?> <span class="n"><?= (int) ($counts[$k] ?? 0) ?></span></a><?php endforeach ?>
-    </div>
-    <?php if (isset($cats[$cat])): ?><input type="hidden" name="category" value="<?= e($cat) ?>"><?php endif ?>
-    <label class="hr-search hr-push"><span class="sr">Search documents</span><?= icon('search', 'sm') ?><input type="search" name="q" value="<?= e($q) ?>" placeholder="Search documents"></label>
+<?= partial('partials/page_head', ['title' => 'Company documents', 'subtitle' => 'Policies, the handbook, forms and benefits, always the latest version.', 'crumbs' => [['My HR'], ['Company documents']], 'actions' => $n['all'] + $n['draft'] ? $upload.$gor.$write : '']) ?>
+<?php if ($super && !$ai[0]): ?><p class="cd-aihint small muted"><?= icon('sparkles', 'sm') ?> <span><?= e((string) $ai[1]) ?> <a href="<?= e(url('/admin/settings')) ?>">Settings</a></span></p><?php endif ?>
+<?php if ($n['pending'] && $show !== 'pending'): ?><div class="alert warn"><?= icon('alert', 'sm') ?><div class="grow"><b><?= $n['pending'] ?> document<?= $n['pending'] === 1 ? '' : 's' ?> to read.</b> Please read and confirm.</div><a class="btn sm ghost" href="<?= e(url('/hr/documents?show=pending')) ?>">Show</a></div><?php endif ?>
+<?php if ($n['all'] + $n['draft']): ?>
+<div class="card cd-filter">
+  <form class="hr-toolbar mb0" method="get" action="<?= e(url('/hr/documents')) ?>">
+    <div class="chips cd-chips" aria-label="Status"><?php foreach (['' => ['All', $n['all'] + $n['draft']], 'pending' => ['To read', $n['pending']], 'new' => ['New', $n['new']]] + ($manage ? ['draft' => ['Drafts', $n['draft']]] : []) as $k => [$l, $c]): ?><a class="chip<?= $show === $k ? ' on' : '' ?>" href="<?= $link(['show' => $k]) ?>"><?= e($l) ?> <span class="n"><?= $c ?></span></a><?php endforeach ?></div>
+    <?php if ($show !== ''): ?><input type="hidden" name="show" value="<?= e($show) ?>"><?php endif ?>
+    <select name="category" data-autosubmit aria-label="Category"><option value="">All categories</option><?php foreach ($cats as $k => [$l]): if ($counts[$k] || $cat === $k || $manage): ?><option value="<?= e($k) ?>"<?= selected($k, $cat) ?>><?= e($l) ?> (<?= $counts[$k] ?>)</option><?php endif; endforeach ?></select>
+    <label class="hr-search hr-push"><span class="sr">Search documents</span><?= icon('search', 'sm') ?><input type="search" name="q" value="<?= e($q) ?>" placeholder="Search titles and text"></label>
   </form>
 </div>
-<?php if (!$docs): ?>
-  <div class="card"><?= $q !== '' || isset($cats[$cat]) || $showPending
-    ? empty_state($showPending ? 'You are all caught up' : 'No documents match', $showPending ? 'Every document that needs your acknowledgement has been confirmed.' : 'Try another search or category.', $showPending ? 'celebrate' : 'empty-box', '<a class="btn ghost" href="'.e(url('/hr/documents')).'">Show all documents</a>')
-    : empty_state('No company documents yet', $manage ? 'Upload your '.\Modules\Admin\Services\SettingsSchema::join([feature_on('leave') ? 'leave policy' : null, 'employee handbook', feature_on('reimbursements') ? 'reimbursement form' : null]).' so everyone finds the latest version here.' : 'HR has not published any documents yet.', 'company-docs', $manage ? '<button type="button" class="btn primary" data-modal="doc-new">'.icon('upload', 'sm').' Upload first document</button>' : '') ?></div>
-<?php else: ?>
-<div class="hr-docs">
-  <?php foreach ($docs as $d): $id = (int) $d['id']; [$ftLabel, $ftCls] = $ext($d['original_name']); [$catLabel, $catIc, $catCol] = $cats[$d['category']] ?? $cats['other']; $need = (int) $d['requires_ack'] && !$d['my_ack'];
-    $acked = $progress[$id] ?? []; $ackN = count($acked); $ackPct = $aud ? (int) round($ackN / $aud * 100) : 0; ?>
-  <article class="card hr-doc<?= $need ? ' need' : '' ?>" id="doc-<?= $id ?>">
-    <div class="hr-doc-top">
-      <span class="hr-ft hr-ft-<?= e($ftCls) ?>" aria-hidden="true"><?= e($ftLabel) ?></span>
-      <div class="grow">
-        <h3><?= e($d['title']) ?></h3>
-        <div class="chips"><span class="pill pill-<?= e($catCol) ?>"><?= icon($catIc, 'sm') ?> <?= e($catLabel) ?></span><?php if ((int) $d['requires_ack']): ?><?= $d['my_ack'] ? '<span class="pill pill-mint">'.icon('check', 'sm').' Read</span>' : '<span class="pill pill-lemon">Please acknowledge</span>' ?><?php endif ?><?php if ((int) ($d['requires_signature'] ?? 0)): [$sgl, $sgc] = $sigState($mySigs[$id] ?? []); ?><span class="pill pill-<?= e($sgc) ?>"><?= icon('edit', 'sm') ?> <?= e($sgl) ?></span><?php endif ?></div>
-      </div>
-      <?php if ($manage): ?><details class="dd"><summary class="btn icon sm ghost" aria-label="Manage <?= e($d['title']) ?>"><?= icon('more-v', 'sm') ?></summary><div class="dd-menu"><button type="button" data-modal="doc-<?= $id ?>"><?= icon('edit', 'sm') ?> Edit or replace file</button><form method="post" action="<?= e(url('/hr/documents/'.$id.'/delete')) ?>" data-confirm="Delete “<?= e($d['title']) ?>” and its file? Acknowledgements are removed too."><?= csrf_field() ?><button><?= icon('trash', 'sm') ?> Delete</button></form></div></details><?php endif ?>
-    </div>
-    <?php if ($d['description']): ?><p class="hr-doc-desc"><?= e($d['description']) ?></p><?php endif ?>
-    <div class="hr-doc-meta"><span><?= icon('clock', 'sm') ?> Updated <?= e(fdate($d['updated_at'] ?? $d['created_at'])) ?></span><?php if ($d['size']): ?><span><?= icon('file', 'sm') ?> <?= e($size($d['size'])) ?></span><?php endif ?><?php if ($d['author']): ?><span><?= icon('user', 'sm') ?> <?= e($d['author']) ?></span><?php endif ?></div>
-    <?php if ($manage && (int) ($d['requires_signature'] ?? 0)): $sg = $allSigs[$id] ?? []; $sgN = count(array_filter($sg, static fn ($l) => in_array('approved', array_column($l, 'status'), true))); $sgW = count(array_filter($sg, static fn ($l) => in_array('pending', array_column($l, 'status'), true))); $sgPct = $aud ? (int) round($sgN / $aud * 100) : 0; ?>
-      <button type="button" class="hr-doc-ack btn ghost" data-modal="sig-<?= $id ?>" aria-label="Signature progress"><span class="nowrap b"><?= $sgN ?>/<?= $aud ?></span><span class="progress" role="progressbar" aria-valuenow="<?= $sgPct ?>" aria-valuemin="0" aria-valuemax="100"><span style="width:<?= $sgPct ?>%"></span></span><span class="xs muted nowrap">signed<?= $sgW ? ' · '.$sgW.' to review' : '' ?></span></button>
-    <?php endif ?>
-    <?php if ($manage && (int) $d['requires_ack']): ?>
-      <button type="button" class="hr-doc-ack btn ghost" data-modal="ack-<?= $id ?>" aria-label="Acknowledgement progress"><span class="nowrap b"><?= $ackN ?>/<?= $aud ?></span><span class="progress" role="progressbar" aria-valuenow="<?= $ackPct ?>" aria-valuemin="0" aria-valuemax="100"><span style="width:<?= $ackPct ?>%"></span></span><span class="xs muted nowrap">acknowledged</span></button>
-    <?php endif ?>
-    <div class="hr-doc-foot">
-      <?php if ($d['file_id']): ?><a class="btn sm soft" href="<?= e(url('/files/'.$d['file_id'].'/view')) ?>" target="_blank" rel="noopener"><?= icon('eye', 'sm') ?> Open</a><a class="btn sm ghost" href="<?= e(url('/files/'.$d['file_id'])) ?>" title="Download <?= e($d['original_name']) ?>" aria-label="Download"><?= icon('download', 'sm') ?></a><?php endif ?>
-      <?php if ((int) ($d['requires_signature'] ?? 0) && $d['file_id'] && !in_array('approved', array_column($mySigs[$id] ?? [], 'status'), true)): ?><details class="hr-pop"><summary class="btn sm primary"><?= icon('upload', 'sm') ?> Upload signed copy</summary><form class="hr-pop-body" method="post" enctype="multipart/form-data" action="<?= e(url('/hr/documents/'.$id.'/sign')) ?>"><?= csrf_field() ?><p class="xs muted mb0">1. Download the document. 2. Sign it (print and scan, or sign digitally). 3. Upload the signed copy here.</p><input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" required><button class="btn sm primary"><?= icon('upload', 'sm') ?> Upload</button></form></details><?php endif ?>
-      <?php if ($need): ?><form method="post" action="<?= e(url('/hr/documents/'.$id.'/ack')) ?>" data-confirm="Confirm that you have read “<?= e($d['title']) ?>”?"><?= csrf_field() ?><button class="btn sm primary"><?= icon('check', 'sm') ?> I have read this</button></form><?php endif ?>
-    </div>
-    <?php if (!empty($mySigs[$id])): ?><div class="hr-ups mt"><div class="xs b muted">Your signed copy</div><?php foreach ($mySigs[$id] as $up): ?><?= partial('hr::processes/_upload', ['up' => $up, 'req' => $sigReqs[(int) $up['id']] ?? null, 'return' => '/hr/documents#doc-'.$id]) ?><?php endforeach ?></div><?php endif ?>
-  </article>
-  <?php endforeach ?>
-</div>
 <?php endif ?>
+<?php if (!$docs): ?>
+  <div class="card"><?= $filtered && $n['all'] + $n['draft']
+    ? empty_state($show === 'pending' && $q === '' ? 'You are all caught up' : 'No documents match', $show === 'pending' && $q === '' ? 'You have confirmed every document that needs it.' : 'Try another search or category.', $show === 'pending' && $q === '' ? 'celebrate' : 'empty-box', '<a class="btn ghost" href="'.e(url('/hr/documents')).'">Show all documents</a>')
+    : empty_state('No company documents yet', $manage ? 'Write your policies and handbook right here. Niyanta turns them into a clean page and a PDF for your team.' : 'HR has not published any documents yet.', 'company-docs', $manage ? '<div class="flex wrap" style="justify-content:center">'.$write.$gor.$upload.'</div>' : '') ?></div>
+<?php endif ?>
+<?php foreach ($groups as $key => $list): [$catLabel, $catIc, $catCol] = $cats[$key]; ?>
+<section class="card cd-group"><h2><span class="cd-gic bg-<?= e($catCol) ?>"><?= icon($catIc, 'sm') ?></span><?= e($catLabel) ?><span class="cd-n"><?= count($list) ?></span></h2>
+  <?php foreach ($list as $d): $id = (int) $d['id']; $written = $d['source'] === 'written'; $draft = $d['status'] === 'draft'; [$ftLabel, $ftCls] = $written ? ['', ''] : $ext($d['original_name']); [$stKey, $stLabel, $stCol] = $d['state'];
+    $page = '/hr/documents/'.$id; $href = $written ? url($draft ? $page.'/edit' : $page) : ($d['file_id'] ? url('/files/'.$d['file_id'].'/view') : null); $sign = (int) $d['requires_signature'] && !$draft; $mine = $mySigs[$id] ?? []; $at = $draft ? $d['draft_at'] : ($d['published_at'] ?? $d['updated_at'] ?? $d['created_at']);
+    $acked = $progress[$id] ?? []; $ackN = count($acked); ?>
+  <article class="cd-row<?= $stKey === 'todo' ? ' need' : '' ?>" id="doc-<?= $id ?>">
+    <?php if ($written): ?><span class="cd-ic bg-<?= e($draft ? 'lemon' : $catCol) ?>" aria-hidden="true"><?= icon($draft ? 'edit' : 'file-text') ?></span><?php else: ?><span class="hr-ft hr-ft-<?= e($ftCls) ?>" aria-hidden="true"><?= e($ftLabel) ?></span><?php endif ?>
+    <div class="cd-info">
+      <div class="cd-name"><?php if ($href): ?><a href="<?= e($href) ?>"<?= $written ? '' : ' target="_blank" rel="noopener"' ?>><?= e($d['title']) ?></a><?php else: ?><b><?= e($d['title']) ?></b><?php endif ?><?php if ($stLabel !== ''): ?><span class="pill pill-<?= e($stCol) ?>"><?= $stKey === 'read' ? icon('check', 'sm').' ' : '' ?><?= e($stLabel) ?></span><?php endif ?><?php if ($sign): [$sgl, $sgc] = $sigState($mine); ?><span class="pill pill-<?= e($sgc) ?>"><?= e($sgl) ?></span><?php endif ?><?php if ($manage && !$draft && $d['draft_at']): ?><a class="pill pill-peach" href="<?= e(url($page.'/edit')) ?>">Unpublished changes</a><?php endif ?></div>
+      <?php if (trim((string) $d['description']) !== ''): ?><p class="cd-desc"><?= e($d['description']) ?></p><?php endif ?>
+      <div class="cd-sub-meta"><span><?= $draft ? 'Saved' : 'Updated' ?> <?= e(fdate($at)) ?></span><?php if ($written && !$draft): ?><span>Version <?= (int) $d['version'] ?></span><?php elseif ($d['size']): ?><span><?= e($size($d['size'])) ?></span><?php endif ?><?php if ($d['author']): ?><span><?= e($d['author']) ?></span><?php endif ?></div>
+      <?php if ($manage && !$draft && ((int) $d['requires_ack'] || $sign)): ?><div class="cd-prog">
+        <?php if ((int) $d['requires_ack']): $pc = $aud ? (int) round($ackN / $aud * 100) : 0; ?><button type="button" data-modal="ack-<?= $id ?>" aria-label="<?= $ackN ?> of <?= $aud ?> have read it. Show who"><span class="progress"><span style="width:<?= $pc ?>%"></span></span><b><?= $ackN ?>/<?= $aud ?></b> read</button><?php endif ?>
+        <?php if ($sign): $sg = $allSigs[$id] ?? []; $sgN = count(array_filter($sg, static fn ($l) => in_array('approved', array_column($l, 'status'), true))); $sgW = count(array_filter($sg, static fn ($l) => in_array('pending', array_column($l, 'status'), true))); $pc = $aud ? (int) round($sgN / $aud * 100) : 0; ?><button type="button" data-modal="sig-<?= $id ?>" aria-label="<?= $sgN ?> of <?= $aud ?> have signed. Show who"><span class="progress"><span style="width:<?= $pc ?>%"></span></span><b><?= $sgN ?>/<?= $aud ?></b> signed<?= $sgW ? ', '.$sgW.' to review' : '' ?></button><?php endif ?></div><?php endif ?>
+      <?php if (!$written && $mine): ?><div class="hr-ups cd-mine"><div class="xs b muted">Your signed copy</div><?php foreach ($mine as $up): ?><?= partial('hr::processes/_upload', ['up' => $up, 'req' => $sigReqs[(int) $up['id']] ?? null, 'return' => '/hr/documents#doc-'.$id]) ?><?php endforeach ?></div><?php endif ?>
+    </div>
+    <div class="cd-do">
+      <?php if ($written && $stKey === 'todo'): ?><a class="btn sm primary" href="<?= e(url($page)) ?>"><?= icon('book', 'sm') ?> Read and confirm</a>
+      <?php elseif ($written && $draft): ?><a class="btn sm soft" href="<?= e(url($page.'/edit')) ?>"><?= icon('edit', 'sm') ?> Continue</a>
+      <?php elseif (!$written && $stKey === 'todo' && !\Core\Auth::impersonator()): ?><form method="post" action="<?= e(url($page.'/ack')) ?>" data-confirm="Confirm that you have read “<?= e($d['title']) ?>”?"><?= csrf_field() ?><button class="btn sm primary"><?= icon('check', 'sm') ?> I have read this</button></form><?php endif ?>
+      <?php if (!$written && $sign && $d['file_id'] && !\Core\Auth::impersonator() && !in_array('approved', array_column($mine, 'status'), true)): ?><details class="hr-pop"><summary class="btn sm primary"><?= icon('upload', 'sm') ?> Upload signed copy</summary><form class="hr-pop-body" method="post" enctype="multipart/form-data" action="<?= e(url($page.'/sign')) ?>"><?= csrf_field() ?><p class="xs muted mb0">1. Download the document. 2. Sign it (print and scan, or sign digitally). 3. Upload the signed copy here.</p><input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx" required><button class="btn sm primary"><?= icon('upload', 'sm') ?> Upload</button></form></details><?php endif ?>
+      <?php if ($written): ?><button type="button" class="btn icon sm ghost" data-cd-peek="<?= $id ?>" title="Quick view" aria-label="Quick view of <?= e($d['title']) ?>"><?= icon('eye', 'sm') ?></button><?php if (!$draft): ?><a class="btn icon sm ghost" href="<?= e(url($page.'/pdf?download=1')) ?>" title="Download PDF" aria-label="Download <?= e($d['title']) ?> as PDF"><?= icon('download', 'sm') ?></a><?php endif ?>
+      <?php elseif ($d['file_id']): ?><a class="btn icon sm ghost" href="<?= e(url('/files/'.$d['file_id'].'/view')) ?>" target="_blank" rel="noopener" title="Open" aria-label="Open <?= e($d['title']) ?>"><?= icon('eye', 'sm') ?></a><a class="btn icon sm ghost" href="<?= e(url('/files/'.$d['file_id'])) ?>" title="Download <?= e($d['original_name']) ?>" aria-label="Download <?= e($d['title']) ?>"><?= icon('download', 'sm') ?></a><?php endif ?>
+      <?php if ($manage): ?><details class="dd"><summary class="btn icon sm ghost" aria-label="Manage <?= e($d['title']) ?>"><?= icon('more-v', 'sm') ?></summary><div class="dd-menu"><?php if ($written): ?><a href="<?= e(url($page.'/edit')) ?>"><?= icon('edit', 'sm') ?> Edit</a><?php if ((int) $d['version']): ?><a href="<?= e(url($page.'/versions')) ?>"><?= icon('history', 'sm') ?> History</a><?php endif ?><?php if (!$draft): ?><form method="post" action="<?= e(url($page.'/unpublish')) ?>" data-confirm="Take “<?= e($d['title']) ?>” offline? It becomes a draft and the team can no longer open it."><?= csrf_field() ?><button><?= icon('eye-off', 'sm') ?> Take offline</button></form><?php endif ?><?php else: ?><button type="button" data-modal="docedit-<?= $id ?>"><?= icon('edit', 'sm') ?> Edit or replace file</button><?php endif ?><form method="post" action="<?= e(url($page.'/delete')) ?>" data-confirm="Delete “<?= e($d['title']) ?>”<?= $written ? ' with all its versions' : ' and its file' ?>? Confirmations are removed too."><?= csrf_field() ?><button class="danger"><?= icon('trash', 'sm') ?> Delete</button></form></div></details><?php endif ?>
+    </div>
+  </article>
+  <?php endforeach ?></section>
+<?php endforeach ?>
+<dialog class="modal wide cd-peek" id="cd-peek" aria-labelledby="cd-peek-t"><div class="modal-head"><div><h3 id="cd-peek-t" data-cd-peek-t></h3><div class="xs muted" data-cd-peek-m></div></div><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div><div class="modal-body"><div class="rte-doc" data-cd-peek-b></div></div><div class="cd-peek-foot"><a class="btn ghost" target="_blank" rel="noopener" data-cd-peek-pdf><?= icon('file-text', 'sm') ?> Open PDF</a><a class="btn primary" data-cd-peek-url><?= icon('book', 'sm') ?> Open the page</a></div></dialog>
 <?php if ($manage): ?>
-<dialog class="modal" id="doc-new"<?= errors() && old('title', null) !== null ? ' data-open' : '' ?>><div class="modal-head"><h3>Upload company document</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
+<dialog class="modal" id="doc-new"<?= errors() && old('title', null) !== null ? ' data-open' : '' ?>><div class="modal-head"><h3>Upload a file</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <form class="modal-body form" method="post" action="<?= e(url('/hr/documents')) ?>" enctype="multipart/form-data"><?= csrf_field() ?><?php if (errors()): ?><div class="alert error mb0"><?= icon('alert', 'sm') ?> <?= e(implode(' ', errors())) ?></div><?php endif ?><?= $docForm(null) ?>
-    <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('upload', 'sm') ?> Publish</button></div></form></dialog>
-<?php foreach ($docs as $d): $id = (int) $d['id']; ?>
-<dialog class="modal" id="doc-<?= $id ?>"><div class="modal-head"><h3>Edit document</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
+    <p class="xs muted mb0"><?= icon('info', 'sm') ?> Tip: a document <a href="<?= e(url('/hr/documents/write')) ?>">written in Niyanta</a> can be read on every phone, searched and updated without a new file.</p><div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('upload', 'sm') ?> Publish</button></div></form></dialog>
+<?php foreach ($docs as $d): $id = (int) $d['id']; if ($d['source'] === 'file'): ?>
+<dialog class="modal" id="docedit-<?= $id ?>"><div class="modal-head"><h3>Edit document</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <form class="modal-body form" method="post" action="<?= e(url('/hr/documents/'.$id)) ?>" enctype="multipart/form-data"><?= csrf_field() ?><?php if ($d['original_name']): ?><div class="hr-note"><?= icon('paperclip', 'sm') ?><div>Current file: <b><?= e($d['original_name']) ?></b></div></div><?php endif ?><?= $docForm($d) ?>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('check', 'sm') ?> Save changes</button></div></form></dialog>
+<?php endif; if ($d['status'] === 'draft') { continue; } ?>
 <?php if ((int) ($d['requires_signature'] ?? 0)): $sg = $allSigs[$id] ?? []; $notYet = array_diff_key($audience, $sg); ?>
 <dialog class="modal modal-lg" id="sig-<?= $id ?>"><div class="modal-head"><h3>Signed copies</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <div class="modal-body">

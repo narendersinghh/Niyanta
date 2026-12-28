@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Hr\Services;
-use Core\{Audit, DB, Gate, Html, Notify, Storage};
+use Core\{Audit, Auth, DB, Gate, Html, Notify, Storage};
 
 /**
  * Company documents written in Niyanta (source = written). A document is a draft or published. The published text is body_html (with body_text for
@@ -111,9 +111,9 @@ final class CompanyDocs {
     self::saveDraft($d, $w, (string) $v['body_html'], (int) $d['draft_rev'], true, $uid);
     Audit::log('hr.company_doc.restore', 'company_doc', (int) $d['id'], ['title' => $v['title'], 'version' => (int) $v['version']]); }
 
-  /** Remember that this person opened the current version. */
+  /** Remember that this person opened the current version (not while a super admin is logged in as them). */
   public static function markRead(array $d, int $uid): void {
-    if ($d['status'] !== 'published') { return; }
+    if ($d['status'] !== 'published' || Auth::impersonator()) { return; }
     DB::query('INSERT INTO company_document_reads (document_id, user_id, version, read_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE version=VALUES(version), read_at=VALUES(read_at)', [(int) $d['id'], $uid, (int) $d['version'], date('Y-m-d H:i:s')]); }
 
   /** One status word for the viewer: [key, label, colour]. $d needs my_ack, my_sign (signed copy sent), read_at and read_version. */
