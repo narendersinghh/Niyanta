@@ -33,7 +33,7 @@ final class Attach {
     $dup = MeetingService::duplicate($doc['external_id'] ?? null, Parser::hash((string) $doc['text']), (string) $doc['title'], $doc['meeting_at'] ?? null, (string) $doc['text']);
     if (!$dup || !$dup['activity_id'] || (int) $dup['activity_id'] === (int) $editing) { return null; }
     $a = DB::first('SELECT id, title, client_id, project_id FROM client_activities WHERE id=?', [$dup['activity_id']]);
-    if (!$a || !MeetingAccess::canSee($u, ['owner_id' => $dup['owner_id'], 'client_id' => $a['client_id'], 'project_id' => $a['project_id']])) { return null; }
+    if (!$a || !MeetingAccess::canSee($u, ['owner_id' => $dup['owner_id'], 'client_id' => $a['client_id'], 'project_id' => $a['project_id'], 'activity_id' => $a['id']])) { return null; }
     return ['activity_id' => (int) $a['id'], 'title' => $a['title'], 'url' => self::logUrl($a), 'transcript_id' => (int) $dup['id']]; }
 
   /** Store the document on the saved log entry; returns a short note for the flash message. */

@@ -42,7 +42,7 @@ $link = $v('join_url', $edit && !(int) $m['join_auto'] ? $m['join_url'] : '');
         <?php if ($fixP && !$edit): ?><input type="hidden" name="project_id" value="<?= (int) $fixP ?>"><div class="field"><div class="mt-lrow"><span class="lbl">Project</span></div><div class="mt-fixed"><?= icon('folder', 'sm') ?> <?= e($fixedProj) ?></div></div>
         <?php elseif (feature_on('projects')): ?><div class="field"><div class="mt-lrow"><label for="<?= $did ?>-project">Project <span class="muted">optional</span></label></div><select id="<?= $did ?>-project" name="project_id" data-mt-project><option value="">No project</option><?php foreach ($form['projects'] as $pr): ?><option value="<?= (int) $pr['id'] ?>" data-client="<?= (int) $pr['client_id'] ?>"<?= selected($pr['id'], $selP) ?>><?= e($pr['name']) ?></option><?php endforeach ?></select><?= $ef('project_id') ?></div><?php endif ?>
       </div><?php endif ?>
-      <p class="xs muted mp-int"<?= $internal && empty($m['client_id']) && empty($m['project_id']) ? '' : ' hidden' ?> data-mp-internal><?= icon('lock', 'sm') ?> Internal meeting: only you and the people you invite see it.</p>
+      <p class="xs muted mp-int"<?= $internal && empty($m['client_id']) && empty($m['project_id']) ? '' : ' hidden' ?> data-mp-internal><?= icon('lock', 'sm') ?> Internal meeting: only you, the people you invite and the team's project manager see it.</p>
       <fieldset class="mt-people"><legend>Attendees <span class="muted">optional</span></legend>
         <div class="mt-people-grid<?= $internal ? ' mp-one' : '' ?>">
           <div><div class="mt-people-h"><?= icon('users', 'sm') ?> Team <input type="search" class="mt-find sm" placeholder="Search" aria-label="Search team members" data-mt-filter></div>

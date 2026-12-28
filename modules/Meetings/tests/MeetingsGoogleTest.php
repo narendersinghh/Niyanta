@@ -50,7 +50,7 @@ final class MgFake {
     return $e; } }
 
 function mg_fx(): array {
-  static $f = null;
+  static $f = null; \Modules\Meetings\Services\MeetingAccess::flush();
   Features::set('feature:meetings', true); unset($_SERVER['HTTP_X_REQUESTED_WITH']);
   Settings::setMany(['meetings.google_client_id' => '123-abc.apps.googleusercontent.com', 'meetings.google_client_secret' => 'shh-secret']);
   Upcoming::forgetAssets();
@@ -191,6 +191,15 @@ return [
     assert_eq($n, count($g->calls), 'Google is not asked'); assert_eq('ok', Google::status($f['emp'])['state'], 'still connected');
     http('POST', '/login-as/end'); Core\Auth::forget(); assert_eq($sa, Core\Auth::id()); },
 
+  'project managers: planned meetings of the team are listed, but not on their own dashboard, and the private Google events of the team never show' => function () {
+    [$f, $g] = mg_fx(); mg_connect($g, $f['mate'], 'marc.private@gcal.test'); $t = static fn (int $h) => ['dateTime' => date('c', time() + $h * 3600)];
+    $g->cal['marc.private@gcal.test']['x'] = ['id' => 'x', 'status' => 'confirmed', 'summary' => 'Private choir', 'start' => $t(2), 'end' => $t(3)]; mg_post('/meetings/google/refresh');
+    $id = mg_new($f, ['title' => 'Team planning Marc', 'occurred_at' => date('Y-m-d\TH:i', time() + 3600), 'client_id' => '', 'users' => [$f['emp']]]); $b = (string) http('GET', '/')->body(); assert_true(str_contains($b, 'Private choir') && str_contains($b, 'Team planning Marc'), 'the member sees both');
+    DB::update('users', ['manager_id' => $f['out']], 'id=?', [$f['mate']]); \Modules\Meetings\Services\MeetingAccess::flush(); act_as($f['out']); Upcoming::forgetAssets();
+    $b = (string) http('GET', '/meetings?tab=upcoming')->body(); assert_true(str_contains($b, 'Team planning Marc') && !str_contains($b, 'Private choir'), 'team list'); assert_eq(200, http('GET', '/meetings/event/'.$id)->status());
+    Upcoming::forgetAssets(); $b = (string) http('GET', '/')->body(); assert_true(!str_contains($b, 'Team planning Marc') && !str_contains($b, 'Private choir'), 'own dashboard: own meetings only');
+    DB::update('users', ['manager_id' => null], 'id=?', [$f['mate']]); \Modules\Meetings\Services\MeetingAccess::flush(); },
+
   'invitations: shown to the invited, answers, organiser told about a no, limited page for people without Meetings access' => function () {
     [$f, $g] = mg_fx(); act_as($f['mgr']); $id = mg_new($f, ['title' => 'Invite check', 'join_url' => 'https://meet.google.com/aaa-bbbb-ccc', 'occurred_at' => date('Y-m-d\TH:i', time() + 300)]);
     assert_true(str_contains((string) DB::value("SELECT body FROM notifications WHERE user_id=? AND title='Meeting invite: Invite check'", [$f['emp']]), 'you are invited by Gina Gcal'), 'notification says who invited');
@@ -221,7 +230,7 @@ return [
     /* a member with meetings.use but no client rights */
     $rid = DB::insert('roles', ['name' => 'Planner', 'slug' => 'planner-gcal']); DB::insert('role_permissions', ['role_id' => $rid, 'permission' => 'meetings.use']);
     $pl = DB::insert('users', ['role_id' => $rid, 'name' => 'Pia Planner', 'email' => 'pia@gcal.test', 'password_hash' => 'x', 'status' => 'active', 'created_at' => date('Y-m-d H:i:s')]); act_as($pl);
-    $b = (string) http('GET', '/meetings?tab=upcoming')->body(); assert_true(str_contains($b, 'id="mt-new"') && !str_contains($b, 'Calendar Client Co') && str_contains($b, 'Internal meeting: only you'), 'plans internal meetings without seeing clients');
+    $b = (string) http('GET', '/meetings?tab=upcoming')->body(); assert_true(str_contains($b, 'id="mt-new"') && !str_contains($b, 'Calendar Client Co') && str_contains($b, 'Internal meeting: only you, the people'), 'plans internal meetings without seeing clients');
     mg_post('/meetings/new', ['title' => 'Planner standup', 'occurred_at' => date('Y-m-d\TH:i', time() + 7200), 'users' => [$f['emp']]]); assert_eq('Planner standup', DB::value('SELECT title FROM client_activities WHERE user_id=?', [$pl]));
     mg_post('/meetings/new', ['title' => 'Not allowed', 'occurred_at' => date('Y-m-d\TH:i', time() + 7200), 'client_id' => $f['c']]); assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM client_activities WHERE title='Not allowed'"), 'no client meeting without client rights'); },
 

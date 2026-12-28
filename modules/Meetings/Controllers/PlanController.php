@@ -47,7 +47,7 @@ final class PlanController extends Controller {
     $people = Schedule::attendees($id); $uid = (int) $u['id']; $org = (int) $a['user_id'];
     $me = array_values(array_filter($people, static fn ($p) => $p['kind'] === 'user' && (int) $p['id'] === $uid))[0] ?? null;
     /* pages behind the meeting are linked only for people who may open them (an invited member may not see the client) */
-    $t = $a['transcript_id'] ? DB::first('SELECT owner_id, client_id, project_id FROM meeting_transcripts WHERE id=?', [$a['transcript_id']]) : null;
+    $t = $a['transcript_id'] ? DB::first('SELECT owner_id, client_id, project_id, activity_id FROM meeting_transcripts WHERE id=?', [$a['transcript_id']]) : null;
     $data = ['title' => $a['title'], 'a' => $a, 'people' => $people, 'me' => $me, 'part' => $me || $org === $uid, 'isOrg' => $org === $uid, 'seeNotes' => $t && $this->can('meetings.use') && MA::canSee($u, $t), 'gReady' => Google::configured(), 'google' => $org ? Google::status($org) : null, 'canEdit' => $edit, 'ai' => Summarizer::available(),
       'seeClient' => $a['client_id'] && $this->can('crm.clients.view') && ClientAccess::canSee($u, (int) $a['client_id']), 'seeProject' => $a['project_id'] && feature_on('projects') && ProjectAccess::canSee($u, (int) $a['project_id']), 'logUrl' => Attach::logUrl($a), 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']];
     if ($edit) { $data['form'] = Schedule::formData($u, $a['client_id'] ? (int) $a['client_id'] : null, $a['project_id'] ? (int) $a['project_id'] : null); }

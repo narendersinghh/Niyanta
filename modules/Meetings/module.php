@@ -50,7 +50,9 @@ return [
     $r->post('/meetings/{id}/delete', [MeetingController::class, 'destroy'], $u);
   },
   'widgets' => [
-    ['zone' => 'main', 'order' => 1, 'feature' => 'meetings', 'render' => [Upcoming::class, 'widget']],
+    /* the next meeting above everything else; without one a quiet line further down */
+    ['zone' => 'top', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string => Upcoming::widget($u, true)],
+    ['zone' => 'main', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string => Upcoming::widget($u, false)],
     ['zone' => 'side', 'order' => 22, 'perm' => 'meetings.use', 'feature' => 'meetings', 'render' => static function (array $u): string {
       [$w, $p] = MeetingAccess::scope($u, 'mt');
       $n = (int) Core\DB::value("SELECT COUNT(*) FROM meeting_transcripts mt WHERE mt.status='to_sort' AND $w", $p);

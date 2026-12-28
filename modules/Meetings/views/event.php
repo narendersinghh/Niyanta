@@ -26,7 +26,7 @@ elseif ($canEdit && !$cancelled && !$a['transcript_id']) { $head .= '<a class="b
         <dt>When</dt><dd><?= e(fdatetime($a['occurred_at'])) ?><?= $dur ? ' · '.e(Schedule::DURATIONS[$dur] ?? $dur.' min') : '' ?></dd>
         <?php if ($a['client_id']): ?><dt>Client</dt><dd><?= $seeClient ? '<a href="'.e(url('/clients/'.(int) $a['client_id'])).'">'.e($a['client_name']).'</a>' : e($a['client_name']) ?></dd><?php endif ?>
         <?php if ($a['project_id']): ?><dt>Project</dt><dd><?= $seeProject ? '<a href="'.e(url('/projects/'.(int) $a['project_id'].'?tab=log')).'">'.e($a['project_name']).'</a>' : e($a['project_name']) ?></dd><?php endif ?>
-        <?php if (!$a['client_id'] && !$a['project_id']): ?><dt>Type</dt><dd>Internal meeting <span class="muted">(only invited people see it)</span></dd><?php endif ?>
+        <?php if (!$a['client_id'] && !$a['project_id']): ?><dt>Type</dt><dd>Internal meeting <span class="muted">(not in any client or project log)</span></dd><?php endif ?>
         <dt>Organiser</dt><dd><?= e($a['owner_name'] ?: 'Unknown') ?></dd>
         <?php if ($a['join_url'] && ($part || $canEdit) && !$cancelled): ?><dt>Link</dt><dd class="mp-url"><a href="<?= e($a['join_url']) ?>" target="_blank" rel="noopener noreferrer"><?= e(GoogleCalendar::service($a['join_url'])) ?></a> <button type="button" class="btn icon sm ghost" data-copy="<?= e($a['join_url']) ?>" title="Copy link" aria-label="Copy meeting link"><?= icon('copy', 'sm') ?></button></dd><?php endif ?>
         <?php if ($a['follow_up_at']): ?><dt>Follow-up</dt><dd><?= e(fdatetime($a['follow_up_at'])) ?><?= $a['follow_up_done'] ? ' · done' : '' ?></dd><?php endif ?>

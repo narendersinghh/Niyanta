@@ -22,7 +22,7 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
 <?php if ($tab === 'upcoming'): ?>
 <div class="grid g-main">
   <section class="card">
-    <div class="card-head"><div><h3>Upcoming meetings</h3><p class="xs muted mb0">Planned meetings of your clients and projects, and the ones you are invited to.</p></div><?= $canPlan ? Ui::newButton([], 'btn sm soft') : '' ?></div>
+    <div class="card-head"><div><h3>Upcoming meetings</h3><p class="xs muted mb0">Planned meetings of your clients, projects and team, and the ones you are invited to.</p></div><?= $canPlan ? Ui::newButton([], 'btn sm soft') : '' ?></div>
     <?= partial('meetings::partials/upcoming', ['rows' => $upcoming, 'plan' => $canPlan, 'compact' => false]) ?>
   </section>
   <section class="card">

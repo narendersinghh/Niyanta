@@ -10,7 +10,7 @@ use Modules\Projects\Services\ProjectAccess;
  * Notes and transcripts are attached later through the normal pipeline (Attach::save / MeetingService::link); an automatic transcript of the
  * same client / project within 3 hours of a scheduled meeting is linked to it instead of creating a second log (MeetingService::createLog).
  * Visibility follows MeetingAccess (owner, client / project access, meetings managers) plus the attendees themselves. An internal meeting has neither client nor project: only its
- * organiser, its attendees and meetings managers see it, and it never shows in a client or project log (those read by client_id / project_id).
+ * organiser, its attendees, the project manager of their team (MeetingAccess::team) and meetings managers see it, and it never shows in a client or project log (those read by client_id / project_id).
  * meeting_plans holds the join link and the Google Calendar options (GoogleCalendar); meeting_attendees.response the answer of each invited person.
  */
 final class Schedule {
