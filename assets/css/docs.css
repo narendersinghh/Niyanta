@@ -136,3 +136,4 @@
 @media (max-width:700px){.cd-body table,.cd-peek .rte-doc table{display:table!important;width:100%!important;table-layout:auto}}
 @page{margin:16mm 14mm}
 @media print{html,body{background:#fff!important}.main,.content{padding:0!important;margin:0!important}.cd-read{display:block;max-width:none}.cd-paper{padding:0;border:0;box-shadow:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}.cd-body{font-size:10.5pt}.cd-body :is(h2,h3,h4){break-after:avoid}.cd-body :is(tr,img,li){break-inside:avoid}.as-bar,.side-tip,.toast,dialog{display:none!important}}
+@media (min-width:1101px){.cd-side{min-height:calc(56vh + 158px)}.cd-side>.card.form{flex:1;display:flex;flex-direction:column}.cd-side>.card.form>.field:last-child{flex:1;display:flex;flex-direction:column}.cd-side>.card.form>.field:last-child textarea{flex:1}}

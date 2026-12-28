@@ -15,10 +15,10 @@ $taskForm = static function (?array $t, string $kind) use ($companyDocs): string
 ?>
 <?= partial('partials/page_head', ['title' => 'Onboarding & exit templates', 'subtitle' => 'Tasks copied to an employee when you start their onboarding or exit. Started processes keep their own copy.', 'crumbs' => [['HR Admin'], ['Onboarding & exit', '/hr/processes'], ['Templates']], 'actions' => '<button type="button" class="btn primary" data-modal="tpl-new">'.icon('plus', 'sm').' New template</button>']) ?>
 <?= partial('hr::partials/emp_tabs', ['active' => 'processes']) ?>
-<div class="grid g-side hr-top">
-  <aside>
+<div>
+  <aside class="grid g2 mb">
     <?php foreach (['onboarding' => 'Onboarding', 'exit' => 'Exit'] as $k => $l): ?>
-    <div class="card mb"><h3 class="small"><?= icon($k === 'exit' ? 'log-out' : 'flag', 'sm') ?> <?= e($l) ?></h3><div class="list">
+    <div class="card"><h3 class="small"><?= icon($k === 'exit' ? 'log-out' : 'flag', 'sm') ?> <?= e($l) ?></h3><div class="list">
       <?php foreach ($by[$k] as $t): ?><a class="list-item<?= $tpl && (int) $tpl['id'] === (int) $t['id'] ? ' on' : '' ?>" href="<?= e(url('/hr/process-templates?id='.$t['id'])) ?>"<?= $tpl && (int) $tpl['id'] === (int) $t['id'] ? ' aria-current="page"' : '' ?>><div class="grow small"><b><?= e($t['name']) ?></b><div class="xs muted"><?= (int) $t['tasks'] ?> tasks</div></div><?php if ((int) $t['is_default']): ?><span class="pill pill-mint">Default</span><?php endif ?></a><?php endforeach ?>
       <?php if (!$by[$k]): ?><p class="xs muted">No template yet.</p><?php endif ?>
     </div></div>

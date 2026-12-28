@@ -54,3 +54,6 @@ Compact: opening braces on the statement line; closing braces at the end of the 
 
 ## Testing
 `php tests/run.php` runs the test suite against the database in `tests/config.php` (MySQL). Dev server: `php -S 127.0.0.1:8080 tests/dev-router.php`.
+
+## Columns without empty space
+Two columns of cards use `.grid.g-side` (wide + 340px) or `.grid.g-main` (2:1) with one wrapper per column; `app.js` ("level columns") keeps both equally high: the last cards take the full width, or side cards move over. For equal cards in any order add `masonry` to the grid (`<div class="grid g2 masonry">`). Do not set `align-items:start` on card grids. Long lists that are rarely needed go in `<details class="card fold"><summary><h3>Title</h3><span class="muted small">Last 15</span><?= icon('chevron-down', 'sm') ?></summary>`.

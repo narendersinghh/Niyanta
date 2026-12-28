@@ -18,7 +18,7 @@ $state = ['healthy' => ['mint', 'Healthy', 'check-circle'], 'stale' => ['peach',
     <div class="grid g2 mt"><div><h4>cPanel</h4><ol class="steps-list small prose"><li>Open <b>Advanced → Cron Jobs</b>.</li><li>Common settings: <b>Once Per Minute</b> (<code>* * * * *</code>).</li><li>Command: <code><?= e($php.' '.$path) ?></code></li><li>Click <b>Add New Cron Job</b> and check this page after a minute.</li></ol></div>
       <div><h4>Plesk / VPS</h4><ol class="steps-list small prose"><li>Plesk: <b>Scheduled Tasks → Add Task → Run a PHP script</b>.</li><li>VPS: run <code>crontab -e</code> as the web user and paste the line.</li><li>If your host uses a different PHP path, run <code>which php</code> to find it.</li></ol></div></div></div>
     <?= illus('clock-worker') ?></div>
-  <div class="grid g2" style="align-items:start">
+  <div class="grid g2">
     <div class="card"><div class="card-head"><h3>Web cron fallback</h3><?= $webOn ? badge('active', 'Enabled') : badge('inactive', 'Disabled') ?></div>
       <p class="small muted">No crontab? Ask a free uptime/cron service to request this secret URL every 1–5 minutes. Requests are rate-limited and share the same lock.</p>
       <?php if ($webUrl): ?><div class="codebox"><code><?= e($webUrl) ?></code><button class="btn sm" data-copy="<?= e($webUrl) ?>"><?= icon('copy', 'sm') ?> Copy</button></div><?php endif ?>

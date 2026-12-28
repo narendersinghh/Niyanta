@@ -12,7 +12,7 @@
 [data-theme=dark] .s-idle{--s:#6C6C75}
 [data-theme=dark] .s-lav{--s:#6D5EF7}
 [data-theme=dark] .s-sky{--s:#3BA4F8}
-.rp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+.rp-kpis{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:18px}.rp-kpis>*{flex:1 1 190px;min-width:0}
 .rp-kpi{display:flex;gap:12px;align-items:flex-start;padding:16px}
 .rp-ki{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none}
 .rp-kpi small{display:block;color:var(--muted);font-size:.78rem;font-weight:600}
@@ -116,10 +116,9 @@ th[aria-sort=descending] .rp-sortb::after{content:"▼"}
 .rp-sum.h-warn{border-left-color:var(--lemon)}.rp-sum.h-risk{border-left-color:var(--red)}.rp-sum.h-hold{border-left-color:var(--gray-d)}.rp-sum.h-done{border-left-color:var(--sky)}
 .rp-sum .rp-why{margin-top:6px}
 .rp-cmp{text-align:right}
-.rp-cols{columns:2;column-gap:18px;margin-bottom:18px}
+.rp-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:18px}
 .rp-cols:empty{display:none}
-.rp-cols>*{break-inside:avoid;margin-bottom:18px}
-.rp-cols:has(>:only-child){columns:1;margin-bottom:0}
+.rp-cols:has(>:only-child){grid-template-columns:minmax(0,1fr)}
 .rp-dt{white-space:nowrap}
 .rp-list{list-style:none;margin:0;padding:0}
 .rp-list li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);font-size:.88rem}
@@ -163,6 +162,6 @@ th[aria-sort=descending] .rp-sortb::after{content:"▼"}
 .rp-rules li+li{margin-top:6px}
 .rp-tip{position:fixed;z-index:90;pointer-events:none;background:#17162E;color:#fff;font-size:.78rem;font-weight:600;padding:5px 10px;border-radius:9px;white-space:nowrap;box-shadow:0 8px 20px -8px rgba(0,0,0,.5)}
 [data-theme=dark] .rp-tip{background:#F2F2F3;color:#17162E}
-@media(min-width:1101px){.rp-kpis[style]{grid-template-columns:repeat(var(--n),minmax(0,1fr))}}
+@media(min-width:1101px){.rp-kpis[style]>*{flex-basis:calc(100%/var(--n) - 14px)}}
 @media(max-width:1100px){.rp-cards{grid-template-columns:1fr}.rp-top{grid-template-columns:1fr}.rp-top .rp-stat{display:grid;grid-template-columns:auto 1fr;gap:0 26px;align-items:center}.rp-top .rp-stat .card-head{grid-column:1/-1}.rp-top .rp-stat .rp-leg{margin:0}}
-@media(max-width:760px){.rp-cols{columns:1;margin-bottom:0}.rp-ranks{grid-template-columns:1fr!important}.rp-range{margin-left:0;flex-wrap:wrap;width:100%}.rp-range input{flex:1;min-width:0}.rp-dl{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.rp-kpi{padding:14px}.rp-kpi .rp-ki{display:none}.rp-kpi b{font-size:1.25rem}.rp-period .tabs a,.rp-tabs a{padding:7px 11px;font-size:.82rem}.rp-step{width:100%;justify-content:space-between}.rp-bar .rp-q{flex-basis:100%;width:100%;margin-left:0}.rp-sum{flex-wrap:wrap}.rp-cmp{text-align:left;width:100%}.rp-donut{width:124px}.rp-donut b{font-size:1.3rem}.rp-donut small{font-size:.7rem;max-width:70px}.rp-types{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-type span{flex-direction:row;padding:8px 10px}.rp-top .rp-stat{gap:0 16px}.rp-pm header{flex-wrap:wrap}.rp-pm .btn{flex:1}.rp-pm footer>.flex{width:100%}.rp-mn{flex-direction:column;gap:10px}.rp-ser{grid-template-columns:22px minmax(0,1fr)}}
+@media(max-width:760px){.rp-cols{grid-template-columns:minmax(0,1fr)}.rp-ranks{grid-template-columns:1fr!important}.rp-range{margin-left:0;flex-wrap:wrap;width:100%}.rp-range input{flex:1;min-width:0}.rp-dl{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-kpis{gap:10px}.rp-kpis>*{flex-basis:calc(50% - 10px)}.rp-kpi{padding:14px}.rp-kpi .rp-ki{display:none}.rp-kpi b{font-size:1.25rem}.rp-period .tabs a,.rp-tabs a{padding:7px 11px;font-size:.82rem}.rp-step{width:100%;justify-content:space-between}.rp-bar .rp-q{flex-basis:100%;width:100%;margin-left:0}.rp-sum{flex-wrap:wrap}.rp-cmp{text-align:left;width:100%}.rp-donut{width:124px}.rp-donut b{font-size:1.3rem}.rp-donut small{font-size:.7rem;max-width:70px}.rp-types{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-type span{flex-direction:row;padding:8px 10px}.rp-top .rp-stat{gap:0 16px}.rp-pm header{flex-wrap:wrap}.rp-pm .btn{flex:1}.rp-pm footer>.flex{width:100%}.rp-mn{flex-direction:column;gap:10px}.rp-ser{grid-template-columns:22px minmax(0,1fr)}}

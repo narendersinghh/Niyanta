@@ -95,7 +95,7 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
 </section>
 
 <?php else: ?>
-<div class="grid g2">
+<div class="grid g2 masonry">
   <section class="card" id="note-takers">
     <div class="card-head"><div class="flex"><span class="mt-ic<?= $conns ? ' ok' : '' ?>"><?= icon('link', 'sm') ?></span><h3>Note takers</h3></div><?= $conns ? $connectBtn('btn sm soft', 'Connect another') : '' ?></div>
     <?php if ($conns): ?><?= partial('meetings::partials/notetaker_list', ['conns' => $conns, 'providers' => $providers]) ?>

@@ -31,7 +31,7 @@ $db = (array) \Core\App::config('db', []);
       </tr><?php endforeach ?></tbody>
     </table></div><?php endif ?>
   </div>
-  <div class="grid g2" style="align-items:start">
+  <div class="grid g2">
     <?= partial('admin::settings/_form', ['tab' => 'backups', 'fields' => $fields, 'title' => 'Schedule & retention', 'bar' => false]) ?>
     <div class="card"><div class="card-head"><h3><?= icon('info') ?> How to restore manually</h3></div>
       <ol class="steps-list prose">

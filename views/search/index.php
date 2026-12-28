@@ -6,7 +6,7 @@ $tryHint = $J(['a different keyword', feature_on('clients') ? 'a client name' : 
 <form class="card search-page-bar mb" method="get" action="<?= e(url('/search')) ?>"><?= icon('search') ?><input type="search" name="q" value="<?= e($q) ?>" placeholder="Type at least 2 characters" autofocus class="grow" aria-label="Search"><button class="btn primary">Search</button></form>
 <?php if ($groups): ?>
   <nav class="chips mb search-cats" aria-label="Categories"><?php foreach ($groups as $g): ?><a class="chip" href="#<?= e($slug($g['label'])) ?>"><span class="sr-dot" style="background:var(--<?= e($g['color']) ?>)"></span><?= e($g['label']) ?> <b><?= (int) $g['count'] ?></b></a><?php endforeach ?></nav>
-  <div class="search-groups">
+  <div class="search-groups masonry">
   <?php foreach ($groups as $g): ?>
     <section class="card search-group" id="<?= e($slug($g['label'])) ?>" style="--gc:var(--<?= e($g['color']) ?>)">
       <header class="card-head"><div class="flex"><span class="sg-ic"><?= icon($g['icon']) ?></span><h3><?= e($g['label']) ?></h3></div><span class="pill pill-gray"><?= (int) $g['count'] ?></span></header>

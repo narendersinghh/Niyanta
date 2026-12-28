@@ -12,7 +12,7 @@ final class UpdateController extends Controller {
   public function index(): Response {
     try { $pending = Migrator::pending(); } catch (\Throwable) { $pending = []; }
     return $this->view('admin::updates/index', ['title' => 'Updates', 'check' => UpdateService::lastCheck(), 'pending' => $pending, 'fields' => SettingsSchema::fields('updates'), 'tabs' => SettingsSchema::tabs(), 'tab' => 'updates',
-      'history' => DB::all('SELECT l.id, l.from_version, l.to_version, l.channel, l.ref, l.status, l.backup_id, l.started_at, l.finished_at, u.name AS by_name FROM update_logs l LEFT JOIN users u ON u.id=l.started_by ORDER BY l.id DESC LIMIT 30'),
+      'history' => DB::all('SELECT l.id, l.from_version, l.to_version, l.channel, l.ref, l.status, l.backup_id, l.started_at, l.finished_at, u.name AS by_name FROM update_logs l LEFT JOIN users u ON u.id=l.started_by ORDER BY l.id DESC LIMIT 15'),
       'zip' => class_exists(\ZipArchive::class), 'curl' => function_exists('curl_init'), 'repo' => UpdateService::repo(), 'manifest' => UpdateService::manifest(), 'uploadMax' => min(\Modules\Admin\Services\SystemHealth::iniBytes((string) ini_get('upload_max_filesize')), \Modules\Admin\Services\SystemHealth::iniBytes((string) ini_get('post_max_size'))),
       'desktop' => self::desktopOn() ? ['app' => \Modules\Attendance\Services\DesktopApp::latest(), 'sync' => \Modules\Attendance\Services\DesktopApp::syncStatus(), 'repo' => \Modules\Attendance\Services\DesktopApp::repo()] : null,
       'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js']]); }

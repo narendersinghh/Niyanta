@@ -339,7 +339,7 @@ a.chip.on:hover{background:var(--primary-2);border-color:var(--primary-2);color:
 .pw-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;border:0;background:none;border-radius:10px;color:var(--muted);cursor:pointer;display:grid;place-items:center}
 .pw-toggle:hover{color:var(--primary);background:var(--surface-3)}
 .pw-toggle .ic{width:18px;height:18px}
-.feature-bundles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:start}
+.feature-bundles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .bundle-card{padding:0;overflow:hidden;border-top:4px solid var(--bc)}
 .bundle-head{display:flex;gap:.9rem;align-items:flex-start;padding:20px 20px 16px;background:linear-gradient(180deg,color-mix(in srgb,var(--bc) 9%,transparent),transparent)}
 .bundle-head h3{margin:0 0 4px}
@@ -574,4 +574,10 @@ details.dd[aria-busy=true]>summary{opacity:.55;cursor:progress;pointer-events:no
 .dash .dw{min-width:0}.dash .empty{padding:6px 12px 14px}.dash .empty .empty-illus{display:none}
 @media (max-width:1200px){.dash .g-side{display:flex;flex-direction:column}.dash .g-side>.stack{display:contents}.dash .g-side>.stack>.dw{margin:0}.dash .kpi-row{order:9;margin:16px 0 0}}
 @media (max-width:560px){.dash .dash-hero{padding:14px 16px}.attn{padding:14px}.attn-g{grid-template-columns:1fr;gap:8px}.dash .kpi-row .tile{padding:10px;gap:9px}}
-@media (min-width:1201px){.dash .kpi-row:has(>:last-child:nth-child(3n)):not(:has(>:nth-child(7))){grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* number tiles always fill their rows */
+@media (min-width:1201px){.dash .kpi-row{display:flex;flex-wrap:wrap}.dash .kpi-row>*{flex:1 1 22%}.dash .kpi-row:has(>:last-child:nth-child(3n)):not(:has(>:nth-child(7)))>*{flex-basis:30%}}
+@media (max-width:1200px){.g4>.tile:last-child:nth-child(odd){grid-column:1/-1}}
+/* level columns, placed by app.js */
+.flow{grid-auto-rows:2px!important;row-gap:0!important;align-items:start!important}.flow>.flow-c{display:contents!important}.flow>*,.flow>.flow-c>*{margin-top:0!important;margin-bottom:0!important;min-width:0}.flow .dw{display:grid}.flow .crm-sum,.flow .pay-live{position:static}
+/* closed card with a heading: details.card.fold */
+.fold>summary{display:flex;align-items:center;gap:.7rem;cursor:pointer;list-style:none}.fold>summary::-webkit-details-marker{display:none}.fold>summary h3{margin:0}.fold>summary>.ic{margin-left:auto;color:var(--muted);transition:transform .2s}.fold[open]>summary{margin-bottom:14px}.fold[open]>summary>.ic{transform:rotate(180deg)}
