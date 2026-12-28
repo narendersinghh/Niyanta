@@ -109,6 +109,13 @@ return [
     assert_eq(403, http('POST', "/hr/documents/$id/ack")->status()); assert_eq(403, http('POST', "/hr/documents/$id/sign")->status());
     assert_true(!DB::value('SELECT 1 FROM company_document_reads WHERE document_id=? AND user_id=?', [$id, $emp]), 'opening it does not count as read'); },
 
+  'HR as an extra role: may write, is asked to read, but Create with Goraiya stays with super admins' => function () {
+    ['hr' => $hr] = cdoc_fx(); $two = make_user('employee', 'two@cdocunit.test', ['name' => 'Tara Cdoc']);
+    act_as($two); assert_eq(403, http('GET', '/hr/documents/write')->status());
+    \Core\Gate::setExtraRoles($two, (int) DB::value('SELECT role_id FROM users WHERE id=?', [$two]), [(int) DB::value("SELECT id FROM roles WHERE slug='hr'")]); \Core\Gate::flush(); act_as($two);
+    assert_eq(200, http('GET', '/hr/documents/write')->status()); $dr = cdoc_make($hr, 'Two hats', '<p>x</p>', [], true); assert_eq(200, http('GET', "/hr/documents/$dr/edit")->status()); assert_eq(403, http('GET', '/hr/documents/goraiya')->status());
+    http('POST', "/hr/documents/$dr/publish", ['rev' => 1, 'requires_ack' => 1]); assert_eq('published', cdoc_row($dr)['status']); assert_true(in_array($dr, array_map('intval', array_column(CompanyDocController::pendingFor($two, 50), 'id')), true)); },
+
   'PDF: made from the text, kept per version, new after a change, print view for other scripts' => function () {
     ['hr' => $hr, 'emp' => $emp] = cdoc_fx();
     $id = cdoc_make($hr, 'Otter policy', '<h2>Money</h2><p>Up to ₹1,500 “per day” – <strong>bold</strong></p><ul><li>One</li></ul><table><tr><th>A</th></tr><tr><td>B</td></tr></table>'); act_as($emp);

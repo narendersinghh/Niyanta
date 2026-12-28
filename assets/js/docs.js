@@ -30,7 +30,7 @@ let at=-1;$("[data-cd-next]",box).addEventListener("click",()=>{const w=d.create
 if(!id)fld("title").focus()}
 /* ---- Create with Goraiya ---- */
 const jobs=$("[data-cd-jobs]");if(jobs){const list=$("[data-cd-jobs-list]",jobs),sum=$("[data-cd-jobs-sum]",jobs);let s=JSON.parse(jobs.dataset.cdJobs),run=null,t=0,got=Date.now();
-const secs=j=>{const n=j.secs+Math.round((Date.now()-got)/1000);return n<60?n+" seconds":Math.floor(n/60)+" min "+n%60+" s"},
+const secs=j=>{const n=j.secs+Math.round((Date.now()-got)/1000);return n<60?n+(n===1?" second":" seconds"):Math.floor(n/60)+" min "+n%60+" s"},
 line=j=>j.status==="writing"?'Goraiya is writing. This takes a minute or two. <span data-s></span>':j.status==="queued"?"Waiting for its turn":j.status==="failed"?'<span class="err">'+N.esc(j.error||"The document could not be written.")+"</span>":j.published?"Published":"Draft ready. Please review it before publishing.",
 act=j=>j.status==="done"?'<a class="btn sm '+(j.published?"ghost":"primary")+'" href="'+N.esc(j.url)+'">'+(j.published?"Open":"Review draft")+"</a>":j.status==="failed"?'<button type="button" class="btn sm soft" data-do="retry">Retry</button>':"",
 key=()=>JSON.stringify(s.jobs.map(j=>[j.id,j.status,j.error,j.published])),
