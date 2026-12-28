@@ -11,6 +11,7 @@ function cdoc_fx(): array {
   static $f = null;
   unset($_SERVER['HTTP_X_REQUESTED_WITH'], $_SERVER['HTTP_ACCEPT']); $_FILES = [];
   if ($f) { return $f; }
+  $GLOBALS['cdoc_was'] = ['company.name' => (string) Settings::get('company.name', ''), 'company.address' => (string) Settings::get('company.address', ''), 'company.email' => (string) Settings::get('company.email', '')];
   Settings::setMany(['company.name' => 'Cedar Sample Studio', 'company.address' => "12 Lake Road\nPune", 'company.email' => 'hello@cedar.test']);
   return $f = ['hr' => make_user('hr', 'hr@cdocunit.test', ['name' => 'Hana Cdoc']), 'emp' => make_user('employee', 'emp@cdocunit.test', ['name' => 'Emil Cdoc']), 'other' => make_user('employee', 'other@cdocunit.test', ['name' => 'Olga Cdoc'])]; }
 
@@ -170,4 +171,9 @@ return [
 
   'markdown answers become clean HTML' => function () {
     $h = DocWriter::tidy("Sure, here it is:\n\n# Leave\n\nSome **bold** text.\n\n- One\n- Two\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n1. First\n");
-    foreach (['<h2>Leave</h2>', '<strong>bold</strong>', '<ul><li>One</li><li>Two</li></ul>', '<th>A</th>', '<td>2</td>', '<ol><li>First</li></ol>'] as $x) { assert_true(str_contains($h, $x), $x.' in '.$h); } }];
+    foreach (['<h2>Leave</h2>', '<strong>bold</strong>', '<ul><li>One</li><li>Two</li></ul>', '<th>A</th>', '<td>2</td>', '<ol><li>First</li></ol>'] as $x) { assert_true(str_contains($h, $x), $x.' in '.$h); } },
+
+  'clean up: other test files count open confirmations of the whole team' => function () {
+    cdoc_fx(); foreach (DB::column("SELECT d.id FROM company_documents d JOIN users u ON u.id=d.created_by WHERE u.email LIKE '%@cdocunit.test' OR d.source='written'") as $id) { CompanyDocs::delete(cdoc_row((int) $id)); }
+    foreach (['company_document_versions', 'company_document_reads', 'company_document_acks'] as $t) { assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM $t WHERE document_id NOT IN (SELECT id FROM company_documents)"), $t.' has no leftovers'); }
+    assert_eq([], glob(NY_ROOT.'/storage/cache/docs/*.pdf') ?: [], 'no PDF left'); Settings::setMany($GLOBALS['cdoc_was']); DB::query('DELETE FROM holidays WHERE name=?', ['Founders sample day']); }];
