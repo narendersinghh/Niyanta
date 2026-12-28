@@ -6,6 +6,8 @@ $r = Core\App::router();
 $r->get('/login', [AuthController::class, 'showLogin'], ['auth' => false]);
 $r->post('/login', [AuthController::class, 'login'], ['auth' => false, 'throttle' => [60, 60]]);
 $r->post('/logout', [AuthController::class, 'logout']);
+$r->post('/login-as/end', [AuthController::class, 'leaveUser']);
+$r->post('/login-as/{id}', [AuthController::class, 'loginAs'], ['perm' => '__super_admin', 'throttle' => [30, 300]]);
 $r->get('/forgot-password', [AuthController::class, 'showForgot'], ['auth' => false]);
 $r->post('/forgot-password', [AuthController::class, 'forgot'], ['auth' => false, 'throttle' => [5, 900]]);
 $r->get('/reset-password/{token}', [AuthController::class, 'showReset'], ['auth' => false]);

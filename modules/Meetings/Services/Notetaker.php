@@ -6,7 +6,7 @@ namespace Modules\Meetings\Services;
  * Errors are NotetakerError (kind rate / auth / server / network / error).
  */
 interface Notetaker {
-  /** key, label, header (where the key goes), hint (where to find it in the product), docs (help URL), interval (minimum minutes between syncs), backoff (minutes after 429), max (new meetings per run), blurb. */
+  /** key, label, icon, hint (where to find the key in the product), docs (help URL), interval (minimum minutes between syncs), backoff (minutes after 429), max (new meetings per run). */
   public static function meta(): array;
   /** Check the key with one cheap request; returns the account name or e-mail when the API tells it ('' otherwise). */
   public static function test(string $key): string;

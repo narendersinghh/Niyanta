@@ -14,6 +14,18 @@ final class AuthController extends Controller {
     return $this->redirect(local_path($this->request->input('next'))); }
 
   /** Sign out of this browser only (desktop device tokens are separate and stay signed in); a safe local `next` comes back after the next sign-in. */
+  /** Super Admin: continue as a team member (button on every member entry). */
+  public function loginAs(int $id): Response {
+    $from = $this->request->str('from') === 'hr' ? '/hr/employees' : '/admin/users';
+    Auth::loginAs($id);
+    \Core\Session::put('as', \Core\Session::get('as') + ['back' => $from]);
+    return $this->redirect('/'); }
+
+  public function leaveUser(): Response {
+    $to = \Core\Session::get('as')['back'] ?? '/';
+    if (Auth::leaveUser()) { $this->flash('You are back in your own account.'); }
+    return $this->redirect($to); }
+
   public function logout(): Response {
     $next = local_path($this->request->input('next'), '');
     Auth::logout();

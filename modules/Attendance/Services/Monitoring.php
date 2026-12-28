@@ -55,7 +55,8 @@ final class Monitoring {
   public static function store(int $uid, array $file, string $source, ?int $activity, ?int $display = null, ?string $capturedAt = null, ?int $tokenId = null, bool $meeting = false): ?int {
     if (!self::enabled()) { throw new \DomainException('Screenshot monitoring is turned off.'); }
     /* the file is checked before the tracking queries, so a bad upload costs no further database time */
-    $info = @getimagesize($file['tmp_name'] ?? '');
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    $info = $tmp !== '' ? @getimagesize($tmp) : false;
     if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true) || $info[0] > 4096 || $info[1] > 4096) { throw new \DomainException('The screenshot must be a JPEG, PNG or WebP image up to 4096px.'); }
     if (!self::consent($uid)) { throw new \DomainException('Monitoring consent is required before capturing.'); }
     $now = time();

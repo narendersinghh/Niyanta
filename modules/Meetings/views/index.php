@@ -5,12 +5,14 @@ $canLog = can('crm.clients.manage');
 $when = static fn (array $r) => $r['meeting_at'] ? fdatetime($r['meeting_at']) : 'Added '.ago($r['created_at']);
 $src = static fn (array $r) => Recap::label($r['tool'], $r['source']);
 $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-upload">'.icon('upload', 'sm').' Upload transcript</button>'.Ui::newButton() : '<button type="button" class="btn primary" data-modal="mt-upload">'.icon('upload', 'sm').' Upload transcript</button>').\Modules\Admin\Services\SettingsSchema::settingsLink('meetings');
+$connectBtn = static fn (string $class, string $label = 'Connect note taker') => '<button type="button" class="'.$class.'" data-modal="mt-connect">'.icon('link', 'sm').' '.$label.'</button>';
+if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$actions; }
 ?>
 <div class="mt">
 <?= partial('partials/page_head', ['title' => 'Meetings', 'subtitle' => 'Transcripts and notes from any meeting platform become client logs, summarised by Goraiya. Niyanta never records audio.', 'actions' => $actions]) ?>
 <div class="grid g4 mb">
   <a class="tile bg-sky" href="<?= e(url('/meetings?tab=upcoming')) ?>"><span class="tile-ic"><?= icon('calendar') ?></span><div><div class="num"><?= (int) $counts['upcoming'] ?></div><div class="lbl">Upcoming meetings</div></div></a>
-  <a class="tile bg-lemon" href="<?= e(url('/meetings?tab=sort')) ?>"><span class="tile-ic"><?= icon('flag') ?></span><div><div class="num"><?= (int) $counts['sort'] ?></div><div class="lbl">To sort: pick a client or project</div></div></a>
+  <a class="tile bg-lemon" href="<?= e(url('/meetings?tab=sort#to-sort')) ?>"><span class="tile-ic"><?= icon('flag') ?></span><div><div class="num"><?= (int) $counts['sort'] ?></div><div class="lbl">To sort: pick a client or project</div></div></a>
   <a class="tile bg-lav" href="<?= e(url('/meetings?tab=sort#review')) ?>"><span class="tile-ic"><?= icon('sparkles') ?></span><div><div class="num"><?= (int) $counts['review'] ?></div><div class="lbl">Summaries to review</div></div></a>
   <a class="tile bg-mint" href="<?= e(url('/meetings?tab=recent')) ?>"><span class="tile-ic"><?= icon('message') ?></span><div><div class="num"><?= (int) $counts['total'] ?></div><div class="lbl">Meetings you can see</div></div></a>
 </div>
@@ -32,35 +34,41 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
 </div>
 
 <?php elseif ($tab === 'sort'): ?>
-<div class="grid g-main">
-  <section class="card">
-    <div class="card-head"><div><h3>To sort</h3><p class="xs muted mb0">Notes that arrived without a certain client or project. Check the suggestion and save the log.</p></div><span class="crm-count"><?= count($toSort) ?></span></div>
-    <?php if (!$toSort): ?><?= empty_state('Nothing to sort', 'Meetings matched with high confidence are logged automatically. Uploads and e-mails that need a decision appear here.', 'mail-envelope') ?><?php else: ?>
+<div class="grid mt-cols">
+  <section class="card" id="review">
+    <div class="card-head"><div><h3>Ready to review</h3><p class="xs muted mb0">New AI summaries in your logs. Check them and turn action items into tasks.</p></div><span class="crm-count"><?= (int) $counts['review'] ?></span></div>
+    <?php if (!$toReview): ?><?= empty_state('Nothing to review', 'New summaries by Goraiya appear here as soon as they are ready.', 'mail-envelope') ?><?php else: ?>
+    <div class="mt-list"><?php foreach ($toReview as $r): $s = json_decode((string) $r['summary'], true) ?: []; $n = count($s['action_items'] ?? []); $made = count(json_decode((string) $r['actions'], true) ?: []); $bad = $r['summary_status'] === 'failed'; ?>
+      <a class="mt-rev" href="<?= e(url('/meetings/'.$r['id'])) ?>"><span class="mt-ic<?= $bad ? ' bad' : '' ?>"><?= icon($bad ? 'alert' : 'sparkles', 'sm') ?></span>
+        <span class="grow"><b><?= e($r['title']) ?></b><span class="xs muted"><?= e(implode(' · ', array_filter([implode(' › ', array_filter([$r['client_name'], $r['project_name']])), $when($r), $src($r)]))) ?></span>
+          <?php $text = $bad ? (string) ($r['summary_error'] ?: 'The summary failed. Open the meeting to try again.') : (string) ($s['overview'] ?? ''); if ($text !== ''): ?><span class="mt-rev-text"><?= e(str_limit($text, 260)) ?></span><?php endif ?>
+          <?php if ($bad): ?><span class="mt-rev-tags"><?= Ui::summaryBadge('failed') ?></span><?php elseif ($n): ?><span class="mt-rev-tags"><span class="pill pill-lav"><?= icon('check-square', 'sm') ?> <?= $n ?> action item<?= $n === 1 ? '' : 's' ?></span><?= $made ? '<span class="pill pill-mint">'.$made.' created</span>' : '' ?></span><?php endif ?></span>
+        <?= icon('chevron-right', 'sm') ?></a><?php endforeach ?></div>
+    <?php endif ?>
+  </section>
+  <section class="card mt-sort" id="to-sort">
+    <div class="card-head"><div><h3>To sort</h3><p class="xs muted mb0">Notes without a certain client or project.</p></div><span class="crm-count"><?= (int) $counts['sort'] ?></span></div>
+    <?php if (!$toSort): ?><p class="small muted mb0">Nothing to sort. Meetings with a clear match are logged automatically.</p><?php else: ?>
     <div class="mt-list">
-      <?php foreach ($toSort as $r): $why = json_decode((string) $r['reasons'], true) ?: []; ?>
+      <?php foreach ($toSort as $r): $why = json_decode((string) $r['reasons'], true) ?: []; $plans = $planned[(int) $r['id']] ?? []; $sugg = implode(' › ', array_filter([$r['client_name'], $r['project_name']])); $act = url('/meetings/'.$r['id'].'/assign'); ?>
       <article class="mt-item">
-        <div class="mt-item-h"><span class="mt-ic"><?= icon('message', 'sm') ?></span><div class="grow"><a class="b" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= e($r['title']) ?></a><div class="xs muted"><?= e($when($r)) ?> · <?= e($src($r)) ?><?= $r['owner_name'] ? ' · '.e($r['owner_name']) : '' ?><?= $r['duration_min'] ? ' · '.(int) $r['duration_min'].' min' : '' ?></div></div><?= Ui::confidence($r['confidence']) ?></div>
-        <?php if ($r['client_name'] || $r['project_name'] || $why): ?><div class="mt-suggest"><?= icon('target', 'sm') ?> <span>Suggested: <b><?= e(implode(' › ', array_filter([$r['client_name'], $r['project_name']])) ?: 'nothing yet') ?></b><?= $why ? ' <span class="muted">('.e(implode('; ', $why)).')</span>' : '' ?></span></div><?php endif ?>
-        <?php if ($canLog): $plans = $planned[(int) $r['id']] ?? []; $sugg = implode(' › ', array_filter([$r['client_name'], $r['project_name']])); ?>
-        <?php if ($plans || $sugg): ?><div class="mt-quick"><span class="xs muted">Quick assign</span>
-          <?php foreach ($plans as $pl): ?><form method="post" action="<?= e(url('/meetings/'.$r['id'].'/assign')) ?>"><?= csrf_field() ?><input type="hidden" name="return" value="list"><input type="hidden" name="activity_id" value="<?= (int) $pl['id'] ?>"><button class="btn sm primary" title="Attach to this planned meeting"><?= icon('calendar', 'sm') ?> <?= e(str_limit($pl['title'], 32)) ?> · <?= e(fdate($pl['occurred_at'], 'd M')) ?> <?= e(ftime($pl['occurred_at'])) ?></button></form><?php endforeach ?>
-          <?php if ($sugg): ?><form method="post" action="<?= e(url('/meetings/'.$r['id'].'/assign')) ?>"><?= csrf_field() ?><input type="hidden" name="return" value="list"><input type="hidden" name="client_id" value="<?= (int) $r['client_id'] ?: '' ?>"><input type="hidden" name="project_id" value="<?= (int) $r['project_id'] ?: '' ?>"><button class="btn sm <?= $plans ? 'soft' : 'primary' ?>"><?= icon('check', 'sm') ?> Log on <?= e(str_limit($sugg, 40)) ?></button></form><?php endif ?>
+        <div><a class="b" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= e($r['title']) ?></a><div class="xs muted"><?= e(implode(' · ', array_filter([$when($r), $src($r), $r['owner_name'], $r['duration_min'] ? (int) $r['duration_min'].' min' : '']))) ?></div></div>
+        <?php if ($sugg || $why): ?><div class="mt-suggest"><?= icon('target', 'sm') ?><div class="grow"><?= $sugg ? '<b>'.e($sugg).'</b> ' : '' ?><?= Ui::confidence($r['confidence']) ?><?= $why ? '<div class="xs muted">'.e(implode('; ', $why)).'</div>' : '' ?></div></div><?php endif ?>
+        <?php if ($canLog): ?>
+        <?php if ($plans || $sugg): ?><div class="mt-quick" role="group" aria-label="Quick assign">
+          <?php foreach ($plans as $pl): ?><form method="post" action="<?= e($act) ?>"><?= csrf_field() ?><input type="hidden" name="return" value="list"><input type="hidden" name="activity_id" value="<?= (int) $pl['id'] ?>"><button class="btn sm primary" title="Attach to the planned meeting <?= e($pl['title']) ?>"><?= icon('calendar', 'sm') ?><span class="truncate"><?= e($pl['title']) ?> · <?= e(fdate($pl['occurred_at'], 'd M')) ?> <?= e(ftime($pl['occurred_at'])) ?></span></button></form><?php endforeach ?>
+          <?php if ($sugg): ?><form method="post" action="<?= e($act) ?>"><?= csrf_field() ?><input type="hidden" name="return" value="list"><input type="hidden" name="client_id" value="<?= (int) $r['client_id'] ?: '' ?>"><input type="hidden" name="project_id" value="<?= (int) $r['project_id'] ?: '' ?>"><button class="btn sm <?= $plans ? 'soft' : 'primary' ?>" title="Log on <?= e($sugg) ?>"><?= icon('check', 'sm') ?><span class="truncate">Log on <?= e($r['project_name'] ?: $r['client_name']) ?></span></button></form><?php endif ?>
         </div><?php endif ?>
-        <form method="post" action="<?= e(url('/meetings/'.$r['id'].'/assign')) ?>" class="mt-assign form" data-mt-assign><?= csrf_field() ?><input type="hidden" name="return" value="list">
-          <div class="form-grid"><?= partial('meetings::partials/assign', ['clientOptions' => $clientOptions, 'projectRows' => $projectRows, 'selClient' => $r['client_id'], 'selProject' => $r['project_id'], 'prefix' => 'mt'.$r['id']]) ?></div>
-          <div class="flex wrap"><button class="btn sm <?= $plans || $sugg ? 'soft' : 'primary' ?>"><?= icon('check', 'sm') ?> Save log</button><a class="btn sm ghost" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= icon('eye', 'sm') ?> Open</a></div>
-        </form>
-        <form method="post" action="<?= e(url('/meetings/'.$r['id'].'/dismiss')) ?>" class="mt-dismiss"><?= csrf_field() ?><button class="btn sm ghost" title="Not a client meeting"><?= icon('x', 'sm') ?> Dismiss</button></form>
+        <details class="mt-other"<?= $plans || $sugg ? '' : ' open' ?>><summary><?= icon('chevron-right', 'sm') ?> <?= $plans || $sugg ? 'Somewhere else' : 'Pick client and project' ?></summary>
+          <form method="post" action="<?= e($act) ?>" class="mt-assign form" data-mt-assign><?= csrf_field() ?><input type="hidden" name="return" value="list">
+            <?= partial('meetings::partials/assign', ['clientOptions' => $clientOptions, 'projectRows' => $projectRows, 'selClient' => $r['client_id'], 'selProject' => $r['project_id'], 'prefix' => 'mt'.$r['id']]) ?>
+            <button class="btn sm soft"><?= icon('check', 'sm') ?> Save log</button>
+          </form></details>
         <?php endif ?>
+        <div class="mt-item-f"><a class="btn sm ghost" href="<?= e(url('/meetings/'.$r['id'])) ?>"><?= icon('eye', 'sm') ?> Open</a><?php if ($canLog): ?><form method="post" action="<?= e(url('/meetings/'.$r['id'].'/dismiss')) ?>"><?= csrf_field() ?><button class="btn sm ghost" title="Not a client meeting"><?= icon('x', 'sm') ?> Dismiss</button></form><?php endif ?></div>
       </article>
       <?php endforeach ?>
     </div>
-    <?php endif ?>
-  </section>
-  <section class="card" id="review">
-    <div class="card-head"><div><h3>Ready to review</h3><p class="xs muted mb0">New AI summaries in your logs. Check them and turn action items into tasks.</p></div></div>
-    <?php if (!$toReview): ?><p class="small muted mb0">No new summaries.</p><?php else: ?>
-    <div class="list"><?php foreach ($toReview as $r): ?><a class="list-item" href="<?= e(url('/meetings/'.$r['id'])) ?>"><span class="mt-ic"><?= icon($r['summary_status'] === 'failed' ? 'alert' : 'sparkles', 'sm') ?></span><div class="grow"><b class="small"><?= e($r['title']) ?></b><div class="meta"><?= e(implode(' › ', array_filter([$r['client_name'], $r['project_name']]))) ?> · <?= e($when($r)) ?></div></div><?= Ui::summaryBadge($r['summary_status']) ?></a><?php endforeach ?></div>
     <?php endif ?>
   </section>
 </div>
@@ -72,7 +80,7 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
     <select name="source" data-autosubmit aria-label="Source"><option value="">All sources</option><?php foreach (['upload', 'paste', 'email', 'fireflies', 'fathom', 'tldv'] as $s): ?><option value="<?= $s ?>"<?= selected($s, $source) ?>><?= e(Recap::SOURCES[$s]) ?></option><?php endforeach ?></select>
     <button class="btn ghost"><?= icon('search', 'sm') ?> Filter</button>
   </form>
-  <?php if (!$p['items']): ?><?= empty_state('No meetings yet', 'Upload a transcript, forward a recap to the notes address or connect Fireflies.', 'calendar-person', '<button type="button" class="btn primary" data-modal="mt-upload">'.icon('upload', 'sm').' Upload transcript</button>') ?><?php else: ?>
+  <?php if (!$p['items']): ?><?= empty_state('No meetings yet', 'Upload a transcript, forward a recap to the notes address or connect your note taker.', 'calendar-person', '<button type="button" class="btn primary" data-modal="mt-upload">'.icon('upload', 'sm').' Upload transcript</button>') ?><?php else: ?>
   <div class="table-wrap"><table class="table">
     <thead><tr><th>Meeting</th><th>Client › project</th><th>Status</th></tr></thead>
     <tbody><?php foreach ($p['items'] as $r): ?><tr>
@@ -87,26 +95,12 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
 
 <?php else: ?>
 <div class="grid g2">
-  <?php foreach ($providers as $pk => $pm): $list = $conns[$pk] ?? []; $err = errors()['api_key_'.$pk] ?? null; ?>
-  <section class="card" id="nt-<?= e($pk) ?>">
-    <div class="card-head"><div class="flex"><span class="mt-ic<?= $list ? ' ok' : '' ?>"><?= icon($pm['icon'] ?? 'zap', 'sm') ?></span><h3><?= e($pm['label']) ?></h3></div><?= $list ? '<span class="pill pill-mint">'.(count($list) > 1 ? count($list).' accounts' : 'Connected').'</span>' : '<span class="pill pill-gray">Not connected</span>' ?></div>
-    <p class="small muted"><?= e($pm['blurb']) ?> Matched to clients and projects like uploads; only you manage your connections.</p>
-    <?php foreach ($list as $c): $bad = in_array($c['state'], ['auth', 'error', 'server', 'network'], true); $paused = $c['backoff_until'] && strtotime($c['backoff_until']) > time(); ?>
-    <div class="mt-conn<?= $bad ? ' bad' : '' ?>">
-      <div class="flex between"><b class="small"><?= e($c['label'] ?: $pm['label'].' account') ?></b><?= $bad ? '<span class="pill pill-red">'.($c['state'] === 'auth' ? 'Key rejected' : 'Error').'</span>' : ($c['state'] === 'ok' ? '<span class="pill pill-mint">OK</span>' : '') ?></div>
-      <dl class="kv"><dt>Last synced</dt><dd><?= $c['last_sync_at'] ? e(ago($c['last_sync_at'])) : 'Not yet' ?></dd><dt>Status</dt><dd><?= e($c['last_status'] ?: 'Waiting for the first sync') ?></dd><?php if ($paused): ?><dt>Paused until</dt><dd><?= e(fdatetime($c['backoff_until'])) ?></dd><?php endif ?></dl>
-      <div class="flex wrap"><form method="post" action="<?= e(url('/meetings/connection/'.$c['id'].'/fetch')) ?>"><?= csrf_field() ?><button class="btn sm primary"><?= icon('refresh', 'sm') ?> Fetch now</button></form><form method="post" action="<?= e(url('/meetings/connection/'.$c['id'].'/test')) ?>"><?= csrf_field() ?><button class="btn sm soft"><?= icon('check', 'sm') ?> Test</button></form><form method="post" action="<?= e(url('/meetings/connection/'.$c['id'].'/delete')) ?>" data-confirm="Disconnect this <?= e($pm['label']) ?> account? Meetings already imported stay."><?= csrf_field() ?><button class="btn sm ghost"><?= icon('x', 'sm') ?> Disconnect</button></form></div>
-    </div>
-    <?php endforeach ?>
-    <details class="mt-conn-add"<?= !$list || $err ? ' open' : '' ?>><summary class="small"><?= icon('plus', 'sm') ?> <?= $list ? 'Add another '.e($pm['label']).' account or replace a key' : 'Connect '.e($pm['label']) ?></summary>
-    <form method="post" action="<?= e(url('/meetings/connections/'.$pk)) ?>" class="form mt"><?= csrf_field() ?>
-      <div class="field"><label for="nt-key-<?= e($pk) ?>">API key</label><input id="nt-key-<?= e($pk) ?>" type="password" name="api_key" autocomplete="new-password" placeholder="Sent as <?= e($pm['header']) ?>" required><?= error_for('api_key_'.$pk) ?><div class="hint"><?= e($pm['hint']) ?> Stored encrypted, only used to read your meetings.</div></div>
-      <div class="field"><label for="nt-label-<?= e($pk) ?>">Account name <span class="muted">(optional)</span></label><input id="nt-label-<?= e($pk) ?>" type="text" name="label" maxlength="100" placeholder="e.g. Work account"></div>
-      <button class="btn sm soft"><?= icon('link', 'sm') ?> Test &amp; connect</button>
-    </form></details>
-    <?php if ($manager): ?><p class="xs muted mt mb0"><?= icon('building', 'sm') ?> Company key: <?= isset($company[$pk]) ? 'set'.(!empty($company[$pk]['last_status']) ? ', '.e($company[$pk]['last_status']) : '') : 'not set' ?><?= \Core\Auth::isSuperAdmin() ? ' · <a href="'.e(url('/admin/settings/meetings')).'">Settings › Meeting notes</a>' : '' ?></p><?php endif ?>
+  <section class="card" id="note-takers">
+    <div class="card-head"><div class="flex"><span class="mt-ic<?= $conns ? ' ok' : '' ?>"><?= icon('link', 'sm') ?></span><h3>Note takers</h3></div><?= $conns ? $connectBtn('btn sm soft', 'Connect another') : '' ?></div>
+    <?php if ($conns): ?><?= partial('meetings::partials/notetaker_list', ['conns' => $conns, 'providers' => $providers]) ?>
+    <?php else: ?><p class="small muted">Connect <?= e(implode(', ', array_slice($names = array_column($providers, 'label'), 0, -1)).' or '.end($names)) ?> with your API key. Your meetings then arrive by themselves, matched to clients and projects.</p><?= $connectBtn('btn primary') ?><?php endif ?>
+    <?php if ($team): ?><p class="xs muted mt mb0"><?= icon('users', 'sm') ?> In the team: <?php foreach (array_values(array_intersect_key($providers, $team)) as $i => $m): $x = $team[$m['key']]; ?><?= $i ? ', ' : '' ?><?= e($m['label']) ?> <?= (int) $x['people'] ?> <?= (int) $x['people'] === 1 ? 'person' : 'people' ?><?= (int) $x['failing'] ? ' ('.(int) $x['failing'].' failing)' : '' ?><?php endforeach ?></p><?php endif ?>
   </section>
-  <?php endforeach ?>
   <section class="card">
     <div class="card-head"><div class="flex"><span class="mt-ic"><?= icon('mail', 'sm') ?></span><h3>Notes inbox</h3></div><?= $inboxOn ? '<span class="pill pill-mint">On</span>' : '<span class="pill pill-gray">Not set up</span>' ?></div>
     <?php if ($inbox): ?>
@@ -128,7 +122,7 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
       <li><b>Zoom AI Companion:</b> share the meeting summary e-mail with the notes address, or upload the .vtt transcript.</li>
       <li><b>Microsoft Teams:</b> download the transcript (.vtt or .docx) and upload it, or forward the recap.</li>
       <li><b>Otter, Tactiq, Read.ai:</b> no public API to read meetings, so share or forward their recap e-mails to the notes address (their senders are allowed by default), or upload an export.</li>
-      <li><b>Fireflies, Fathom, tl;dv:</b> connect your API key above, or invite the notes address so their recap e-mails arrive too (duplicates are merged).</li>
+      <li><b>Fireflies, Fathom, tl;dv:</b> connect your account with <b>Connect note taker</b>, or invite the notes address so their recap e-mails arrive too (duplicates are merged).</li>
     </ul>
   </section>
   <section class="card">
@@ -153,5 +147,6 @@ $actions = ($canPlan ? '<button type="button" class="btn ghost" data-modal="mt-u
     </div>
   </form>
 </dialog>
+<?= partial('meetings::partials/notetakers', ['providers' => $providers]) ?>
 <?= $newDialog ?>
 </div>

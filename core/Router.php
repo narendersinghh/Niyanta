@@ -47,6 +47,7 @@ final class Router {
       if (!empty($o['throttle']) && App::installed() && !RateLimiter::hit('route:'.$path.':'.$req->ip(), $o['throttle'][0], $o['throttle'][1])) { return Response::error(429, 'Too many requests. Please slow down.', $req); }
       if ($o['auth']) {
         if (!Auth::check()) { return $req->wantsJson() ? Response::json(['error' => 'Unauthenticated'], 401) : Response::redirect(url('/login').'?next='.rawurlencode($req->uri())); }
+        if (Auth::ownOnly($req->method(), $path)) { return Response::error(403, 'Only '.Auth::user()['name'].' can open or do this. Go back to your own account with the button at the top.', $req); }
         if (!empty($o['module']) && !Modules::enabled($o['module'])) { return Response::error(403, 'This module has been disabled by the administrator.', $req, 'module'); }
         if ((!empty($o['perm']) && !array_filter((array) $o['perm'], [Features::class, 'permEnabled'])) || (!empty($o['feature']) && !array_filter((array) $o['feature'], [Features::class, 'enabled']))) { return Response::error(403, 'This feature has been turned off by the administrator.', $req, 'module'); }
         if (!empty($o['perm']) && !Gate::any((array) $o['perm'])) { Audit::logLimited('access.denied', null, null, ['path' => $path]); return Response::error(403, 'You do not have permission to access this page.', $req); }
