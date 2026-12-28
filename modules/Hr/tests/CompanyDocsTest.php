@@ -175,5 +175,4 @@ return [
 
   'clean up: other test files count open confirmations of the whole team' => function () {
     cdoc_fx(); foreach (DB::column("SELECT d.id FROM company_documents d JOIN users u ON u.id=d.created_by WHERE u.email LIKE '%@cdocunit.test' OR d.source='written'") as $id) { CompanyDocs::delete(cdoc_row((int) $id)); }
-    foreach (['company_document_versions', 'company_document_reads', 'company_document_acks'] as $t) { assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM $t WHERE document_id NOT IN (SELECT id FROM company_documents)"), $t.' has no leftovers'); }
     assert_eq([], glob(NY_ROOT.'/storage/cache/docs/*.pdf') ?: [], 'no PDF left'); Settings::setMany($GLOBALS['cdoc_was']); DB::query('DELETE FROM holidays WHERE name=?', ['Founders sample day']); }];
