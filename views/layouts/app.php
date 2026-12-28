@@ -58,6 +58,7 @@ echo partial('partials/head', get_defined_vars());
 </aside>
 <div class="overlay" data-nav-close></div>
 <div class="main">
+  <?php if ($by = \Core\Auth::impersonator()): ?><div class="as-bar" role="status"><?= icon('eye', 'sm') ?><span>You are logged in as <b><?= e($u['name']) ?></b> (<?= e($u['role_name']) ?>). Anything you change is saved in their account.</span><form method="post" action="<?= e(url('/login-as/end')) ?>"><?= csrf_field() ?><button class="btn sm"><?= icon('log-out', 'sm') ?> Back to my account</button></form></div><?php endif ?>
   <header class="topbar">
     <button class="icon-btn menu-toggle" data-nav-toggle aria-label="Open menu"><?= icon('menu') ?></button>
     <form class="search" action="<?= e(url('/search')) ?>" method="get" role="search"><?= icon('search', 'sm') ?><input type="search" name="q" placeholder="<?= e($searchHint ? 'Search '.$searchHint.'…' : 'Search…') ?>" value="<?= e($_GET['q'] ?? '') ?>" data-search aria-label="Search"><span class="kbd">/</span></form>
