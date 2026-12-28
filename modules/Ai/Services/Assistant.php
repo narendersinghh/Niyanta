@@ -156,7 +156,7 @@ final class Assistant {
       if (Scope::can('hr.directory.view', $u) && feature_on('leave')) { $out[] = 'Who is on leave today?'; }
       if (Scope::can('attendance.view_all', $u)) { $out[] = 'Summarise attendance for this week'; }
       if (Scope::can('hr.leave.request', $u)) { $out[] = 'Show the holiday calendar for this year'; }
-      if (Scope::can('hr.company_docs.view', $u)) { $out[] = 'Which company policies need acknowledgement?'; } }
+      if (Scope::can('hr.company_docs.view', $u)) { $out[] = 'Which company policies do we have?'; } }
     elseif ($mgr || Scope::isSuper($u)) {
       if ($first) { $out[] = 'Summarise '.$first.'\'s work this week'; }
       if (Scope::can('crm.finance.view', $u)) { $out[] = 'Which invoices are overdue?'; }

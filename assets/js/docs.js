@@ -26,7 +26,6 @@ $("[data-cd-lang]",box).hidden=j.pdf.ok;if(j.pdf.language)$("[data-cd-langname]"
 /* publish: save first, so what people read is what is on the screen */
 $("[data-cd-publish]",box).addEventListener("click",async e=>{const b=e.currentTarget;if(!fld("title").value.trim()){N.toast("Give the document a title first.","error");fld("title").focus();return}if(!area.textContent.trim()&&!$("img,table",area)){N.toast("The document is still empty.","error");area.focus();return}
 b.disabled=true;try{for(let i=0;i<3&&f.rte.dirty();i++)await f.rte.save(false)}finally{b.disabled=false}if(!f.rte.dirty()&&id)dlg.showModal()});
-const ack=$("[data-cd-ack]"),rs=$("[data-cd-reset]");if(ack&&rs)ack.addEventListener("change",()=>{rs.hidden=!ack.checked;if(!ack.checked)$("input",rs).checked=false});
 /* jump through the [to confirm] marks */
 let at=-1;$("[data-cd-next]",box).addEventListener("click",()=>{const w=d.createTreeWalker(area,NodeFilter.SHOW_TEXT),hit=[];let n;while(n=w.nextNode()){const t=n.data.toLowerCase();for(let i=t.indexOf(markTxt);i>=0;i=t.indexOf(markTxt,i+1))hit.push([n,i])}open(hit.length);if(!hit.length)return;at=(at+1)%hit.length;const r=d.createRange();r.setStart(hit[at][0],hit[at][1]);r.setEnd(hit[at][0],hit[at][1]+markTxt.length);area.focus({preventScroll:true});const s=getSelection();s.removeAllRanges();s.addRange(r);const y=r.getBoundingClientRect().top;if(y<170||y>innerHeight-120)scrollBy({top:y-innerHeight/3,behavior:"smooth"})});
 if(!id)fld("title").focus()}

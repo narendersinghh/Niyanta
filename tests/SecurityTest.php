@@ -49,7 +49,7 @@ return [
     assert_eq($last, DB::value('SELECT last_login_at FROM users WHERE id=?', [$emp]), 'their last sign-in is untouched');
     $_SESSION['_csrf'] = 'test-token';
     assert_eq(403, http('GET', '/admin/users')->status(), 'only what the employee may see'); assert_eq(403, http('POST', "/login-as/$hr")->status(), 'no second hop');
-    foreach (['/account/password', '/time/consent', '/time/desktop/connect-link', '/hr/documents/1/ack', '/hr/documents/1/contact'] as $p) { assert_eq(403, http('POST', $p)->status(), "$p belongs to the person"); }
+    foreach (['/account/password', '/time/consent', '/time/desktop/connect-link', '/hr/documents/1/contact'] as $p) { assert_eq(403, http('POST', $p)->status(), "$p belongs to the person"); }
     http('POST', '/account', ['name' => 'As Emp']); $a = DB::first("SELECT user_id, meta FROM audit_logs WHERE action='account.update' ORDER BY id DESC LIMIT 1");
     assert_true((int) $a['user_id'] === $emp && isset(json_decode((string) $a['meta'], true)['done by']), 'the log names the Super Admin');
     assert_true(str_contains(http('GET', '/account')->body(), 'Back to my account'), 'bar on every page');

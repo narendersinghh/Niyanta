@@ -26,7 +26,7 @@ if ($on('clients')) { $cards[] = ['peach', 'briefcase', 'Client Management', ucf
 <?php if ($total): ?>
 <div class="card"><div class="card-head"><h3>What was imported</h3><span class="xs muted">Rows recorded in demo_records</span></div>
   <div class="demo-grid"><?php foreach (array_filter($demo, static fn ($t) => !isset(DemoData::FEATURE[$t]) || feature_on(DemoData::FEATURE[$t]), ARRAY_FILTER_USE_KEY) as $t => $n): [$label, $ic, $c] = $L[$t] ?? [ucwords(str_replace('_', ' ', $t)), 'layers', 'lav']; ?><div class="demo-c"><span class="ic-chip sm" style="--c:var(--<?= e($c) ?>)"><?= icon($ic, 'sm') ?></span><div><b><?= number_format($n) ?></b><span class="xs muted"><?= e($label) ?></span></div></div><?php endforeach ?></div>
-  <p class="xs muted mt mb0"><?= e(ucfirst($J(array_filter([$on('projects') ? 'memberships' : null, $on('clients') ? 'client managers & tags' : null, $on('projects') ? 'task dependencies' : null, $on('leave') ? 'leave balances' : null, $on('company_docs') ? 'document acknowledgements' : null])) ?: 'Linked rows')) ?> belong to these records and are removed with them.</p></div>
+  <p class="xs muted mt mb0"><?= e(ucfirst($J(array_filter([$on('projects') ? 'memberships' : null, $on('clients') ? 'client managers & tags' : null, $on('projects') ? 'task dependencies' : null, $on('leave') ? 'leave balances' : null])) ?: 'Linked rows')) ?> belong to these records and are removed with them.</p></div>
 <?php else: ?>
 <div class="grid g3">
   <?php foreach ($cards as [$c, $ic, $h, $txt]): ?><div class="card info-card"><span class="ic-chip" style="--c:var(--<?= e($c) ?>)"><?= icon($ic) ?></span><div><h4><?= e($h) ?></h4><p class="small muted mb0"><?= e($txt) ?></p></div></div><?php endforeach ?>

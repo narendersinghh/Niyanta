@@ -5,7 +5,7 @@ use Core\{Audit, DB, Features, Pdf, Settings, Storage};
 /**
  * "Import demo data": a coherent sample Indian digital agency across all enabled bundles.
  * Every row with an id is recorded in demo_records(table_name, record_id); link rows without a single id
- * (project members, client managers/tags, task dependencies, leave balances, acknowledgements) are removed by
+ * (project members, client managers/tags, task dependencies, leave balances) are removed by
  * the ON DELETE CASCADE of their recorded parents. Delete removes exactly the recorded rows (children first)
  * inside one transaction, plus generated files on disk, real data is never touched.
  */
@@ -204,16 +204,15 @@ final class DemoData {
     if (self::has('employee_leave_quotas')) { DB::insertMany('employee_leave_quotas', [['user_id' => $U['priya'], 'leave_type_id' => $oh, 'annual_quota' => 18]]); } }
 
   private function documents(array $U): void {
-    $docs = [['Employee Handbook 2026', 'handbook', 'Who we are, how we work, code of conduct and benefits.', 1, ['Welcome to the team! This handbook explains how our agency works day to day.', 'Working hours: 9:30 to 18:30 with a one-hour lunch break. Core collaboration hours are 11:00 to 17:00.', 'Communication: use the project channels for work discussions and keep clients in the loop through the client journey.', 'Code of conduct: be respectful, protect client confidentiality and report concerns to HR.']],
-      ['Leave & Holiday Policy', 'policy', 'Fixed company holidays, optional holidays and how to apply for leave.', 1, ['We observe 5 fixed holidays: Republic Day, Holi, Independence Day, Ganesh Chaturthi and Diwali.', 'Every employee also gets 15 optional holidays per year for festivals, personal or medical reasons.', 'Apply for leave in Niyanta at least 3 working days in advance; your reporting manager approves it.', 'Unused optional holidays do not carry forward.']],
-      ['Reimbursement Claim Guidelines', 'forms', 'What can be claimed and how to submit receipts.', 0, ['Claim travel, client meals and approved software within 30 days of the expense.', 'Attach a clear photo or PDF of the receipt to every claim.', 'Approved claims are paid with the next salary.']]];
+    $docs = [['Employee Handbook 2026', 'handbook', 'Who we are, how we work, code of conduct and benefits.', ['Welcome to the team! This handbook explains how our agency works day to day.', 'Working hours: 9:30 to 18:30 with a one-hour lunch break. Core collaboration hours are 11:00 to 17:00.', 'Communication: use the project channels for work discussions and keep clients in the loop through the client journey.', 'Code of conduct: be respectful, protect client confidentiality and report concerns to HR.']],
+      ['Leave & Holiday Policy', 'policy', 'Fixed company holidays, optional holidays and how to apply for leave.', ['We observe 5 fixed holidays: Republic Day, Holi, Independence Day, Ganesh Chaturthi and Diwali.', 'Every employee also gets 15 optional holidays per year for festivals, personal or medical reasons.', 'Apply for leave in Niyanta at least 3 working days in advance; your reporting manager approves it.', 'Unused optional holidays do not carry forward.']],
+      ['Reimbursement Claim Guidelines', 'forms', 'What can be claimed and how to submit receipts.', ['Claim travel, client meals and approved software within 30 days of the expense.', 'Attach a clear photo or PDF of the receipt to every claim.', 'Approved claims are paid with the next salary.']]];
     $dir = 'hr/demo/'.date('Y/m');
     $abs = Storage::root().'/'.$dir;
     if (!is_dir($abs)) { @mkdir($abs, 0775, true); }
     $hasFiles = is_dir($abs) && is_writable($abs);
-    $acks = [];
-    foreach ($docs as $i => [$title, $cat, $desc, $ack, $lines]) {
-      $id = $this->add('company_documents', ['title' => $title, 'category' => $cat, 'description' => $desc, 'requires_ack' => $ack, 'created_by' => $U['priya'], 'created_at' => date('Y-m-d H:i:s', strtotime('-'.(40 - $i * 10).' days')), 'updated_at' => $this->now]);
+    foreach ($docs as $i => [$title, $cat, $desc, $lines]) {
+      $id = $this->add('company_documents', ['title' => $title, 'category' => $cat, 'description' => $desc, 'created_by' => $U['priya'], 'created_at' => date('Y-m-d H:i:s', strtotime('-'.(40 - $i * 10).' days')), 'updated_at' => $this->now]);
       if ($hasFiles) {
         $pdf = new Pdf($title);
         $pdf->rect(0, 0, $pdf->width(), 90, '#5B4CF5')->font(true, 20)->text(40, 52, $title, '#ffffff')->font(false, 10)->text(40, 72, 'Demo company document · '.date('F Y'), '#E6E3FF');
@@ -225,9 +224,7 @@ final class DemoData {
         if (file_put_contents("$abs/$name", $bin) !== false) {
           $this->files[] = "$abs/$name";
           $fid = $this->add('files', ['module' => 'hr', 'entity_type' => 'company_doc', 'entity_id' => $id, 'category' => 'company_doc', 'disk_path' => "$dir/$name", 'original_name' => strtolower(preg_replace('/[^a-z0-9]+/i', '-', $title)).'.pdf', 'mime' => 'application/pdf', 'size' => strlen($bin), 'uploaded_by' => $U['priya'], 'created_at' => $this->now]);
-          DB::update('company_documents', ['file_id' => $fid], 'id=?', [$id]); } }
-      if ($ack && self::has('company_document_acks')) { foreach (['aarav', 'rohan', 'ananya', 'vikram', 'karan'] as $j => $u) { if ($j < 5 - $i * 2) { $acks[] = ['document_id' => $id, 'user_id' => $U[$u], 'acknowledged_at' => date('Y-m-d H:i:s', strtotime('-'.(20 - $j).' days'))]; } } } }
-    DB::insertMany('company_document_acks', $acks); }
+          DB::update('company_documents', ['file_id' => $fid], 'id=?', [$id]); } } } }
 
   /** 6 clients with contacts, managers, tags and journey. Returns key => [id, name]. */
   private function clients(array $U): array {
@@ -519,7 +516,7 @@ final class DemoData {
     $n = [['aarav', 'Time approved automatically', 'Your team\'s time is approved as it is logged. Open a day to reject an entry that needs changes.', '/timesheets/review', 'timer', null], ['aarav', 'Leave request from Vikram Singh', 'Optional holiday on Guru Nanak Jayanti.', '/hr/leave/approvals', 'umbrella', null],
       ['rohan', '1 overdue invoice needs attention', 'BluePeak Fintech, Brand refresh final invoice.', '/invoices?status=overdue', 'receipt', null], ['ananya', 'New comment on "Homepage visual design"', 'Aarav: Looks good, moving to review.', '/tasks', 'message', -1],
       ['vikram', 'Task due tomorrow: Subscription box logic', 'Saffron Spice D2C Store', '/tasks', 'clock', null], ['priya', 'Reimbursement claims pending', '3 claims are waiting for review.', '/reimbursements', 'wallet', null],
-      ['karan', 'Your leave was approved', 'Personal work, approved by Rohan Kapoor.', '/hr/leave', 'check', -30], ['sneha', 'Please acknowledge: Leave & Holiday Policy', 'A company document needs your acknowledgement.', '/hr/me', 'book', null]];
+      ['karan', 'Your leave was approved', 'Personal work, approved by Rohan Kapoor.', '/hr/leave', 'check', -30], ['sneha', 'New document: Leave & Holiday Policy', 'A new company document was published.', '/hr/documents', 'book', null]];
     foreach ($n as $i => [$u, $title, $body, $url, $icon, $read]) {
       if (!route_on($url) || ($icon === 'book' && !Features::enabled('company_docs'))) { continue; }
       $this->add('notifications', ['user_id' => $U[$u], 'title' => $title, 'body' => $body, 'url' => $url, 'icon' => $icon, 'read_at' => $read === null ? null : date('Y-m-d H:i:s', strtotime("$read days")), 'created_at' => date('Y-m-d H:i:s', strtotime('-'.($i * 3 + 1).' hours'))]); }

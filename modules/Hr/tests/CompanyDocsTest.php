@@ -1,10 +1,9 @@
 <?php
 /**
- * Company documents written in Niyanta: drafts nobody else sees, autosave with conflicts, publishing, versions and restore, reading again, the PDF and
- * its cache, uploads that keep working, readers of the tables (search, Goraiya tools, files, widget), and Create with Goraiya with a fake transport.
+ * Company documents written in Niyanta: drafts nobody else sees, autosave with conflicts, publishing, versions and restore, the PDF and
+ * its cache, uploads that keep working, readers of the tables (search, Goraiya tools, files), and Create with Goraiya with a fake transport.
  */
 use Core\{Auth, DB, Html, Modules, Settings};
-use Modules\Hr\Controllers\CompanyDocController;
 use Modules\Hr\Services\{CompanyDocs, DocFacts, DocPdf, DocWriter, RichPdf};
 
 function cdoc_fx(): array {
@@ -28,7 +27,7 @@ function cdoc_make(int $by, string $title, string $html, array $o = [], bool $dr
   return $id; }
 function cdoc_row(int $id): array { return DB::find('company_documents', $id); }
 /** Status word the list shows to a person. */
-function cdoc_state(int $id, int $uid): string { return CompanyDocs::status(DB::first('SELECT d.*, a.acknowledged_at AS my_ack, r.read_at, r.version AS read_version FROM company_documents d LEFT JOIN company_document_acks a ON a.document_id=d.id AND a.user_id=? LEFT JOIN company_document_reads r ON r.document_id=d.id AND r.user_id=? WHERE d.id=?', [$uid, $uid, $id]))[0]; }
+function cdoc_state(int $id, int $uid): string { return CompanyDocs::status(DB::first('SELECT d.*, r.read_at, r.version AS read_version FROM company_documents d LEFT JOIN company_document_reads r ON r.document_id=d.id AND r.user_id=? WHERE d.id=?', [$uid, $id]))[0]; }
 function cdoc_user(int $id): array { return DB::first('SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$id]); }
 function cdoc_ai(bool $on): void {
   DB::query('DELETE FROM ai_models'); DB::query('DELETE FROM company_doc_jobs'); DocWriter::$transport = null;
@@ -76,22 +75,22 @@ return [
     assert_eq(200, http('GET', "/hr/documents/$id")->status(), 'readable once published');
     assert_true(str_contains(json_encode($search('Wombat', cdoc_user($emp))), 'secret plan'), 'found by its text'); assert_true(str_contains($tool('Wombat'), 'Wombat inside'), 'the assistant can read it'); },
 
-  'publishing: versions, private changes, ask to read again, history and restore' => function () {
+  'publishing: versions, private changes, history and restore; no read confirmation' => function () {
     ['hr' => $hr, 'emp' => $emp, 'other' => $other] = cdoc_fx();
     $id = cdoc_make($hr, 'Badger policy', '<h2>First</h2><p>Version one text</p>', [], true); act_as($hr);
     http('POST', "/hr/documents/$id/publish", ['rev' => 99]); assert_eq('draft', cdoc_row($id)['status'], 'a stale page does not publish');
-    assert_eq(302, http('POST', "/hr/documents/$id/publish", ['rev' => 1, 'requires_ack' => 1, 'notify' => 1])->status());
-    $d = cdoc_row($id); assert_eq(['published', 1, 1], [$d['status'], $d['version'], $d['requires_ack']]);
+    assert_eq(302, http('POST', "/hr/documents/$id/publish", ['rev' => 1, 'notify' => 1])->status());
+    $d = cdoc_row($id); assert_eq(['published', 1], [$d['status'], $d['version']]);
     assert_eq(1, (int) DB::value('SELECT COUNT(*) FROM notifications WHERE user_id=? AND url=?', [$emp, "/hr/documents/$id"]), 'team told once');
-    foreach ([$emp, $other] as $u) { act_as($u); assert_eq('todo', cdoc_state($id, $u)); assert_eq(200, http('GET', "/hr/documents/$id")->status()); assert_eq(302, http('POST', "/hr/documents/$id/ack")->status()); assert_eq('read', cdoc_state($id, $u)); }
+    foreach ([$emp, $other] as $u) { act_as($u); assert_eq('new', cdoc_state($id, $u)); $r = http('GET', "/hr/documents/$id"); assert_eq(200, $r->status()); assert_true(!str_contains((string) $r->body(), 'have read this'), 'nothing to confirm'); assert_eq(404, http('POST', "/hr/documents/$id/ack")->status()); assert_eq('read', cdoc_state($id, $u)); }
     act_as($hr);
     cdoc_ajax('POST', "/hr/documents/$id/draft", ['title' => 'Badger policy', 'category' => 'policy', 'description' => 'About Badger policy', 'body' => '<h2>First</h2><p>Version two text</p>', 'version' => (int) $d['draft_rev']]);
     act_as($emp); $b = (string) http('GET', "/hr/documents/$id?draft=1")->body(); assert_true(str_contains($b, 'Version one text') && !str_contains($b, 'Version two text') && !str_contains($b, 'unpublished changes'), 'changes stay private');
     act_as($hr); assert_true(str_contains((string) http('GET', "/hr/documents/$id?draft=1")->body(), 'Version two text'));
-    http('POST', "/hr/documents/$id/publish", ['rev' => (int) cdoc_row($id)['draft_rev'], 'requires_ack' => 1, 'reset_acks' => 1, 'note' => 'New second rule']);
-    assert_eq(2, (int) cdoc_row($id)['version']); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM company_document_acks WHERE document_id=?', [$id]), 'everyone reads again'); assert_eq('todo', cdoc_state($id, $emp));
-    assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND url=? AND title LIKE 'Updated:%'", [$emp, "/hr/documents/$id"]), 'asked in Niyanta');
-    http('POST', "/hr/documents/$id/publish", ['rev' => (int) cdoc_row($id)['draft_rev'], 'requires_ack' => 1]); assert_eq(2, (int) cdoc_row($id)['version'], 'no change, no new version');
+    http('POST', "/hr/documents/$id/publish", ['rev' => (int) cdoc_row($id)['draft_rev'], 'notify' => 1, 'note' => 'New second rule']);
+    assert_eq(2, (int) cdoc_row($id)['version']); assert_eq('new', cdoc_state($id, $emp), 'marked as updated');
+    assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND url=? AND title LIKE 'Updated:%'", [$emp, "/hr/documents/$id"]), 'told in Niyanta');
+    http('POST', "/hr/documents/$id/publish", ['rev' => (int) cdoc_row($id)['draft_rev']]); assert_eq(2, (int) cdoc_row($id)['version'], 'no change, no new version');
     $b = (string) http('GET', "/hr/documents/$id/versions?v=1")->body(); assert_true(str_contains($b, 'Version one text') && str_contains($b, 'New second rule'));
     assert_eq(404, http('GET', "/hr/documents/$id/versions?v=9")->status());
     $v1 = (int) DB::value('SELECT id FROM company_document_versions WHERE document_id=? AND version=1', [$id]); $foreign = cdoc_make($hr, 'Foreign', '<p>x</p>');
@@ -103,15 +102,15 @@ return [
     http('POST', "/hr/documents/$id/publish", ['rev' => (int) cdoc_row($id)['draft_rev']]); assert_eq(['published', 2], [cdoc_row($id)['status'], (int) cdoc_row($id)['version']], 'back online, same version');
     http('POST', "/hr/documents/$id/delete"); assert_true(!DB::value('SELECT 1 FROM company_documents WHERE id=?', [$id])); },
 
-  'nobody confirms, writes or reads for somebody else while logged in as them' => function () {
-    ['hr' => $hr, 'emp' => $emp] = cdoc_fx(); $id = cdoc_make($hr, 'Heron policy', '<p>Heron</p>', ['requires_ack' => 1]);
+  'nobody writes or reads for somebody else while logged in as them' => function () {
+    ['hr' => $hr, 'emp' => $emp] = cdoc_fx(); $id = cdoc_make($hr, 'Heron policy', '<p>Heron</p>');
     act_as($GLOBALS['ADMIN_ID']); assert_eq(302, http('POST', "/login-as/$emp")->status()); Auth::forget(); \Core\Gate::flush(); $_SESSION['_csrf'] = 'test-token';
-    $b = (string) http('GET', "/hr/documents/$id")->body(); assert_true(str_contains($b, 'can confirm this') && !str_contains($b, "/hr/documents/$id/ack"), 'no button');
-    assert_eq(403, http('POST', "/hr/documents/$id/ack")->status()); assert_eq(403, http('POST', "/hr/documents/$id/contact", ['to' => 'admin', 'message' => 'x'])->status()); assert_true(!str_contains($b, 'data-cd-contact='), 'no contact button');
+    $b = (string) http('GET', "/hr/documents/$id")->body(); assert_true(str_contains($b, 'Heron'));
+    assert_eq(403, http('POST', "/hr/documents/$id/contact", ['to' => 'admin', 'message' => 'x'])->status()); assert_true(!str_contains($b, 'data-cd-contact='), 'no contact button');
     assert_true(!DB::value('SELECT 1 FROM company_document_reads WHERE document_id=? AND user_id=?', [$id, $emp]), 'opening it does not count as read'); },
 
   'disagree: a message to the manager or the admins, not to everybody; signing is gone' => function () {
-    ['hr' => $hr, 'emp' => $emp] = cdoc_fx(); $id = cdoc_make($hr, 'Magpie policy', '<p>Magpie</p>', ['requires_ack' => 1]); $adm = (int) $GLOBALS['ADMIN_ID'];
+    ['hr' => $hr, 'emp' => $emp] = cdoc_fx(); $id = cdoc_make($hr, 'Magpie policy', '<p>Magpie</p>'); $adm = (int) $GLOBALS['ADMIN_ID'];
     $boss = make_user('manager', 'boss@cdocunit.test', ['name' => 'Bodhi Cdoc']); $got = static fn (int $u): array => DB::all("SELECT title, body, url FROM notifications WHERE user_id=? AND icon='message'", [$u]);
     act_as($emp); $b = (string) http('GET', "/hr/documents/$id")->body(); assert_true(str_contains($b, 'Contact manager or admin') && !str_contains($b, 'My manager') && !str_contains($b, 'name="file"'), 'no manager yet: admins only, no upload');
     http('POST', "/hr/documents/$id/contact", ['to' => 'manager', 'message' => 'x']); http('POST', "/hr/documents/$id/contact", ['to' => 'admin', 'message' => ' ']); assert_eq([0, 0], [count($got($boss)), count($got($adm))], 'needs a listed receiver and a message');
@@ -122,12 +121,12 @@ return [
     assert_true(!DB::value("SELECT 1 FROM audit_logs WHERE action='hr.company_doc.contact' AND meta LIKE '%notice%'"), 'the log keeps no message'); assert_eq(404, http('POST', "/hr/documents/$id/sign")->status());
     act_as($hr); http('POST', "/hr/documents/$id/unpublish"); act_as($emp); assert_eq(404, http('POST', "/hr/documents/$id/contact", ['to' => 'admin', 'message' => 'x'])->status(), 'a draft does not exist for the team'); },
 
-  'HR as an extra role: may write, is asked to read, but Create with Goraiya stays with super admins' => function () {
+  'HR as an extra role: may write, but Create with Goraiya stays with super admins' => function () {
     ['hr' => $hr] = cdoc_fx(); $two = make_user('employee', 'two@cdocunit.test', ['name' => 'Tara Cdoc']);
     act_as($two); assert_eq(403, http('GET', '/hr/documents/write')->status());
     \Core\Gate::setExtraRoles($two, (int) DB::value('SELECT role_id FROM users WHERE id=?', [$two]), [(int) DB::value("SELECT id FROM roles WHERE slug='hr'")]); \Core\Gate::flush(); act_as($two);
     assert_eq(200, http('GET', '/hr/documents/write')->status()); $dr = cdoc_make($hr, 'Two hats', '<p>x</p>', [], true); assert_eq(200, http('GET', "/hr/documents/$dr/edit")->status()); assert_eq(403, http('GET', '/hr/documents/goraiya')->status());
-    http('POST', "/hr/documents/$dr/publish", ['rev' => 1, 'requires_ack' => 1]); assert_eq('published', cdoc_row($dr)['status']); assert_true(in_array($dr, array_map('intval', array_column(CompanyDocController::pendingFor($two, 50), 'id')), true)); },
+    http('POST', "/hr/documents/$dr/publish", ['rev' => 1]); assert_eq('published', cdoc_row($dr)['status']); },
 
   'PDF: made from the text, kept per version, new after a change, print view for other scripts' => function () {
     ['hr' => $hr, 'emp' => $emp] = cdoc_fx();
@@ -144,12 +143,11 @@ return [
 
   'uploaded documents stay as they were, without a file nothing breaks' => function () {
     ['hr' => $hr, 'emp' => $emp] = cdoc_fx();
-    $id = DB::insert('company_documents', ['title' => 'Uploaded form', 'category' => 'forms', 'requires_ack' => 1, 'created_by' => $hr, 'created_at' => date('Y-m-d H:i:s')]); $w = cdoc_make($hr, 'Written ask', '<p>x</p>', ['requires_ack' => 1]);
+    $id = DB::insert('company_documents', ['title' => 'Uploaded form', 'category' => 'forms', 'created_by' => $hr, 'created_at' => date('Y-m-d H:i:s')]); $w = cdoc_make($hr, 'Written ask', '<p>x</p>');
     assert_eq(['file', 'published'], [cdoc_row($id)['source'], cdoc_row($id)['status']]); act_as($emp);
     assert_eq(302, http('GET', "/hr/documents/$id")->status(), 'uploads open in the list'); assert_eq(404, http('GET', "/hr/documents/$id/pdf")->status());
-    $b = (string) http('GET', '/hr/documents?show=pending')->body(); assert_true(str_contains($b, 'Uploaded form') && str_contains($b, "/hr/documents/$id/ack") && str_contains($b, 'Written ask'));
-    assert_true(count(array_intersect([$id, $w], array_map('intval', array_column(CompanyDocController::pendingFor($emp, 50), 'id')))) === 2); assert_eq(200, http('GET', '/')->status(), 'dashboard');
-    assert_eq(302, http('POST', "/hr/documents/$id/ack")->status()); assert_eq('read', cdoc_state($id, $emp));
+    $b = (string) http('GET', '/hr/documents')->body(); assert_true(str_contains($b, 'Uploaded form') && !str_contains($b, "/hr/documents/$id/ack") && str_contains($b, 'Written ask'));
+    assert_eq(200, http('GET', '/')->status(), 'dashboard');
     act_as($hr); assert_eq(200, http('GET', '/hr/documents')->status()); assert_eq(404, http('GET', "/hr/documents/$id/edit")->status(), 'no editor for uploads');
     http('POST', "/hr/documents/$w", ['title' => 'Hijack', 'category' => 'other']); assert_eq('Written ask', cdoc_row($w)['title'], 'the upload form does not touch written documents'); },
 
@@ -185,6 +183,6 @@ return [
     $h = DocWriter::tidy("Sure, here it is:\n\n# Leave\n\nSome **bold** text.\n\n- One\n- Two\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n1. First\n");
     foreach (['<h2>Leave</h2>', '<strong>bold</strong>', '<ul><li>One</li><li>Two</li></ul>', '<th>A</th>', '<td>2</td>', '<ol><li>First</li></ol>'] as $x) { assert_true(str_contains($h, $x), $x.' in '.$h); } },
 
-  'clean up: other test files count open confirmations of the whole team' => function () {
+  'clean up' => function () {
     cdoc_fx(); foreach (DB::column("SELECT d.id FROM company_documents d JOIN users u ON u.id=d.created_by WHERE u.email LIKE '%@cdocunit.test' OR d.source='written'") as $id) { CompanyDocs::delete(cdoc_row((int) $id)); }
     assert_eq([], glob(NY_ROOT.'/storage/cache/docs/*.pdf') ?: [], 'no PDF left'); Settings::setMany($GLOBALS['cdoc_was']); DB::query('DELETE FROM holidays WHERE name=?', ['Founders sample day']); }];

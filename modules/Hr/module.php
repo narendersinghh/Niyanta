@@ -141,8 +141,7 @@ return [
     $r->post('/hr/process-templates/{id}/tasks', [ProcessTemplateController::class, 'storeTask'], 'hr.employees.manage');
     $r->post('/hr/template-tasks/{id}', [ProcessTemplateController::class, 'updateTask'], 'hr.employees.manage');
     $r->post('/hr/template-tasks/{id}/delete', [ProcessTemplateController::class, 'destroyTask'], 'hr.employees.manage');
-    $r->post('/hr/template-tasks/{id}/move', [ProcessTemplateController::class, 'moveTask'], 'hr.employees.manage');
-    $r->post('/hr/documents/{id}/ack', [CompanyDocController::class, 'acknowledge'], 'hr.company_docs.view'); },
+    $r->post('/hr/template-tasks/{id}/move', [ProcessTemplateController::class, 'moveTask'], 'hr.employees.manage'); },
   'widgets' => [
     ['zone' => 'main', 'order' => 5, 'perm' => ['hr.directory.view', 'hr.employees.view', 'hr.leave.request'], 'feature' => 'employees', 'render' => static function (array $u): string {
       $procs = ProcessService::openFor((int) $u['id']);
@@ -164,9 +163,6 @@ return [
     ['zone' => 'side', 'order' => 20, 'perm' => ['hr.directory.view', 'hr.leave.request'], 'feature' => 'leave', 'render' => static function (array $u): string {
       $today = date('Y-m-d');
       return View::partial('hr::widgets/out_today', ['out' => LeaveService::onLeaveOn($today, 6), 'types' => Gate::any(['hr.leave.approve', 'hr.employees.view'], $u), 'holidays' => DB::all('SELECT holiday_date, name, optional FROM holidays WHERE holiday_date>=? ORDER BY holiday_date LIMIT 4', [$today])]); }],
-    ['zone' => 'side', 'order' => 15, 'perm' => 'hr.company_docs.view', 'feature' => 'company_docs', 'render' => static function (array $u): string {
-      $docs = CompanyDocController::pendingFor((int) $u['id']);
-      return $docs ? View::partial('hr::widgets/docs_ack', ['docs' => $docs, 'cats' => CompanyDocController::CATS]) : ''; }],
   ],
   'search' => static function (string $q, array $u): array {
     $found = [];
