@@ -1,7 +1,9 @@
-/* Niyanta rich text editor (project brief): contenteditable + toolbar, shortcuts, paste/drop cleaning, image upload as project files, local draft, save. The server sanitizes every save again (Core\Html). */
+/* Niyanta rich text editor (project brief, company documents): contenteditable + toolbar, shortcuts, paste/drop cleaning, image upload as project files, local draft, save. The server sanitizes every save again (Core\Html). */
 (()=>{"use strict";const d=document,f=d.querySelector("[data-rte]");if(!f)return;const N=window.Niyanta,q=(s,c=f)=>c.querySelector(s),qa=(s,c=f)=>[...c.querySelectorAll(s)];
 const area=q("[data-rte-area]"),bar=q(".rte-bar"),st=q("[data-rte-status]"),key=f.dataset.key,fileIn=q("[data-rte-file]"),tblBar=q("[data-rte-table]"),draftBox=q("[data-rte-draft]"),btns=()=>qa(".rte-b",bar).filter(b=>!b.closest("[hidden]"));
 let version=f.dataset.version||"",saved="",dirty=false,busy=false,leaving=false,timer=0,last=null,inner=false;
+/* options for other pages: data-autosave="ms" saves quietly while typing, data-conflict = the question after someone else saved, events rte:save (detail = the body to send) and rte:saved (detail = the answer), f.rte = {save, touch, dirty} */
+const auto=+f.dataset.autosave||0;let more=false,held=false,autoT=0,now=Promise.resolve();
 try{d.execCommand("defaultParagraphSeparator",false,"p");d.execCommand("styleWithCSS",false,false)}catch(e){}
 const store={get(){try{return JSON.parse(localStorage.getItem(key)||"null")}catch(e){return null}},set(v){try{localStorage.setItem(key,JSON.stringify(v))}catch(e){}},del(){try{localStorage.removeItem(key)}catch(e){}}};
 /* ---- cleaning (mirror of Core\Html: allowed tags/attributes only) ---- */
@@ -22,7 +24,7 @@ if(!ALLOW.has(t)){if(BLK.has(t)&&![...n.children].some(c=>BLK.has(c.tagName.toUp
 const el=d.createElement(t);
 if(t==="A"){const h=(n.getAttribute("href")||"").trim();if(!okHref(h)){walk(n,to,pre);continue}el.href=h;el.rel="noopener noreferrer";el.target="_blank"}
 if(t==="IMG"){const u=n.getAttribute("src")||"";if(!appFile(u))continue;el.src=u;el.alt=(n.getAttribute("alt")||"").slice(0,200);to.append(el);continue}
-if(t==="UL"&&n.hasAttribute("data-checklist"))el.setAttribute("data-checklist","");
+if(t==="UL"&&n.hasAttribute("data-checklist"))el.setAttribute("data-checklist","");if(t==="HR"&&n.hasAttribute("data-break"))el.setAttribute("data-break","");
 if(t==="LI"&&to.hasAttribute&&to.hasAttribute("data-checklist"))el.dataset.checked=n.dataset.checked==="true"?"true":"false";
 if(t==="TD"||t==="TH")for(const a of["colspan","rowspan"]){const v=+n.getAttribute(a);if(v>1&&v<=20)el.setAttribute(a,v)}
 walk(n,el,pre||t==="PRE");if(!/^(BR|HR|TD|TH|LI|P)$/.test(t)&&!el.childNodes.length)continue;to.append(el)}};
@@ -38,8 +40,9 @@ exec=(c,v=null)=>{back();d.execCommand(c,false,v)},ins=h=>{if(h)exec("insertHTML
 /* ---- state ---- */
 const status=(m,c="")=>{st.textContent=m;st.className="rte-status"+(c?" "+c:"")},
 fixEmpty=()=>{if(!area.textContent.trim()&&!area.querySelector("img,hr,table,li"))area.classList.add("is-empty");else area.classList.remove("is-empty")},
-paint=()=>{fixEmpty();dirty=area.innerHTML!==saved;if(!busy)status(dirty?"Unsaved changes":f.hasAttribute("data-new")?"Not saved yet":"Saved",dirty?"dirty":"")},
-changed=()=>{paint();clearTimeout(timer);timer=setTimeout(()=>{dirty?store.set({html:area.innerHTML,version,t:Date.now()}):store.del()},500)},
+paint=()=>{fixEmpty();dirty=more||area.innerHTML!==saved;if(!busy)status(dirty?"Unsaved changes":f.hasAttribute("data-new")?"Not saved yet":"Saved",dirty?"dirty":"")},
+later=ms=>{clearTimeout(autoT);autoT=setTimeout(()=>{if(dirty&&!held)save(false,true)},ms)},
+changed=()=>{paint();if(auto&&dirty&&!held)later(auto);clearTimeout(timer);timer=setTimeout(()=>{dirty?store.set({html:area.innerHTML,version,t:Date.now()}):store.del()},500)},
 norm=()=>{qa("a",area).forEach(a=>{a.rel="noopener noreferrer";a.target="_blank"});qa("ul[data-checklist]>li",area).forEach(li=>{if(li.dataset.checked!=="true")li.dataset.checked="false"});qa("li[data-checked]",area).forEach(li=>{if(!li.parentNode.hasAttribute("data-checklist"))li.removeAttribute("data-checked")})};
 /* ---- tables ---- */
 const cellAt=()=>up("td,th"),tbl=c=>{const td=cellAt();if(!td)return;const tr=td.parentNode,table=td.closest("table"),i=td.cellIndex,rows=[...table.rows];
@@ -62,7 +65,7 @@ else if(c==="ul"||c==="ol"||c==="check"){const h=up("h2,h3,h4,pre");if(h&&!up("l
 if(c==="check"){const cl=up("ul[data-checklist]");if(cl){qa("li",cl).forEach(li=>li.removeAttribute("data-checked"));cl.removeAttribute("data-checklist");exec("insertUnorderedList")}else{if(!up("ul")||up("ol"))exec("insertUnorderedList");const u=up("ul");if(u){u.setAttribute("data-checklist","");norm()}}}
 else if(c==="quote"){const b=up("blockquote");b?unwrap(b):exec("formatBlock","<blockquote>")}
 else if(c==="code"){const b=up("pre");b?unwrap(b):exec("formatBlock","<pre>")}
-else if(c==="link")link();else if(c==="image"){keep();fileIn.click()}else if(c==="hr"){outList();exec("insertHorizontalRule")}
+else if(c==="link")link();else if(c==="image"){keep();fileIn.click()}else if(c==="hr"){outList();exec("insertHorizontalRule")}else if(c==="break"){outList();ins("<hr data-break><p><br></p>")}
 else if(c==="table"){outList();ins('<table><thead><tr><th><br></th><th><br></th></tr></thead><tbody><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>')}
 else if(/^(row|col)[+-]$/.test(c))tbl(c);
 else if(c==="clear"){exec("removeFormat");const b=up("h2,h3,h4,pre,blockquote");if(b)b.tagName==="PRE"||b.tagName==="BLOCKQUOTE"?unwrap(b):exec("formatBlock","<p>")}
@@ -74,8 +77,8 @@ qa("[aria-pressed]",bar).forEach(b=>b.setAttribute("aria-pressed",on[b.dataset.c
 /* ---- uploads (images inline, other files as links) ---- */
 const docs=d.querySelector("[data-brief-docs]"),addDoc=j=>{if(!docs)return;const x=(j.name.split(".").pop()||"file").slice(0,4).toUpperCase(),el=d.createElement("div");el.className="bdoc";el.innerHTML='<span class="file-ext'+(j.image?" x-img":"")+'">'+N.esc(x)+'</span><div class="grow"><a class="b truncate db" target="_blank" rel="noopener" href="'+N.esc(j.url)+'">'+N.esc(j.name)+'</a><div class="xs muted">Just uploaded</div></div>';docs.prepend(el);const n=d.querySelector("[data-brief-doc-n]");if(n)n.textContent=(+n.textContent||0)+1;const em=d.querySelector("[data-brief-docs-empty]");if(em)em.remove()};
 let pending=0;const upload=file=>{const max=+f.dataset.max||0,name=file.name&&file.name!=="image.png"?file.name:"pasted-"+new Date().toISOString().slice(0,19).replace(/[^\d]/g,"")+"."+((file.type.split("/")[1]||"png").replace("jpeg","jpg"));
-if(max&&file.size>max){N.toast(name+" is larger than "+Math.round(max/1048576)+" MB.","error");return}keep();const at=last&&last.cloneRange(),fd=new FormData();fd.append("file",file,name);fd.append("category","brief");pending++;status("Uploading "+name+"…","busy");
-N.req(f.dataset.upload,{body:fd}).then(j=>{if(at&&area.contains(at.commonAncestorContainer)){area.focus({preventScroll:true});const s=sel();s.removeAllRanges();s.addRange(at)}ins(j.image?'<img src="'+N.esc(j.url)+'" alt="'+N.esc(j.name)+'">':'<a href="'+N.esc(j.download)+'">'+N.esc(j.name)+"</a>&nbsp;");norm();addDoc(j)}).catch(e=>N.toast(e.message||"Upload failed.","error")).finally(()=>{pending--;changed()})};
+if(max&&file.size>max){N.toast(name+" is larger than "+Math.round(max/1048576)+" MB.","error");return}keep();const at=last&&last.cloneRange(),fd=new FormData();fd.append("file",file,name);fd.append("category","brief");const first=f.dataset.upload?Promise.resolve():save(false,true);pending++;status("Uploading "+name+"…","busy");
+first.then(()=>{if(!f.dataset.upload)throw new Error("Save the page first, then add the image.");return N.req(f.dataset.upload,{body:fd})}).then(j=>{if(at&&area.contains(at.commonAncestorContainer)){area.focus({preventScroll:true});const s=sel();s.removeAllRanges();s.addRange(at)}ins(j.image?'<img src="'+N.esc(j.url)+'" alt="'+N.esc(j.name)+'">':'<a href="'+N.esc(j.download)+'">'+N.esc(j.name)+"</a>&nbsp;");norm();addDoc(j)}).catch(e=>N.toast(e.message||"Upload failed.","error")).finally(()=>{pending--;changed()})};
 fileIn.addEventListener("change",()=>{[...fileIn.files].forEach(upload);fileIn.value=""});
 /* ---- events ---- */
 bar.addEventListener("mousedown",e=>{if(e.target.closest(".rte-b"))e.preventDefault()});
@@ -97,16 +100,17 @@ area.addEventListener("dragover",e=>{if(!inner){e.preventDefault();area.classLis
 area.addEventListener("drop",e=>{if(inner)return;const dt=e.dataTransfer;e.preventDefault();let r=null;if(d.caretRangeFromPoint)r=d.caretRangeFromPoint(e.clientX,e.clientY);else if(d.caretPositionFromPoint){const p=d.caretPositionFromPoint(e.clientX,e.clientY);if(p){r=d.createRange();r.setStart(p.offsetNode,p.offset)}}
 if(r&&area.contains(r.startContainer)){area.focus({preventScroll:true});sel().removeAllRanges();sel().addRange(r);keep()}if(dt.files.length){[...dt.files].forEach(upload);return}const h=dt.getData("text/html"),t=dt.getData("text/plain");ins(h?clean(h):plain(t));norm();changed()});
 /* ---- save ---- */
-const save=force=>{if(busy)return;if(pending){N.toast("Wait for the upload to finish.","error");return}busy=true;norm();const sent=area.innerHTML;status("Saving…","busy");
-N.req(f.dataset.save,{body:{body:sent,version,force:force?1:0}}).then(j=>{busy=false;version=String(j.version||"");f.dataset.version=version;f.removeAttribute("data-new");
-let base=sent;if(area.innerHTML===sent){const tmp=d.createElement("div");tmp.innerHTML=j.html;if(tmp.innerHTML!==sent)area.innerHTML=j.html||"<p><br></p>";base=area.innerHTML}saved=base;store.del();changed();if(!dirty)status(j.changed?"Saved":"Saved, no changes","ok");
-const m=d.querySelector("[data-rte-meta]");if(m&&j.at)m.textContent="Last edited"+(j.by?" by "+j.by:"")+", "+j.ago}).catch(err=>{busy=false;if(err.status===409&&confirm(err.message+"\n\nSave your version anyway? Their version stays in History."))return save(true);status("Not saved","error");N.toast(err.message||"Could not save.","error")})};
+const save=(force,quiet)=>{if(busy)return now;if(pending){if(!quiet)N.toast("Wait for the upload to finish.","error");return now}busy=true;clearTimeout(autoT);norm();const sent=area.innerHTML,body={body:sent,version,force:force?1:0},had=more;more=false;status("Saving…","busy");f.dispatchEvent(new CustomEvent("rte:save",{detail:body}));
+return now=N.req(f.dataset.save,{body}).then(j=>{busy=false;held=false;f.dispatchEvent(new CustomEvent("rte:saved",{detail:j}));version=String(j.version||"");f.dataset.version=version;f.removeAttribute("data-new");
+let base=sent;if(!quiet&&area.innerHTML===sent){const tmp=d.createElement("div");tmp.innerHTML=j.html;if(tmp.innerHTML!==sent)area.innerHTML=j.html||"<p><br></p>";base=area.innerHTML}saved=base;store.del();changed();if(!dirty)status(j.changed?"Saved":"Saved, no changes","ok");
+const m=d.querySelector("[data-rte-meta]");if(m&&j.at)m.textContent="Last edited"+(j.by?" by "+j.by:"")+", "+j.ago}).catch(err=>{busy=false;if(had)more=dirty=true;if(err.status===409){held=true;if(!quiet&&confirm(err.message+"\n\n"+(f.dataset.conflict||"Save your version anyway? Their version stays in History.")))return save(true)}else if(auto&&(!err.status||err.status>=500))later(15e3);status("Not saved","error");if(!quiet||err.status)N.toast(err.message||"Could not save.","error")})};
+f.rte={save,touch(){more=true;changed()},dirty:()=>dirty};if(auto)d.addEventListener("visibilitychange",()=>{if(d.hidden&&dirty&&!held)save(false,true)});
 f.addEventListener("submit",e=>{e.preventDefault();save(false)});
-q("[data-rte-close]").addEventListener("click",e=>{if(dirty&&!confirm("Discard your unsaved changes?")){e.preventDefault();return}store.del();leaving=true});
+q("[data-rte-close]").addEventListener("click",e=>{if(auto&&dirty&&!held){e.preventDefault();const u=e.currentTarget.href;save(false,true).then(()=>{if(!dirty){leaving=true;location.href=u}});return}if(dirty&&!confirm("Discard your unsaved changes?")){e.preventDefault();return}store.del();leaving=true});
 addEventListener("beforeunload",e=>{if((dirty||pending)&&!leaving){e.preventDefault();e.returnValue=""}});
 /* ---- init: baseline, local draft ---- */
 if(!area.innerHTML.trim())area.innerHTML="<p><br></p>";norm();saved=area.innerHTML;paint();
 const dr=store.get();if(dr&&dr.html&&dr.html!==area.innerHTML&&dr.html!==saved){q("[data-rte-draft-time]").textContent=new Date(dr.t||Date.now()).toLocaleString();draftBox.hidden=false;
-q("[data-rte-draft-use]").addEventListener("click",()=>{area.innerHTML=clean(dr.html)||"<p><br></p>";if(dr.version&&dr.version!==version)N.toast("The brief was saved by someone else after this draft. Check History before saving.","error");draftBox.hidden=true;norm();changed();area.focus()});
+q("[data-rte-draft-use]").addEventListener("click",()=>{area.innerHTML=clean(dr.html)||"<p><br></p>";if(dr.version&&dr.version!==version)N.toast("It was saved by someone else after this draft. Check History before saving.","error");draftBox.hidden=true;norm();changed();area.focus()});
 q("[data-rte-draft-drop]").addEventListener("click",()=>{store.del();draftBox.hidden=true})}
 area.focus({preventScroll:true})})();

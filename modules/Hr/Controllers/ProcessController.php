@@ -40,7 +40,7 @@ final class ProcessController extends Controller {
   /** Lookups for HR forms (templates, company documents). */
   private function formData(string $kind): array {
     if (!PS::isHr()) { return []; }
-    return ['templates' => PS::templates($kind), 'companyDocs' => DB::pairs('SELECT id, title FROM company_documents ORDER BY title')]; }
+    return ['templates' => PS::templates($kind), 'companyDocs' => DB::pairs("SELECT id, title FROM company_documents WHERE status='published' ORDER BY title")]; }
 
   public function start(int $id, string $kind): Response {
     $this->hrOnly();

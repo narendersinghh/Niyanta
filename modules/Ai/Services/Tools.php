@@ -41,7 +41,7 @@ final class Tools {
       'overdue_invoices' => ['Unpaid invoices past their due date, with days overdue and balance.', [], [], static fn (array $u) => Scope::can('crm.finance.view', $u)],
       'quotations' => ['Quotations the user can see, optionally by status or client.', ['status' => ['type' => 'string', 'enum' => ['draft', 'sent', 'accepted', 'rejected', 'expired', 'all']], 'client' => ['type' => 'string']], [], static fn (array $u) => Scope::can('crm.quotations.view', $u)],
       'payslips' => ['Finalised payslips (net pay). Only the user\'s own, unless they run payroll.', ['person' => $person], [], static fn (array $u) => Scope::can('payroll.view_own', $u) || Scope::can('payroll.manage', $u)],
-      'company_documents' => ['Company policies, handbooks and forms shared with the team.', ['query' => ['type' => 'string']], [], static fn (array $u) => Scope::can('hr.company_docs.view', $u)],
+      'company_documents' => ['Company policies, handbooks and forms shared with the team. Search by title or words in the text; with one to three matches the text of documents written in Niyanta is included.', ['query' => ['type' => 'string']], [], static fn (array $u) => Scope::can('hr.company_docs.view', $u)],
       'team_attendance' => ['Team board for one day: who of the user\'s team clocked in, is working, has ended the day, is on leave or has not started (with counts). Managers: their team; HR: everyone.', ['date' => ['type' => 'string', 'description' => 'YYYY-MM-DD, today or yesterday. Default today.']], [], static fn (array $u) => Scope::can('attendance.view_all', $u) && class_exists('Modules\\Attendance\\Services\\Team')],
       'leave_ledger' => ['Leave ledger: every credit and debit (allocation, accrual, usage, carry forward, expiry, adjustments) of a person\'s leave balances in a year. Only the user\'s own, unless they manage leave.', ['person' => $person, 'year' => ['type' => 'integer']], [], static fn (array $u) => Scope::can('hr.leave.request', $u) || Scope::can('hr.leave.manage', $u)],
       'leave_policies' => ['Leave types and their rules (quota, accrual, carry forward, notice, half days).', [], [], $leave],
@@ -449,11 +449,14 @@ final class Tools {
 
   private static function t_company_documents(array $u, array $a): array {
     $q = self::str($a, 'query', 80);
-    $sql = 'SELECT d.id, d.title, d.category, d.description, d.requires_ack, d.updated_at, d.created_at, (SELECT 1 FROM company_document_acks k WHERE k.document_id=d.id AND k.user_id=?) AS acked FROM company_documents d WHERE 1=1';
+    $sql = "SELECT d.id, d.title, d.category, d.description, d.source, d.requires_ack, d.updated_at, d.created_at, (SELECT 1 FROM company_document_acks k WHERE k.document_id=d.id AND k.user_id=?) AS acked FROM company_documents d WHERE d.status='published'";
     $p = [$u['id']];
-    if ($q !== '') { $sql .= ' AND (d.title LIKE ? OR d.description LIKE ? OR d.category LIKE ?)'; $l = '%'.DB::like($q).'%'; array_push($p, $l, $l, $l); }
+    if ($q !== '') { $sql .= ' AND (d.title LIKE ? OR d.description LIKE ? OR d.category LIKE ? OR d.body_text LIKE ?)'; $l = DB::like($q); array_push($p, $l, $l, $l, $l); }
     $rows = DB::all($sql.' ORDER BY d.title LIMIT 20', $p);
-    return ['count' => count($rows), 'url' => '/hr/documents', 'documents' => array_map(static fn ($r) => ['title' => $r['title'], 'category' => $r['category'], 'about' => self::cut($r['description'], 200), 'needs_acknowledgement' => (bool) $r['requires_ack'], 'acknowledged_by_you' => (bool) $r['acked'], 'updated' => substr((string) ($r['updated_at'] ?: $r['created_at']), 0, 10)], $rows)]; }
+    /* the text itself only when the search is narrow: a few documents fit in an answer, a whole library does not */
+    $ids = $q !== '' && count($rows) <= 3 ? array_map('intval', array_column(array_filter($rows, static fn ($r) => $r['source'] === 'written'), 'id')) : [];
+    $text = $ids ? DB::pairs('SELECT id, LEFT(body_text, 6000) FROM company_documents WHERE id IN '.DB::in($ids), $ids) : [];
+    return ['count' => count($rows), 'url' => '/hr/documents', 'documents' => array_map(static fn ($r) => ['title' => $r['title'], 'category' => $r['category'], 'about' => self::cut($r['description'], 200), 'needs_acknowledgement' => (bool) $r['requires_ack'], 'acknowledged_by_you' => (bool) $r['acked'], 'updated' => substr((string) ($r['updated_at'] ?: $r['created_at']), 0, 10)] + ($r['source'] === 'written' ? ['url' => '/hr/documents/'.$r['id']] : []) + (isset($text[$r['id']]) ? ['text' => (string) $text[$r['id']]] : []), $rows)]; }
 
   /** Team attendance board of a day, scoped exactly like /attendance/team (Team::where). */
   private static function t_team_attendance(array $u, array $a): array {
