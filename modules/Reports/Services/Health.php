@@ -9,6 +9,8 @@ final class Health {
   public const LABELS = ['ok' => 'On track', 'warn' => 'Needs attention', 'risk' => 'At risk', 'hold' => 'On hold', 'done' => 'Completed'];
   public const TONES = ['ok' => 'mint', 'warn' => 'lemon', 'risk' => 'red', 'hold' => 'gray', 'done' => 'sky'];
   public const ICONS = ['ok' => 'check-circle', 'warn' => 'alert', 'risk' => 'flag', 'hold' => 'pause', 'done' => 'check'];
+  /** Bar and chip colours (s-* in css/reports.css). */
+  public const COLOURS = ['risk' => 'bad', 'warn' => 'warn', 'ok' => 'good', 'hold' => 'idle', 'done' => 'sky'];
   /** On-time rates count only with at least this many finished or missed tasks. */
   public const MIN_TASKS = 5;
   /** Tracked hours are compared with the schedule only over at least this many working days. */
@@ -22,6 +24,9 @@ final class Health {
       'Needs attention: due within 7 days with less than 80% progress, a milestone past its date, or 5 or more overdue tasks (or 10% of the open ones).', 'On track: none of these. Projects on hold are not judged.'],
     'clients' => ['At risk: 2 or more active projects past their deadline (or half of them), or 5 or more overdue tasks that are at least 30% of the open ones.',
       'Needs attention: 1 project past its deadline, 5 or more overdue tasks (or 10% of the open ones), or no contact logged for more than 30 days.', 'On track: none of these.']];
+
+  /** Counts per level ([level => n]) as chart parts, good news first. */
+  public static function parts(array $counts): array { $o = []; foreach (['ok', 'warn', 'risk', 'hold', 'done'] as $k) { if (!empty($counts[$k])) { $o[] = [self::LABELS[$k], (int) $counts[$k], self::COLOURS[$k]]; } } return $o; }
 
   private static function n(int $n, string $one, ?string $many = null): string { return $n.' '.($n === 1 ? $one : ($many ?? $one.'s')); }
 

@@ -1,29 +1,13 @@
-<?php use Modules\Reports\Services\{Charts, Reports, Ui};
-$path = $tab.'/'.$id; $q = '?'.http_build_query($p->query()); $t = $r['tasks'] ?? null; $x = isset($r['projects']) ? $r['projects'] : null; $h = isset($r['hours']) ? (is_array($r['hours']) ? $r['hours'] : ['cur' => $r['hours'], 'prev' => $r['hours_prev']]) : null; $names = Reports::tabs();
+<?php use Modules\Reports\Services\{Charts, Reports, Tiles, Ui};
+$path = $tab.'/'.$id; $q = '?'.http_build_query($p->query()); $t = $r['tasks'] ?? null; $names = Reports::tabs();
 $open = $tab === 'projects' ? Reports::link('project', $id) : ($tab === 'clients' ? Reports::link('client', $id) : null);
-$sub = $person ? ($r['designation'] ?: $r['role']) : ($tab === 'projects' ? implode(', ', array_filter([$r['client'], $r['manager'] ? 'managed by '.$r['manager'] : 'no project manager'])) : ($r['managers'] ? 'Managed by '.implode(', ', array_column($r['managers'], 'name')) : 'No manager'));
-echo partial('partials/page_head', ['title' => $r['name'], 'subtitle' => $sub, 'crumbs' => [['Company Reports', '/reports'.$q], [$names[$tab][0], '/reports/'.$tab.$q], [$r['name']]],
+echo partial('partials/page_head', ['title' => $r['name'], 'subtitle' => Tiles::subtitle($tab, $r), 'crumbs' => [['Company Reports', '/reports'.$q], [$names[$tab][0], '/reports/'.$tab.$q], [$r['name']]],
   'actions' => ($person ? Ui::noteButton($r, 'btn ghost') : ($open ? '<a class="btn ghost" href="'.e($open).'">Open '.($tab === 'projects' ? 'project' : 'client').'</a>' : '')).'<a class="btn primary" href="'.e(url('/reports/'.$path.'/pdf'.$q)).'">'.icon('download', 'sm').' PDF report</a>']);
 $both = $tab === 'managers' || ($tab === 'members' && $d['also']);
 if ($both && isset($names['managers'])): ?><nav class="tabs rp-tabs" aria-label="View"><?php foreach (['managers' => 'As project manager', 'members' => 'As team member'] as $k => $l): ?><a href="<?= e(Ui::url($k.'/'.$id, $p)) ?>"<?= $k === $tab ? ' class="active" aria-current="page"' : '' ?>><?= e($l) ?></a><?php endforeach ?></nav><?php endif ?>
 <?= partial('reports::partials/period', ['p' => $p, 'path' => $path]) ?>
 <div class="card rp-sum h-<?= e($r['health'][0]) ?>"><?= $person ? avatar($r['name'], $r['avatar'], 'lg') : '<span class="rp-ki pill-lav">'.icon($names[$tab][1]).'</span>' ?><div class="grow"><?= Ui::status($r['health']) ?><?= Ui::reasons($r['health'], 6) ?></div><span class="muted small rp-cmp"><?= array_key_exists('last_active', $r) ? ($r['last_active'] ? 'Last active '.e(ago($r['last_active'])) : 'No activity yet').'<br>' : '' ?>Arrows compare with <?= e($p->against()) ?></span></div>
-<?php $tiles = [];
-if ($tab === 'projects') { $tiles[] = ['Progress', $r['progress'].'%', 'target', 'lav', '', $r['by_status']['done'].' of '.array_sum($r['by_status']).' tasks done']; }
-if ($t) {
-  $tiles[] = ['Tasks finished', $t['done'], 'check-circle', 'mint', Ui::delta($t['done'], $t['done_prev'], true, false, (string) $t['done_prev']), $t['open'].' open'];
-  $tiles[] = ['Finished on time', $t['rate'] === null ? '-' : $t['rate'].'%', 'target', 'sky', Ui::delta($t['rate'], $t['rate_prev'], true, true, $t['rate_prev'].'%'), $t['judged'] ? $t['ontime'].' of '.$t['judged'].' due' : 'Nothing was due'];
-  $tiles[] = ['Overdue now', $t['overdue'], 'alert', $t['overdue'] ? 'red' : 'mint', '', 'of '.$t['open'].' open']; }
-if ($h) { $ex = $r['expected'] ?? 0; $tiles[] = [$tab === 'managers' ? 'Own hours' : 'Hours tracked', Ui::h($h['cur']), 'clock', 'lemon', Ui::delta((int) round($h['cur'] / 3600), (int) round($h['prev'] / 3600), null, false, Ui::h($h['prev'])), $ex > 0 ? 'of '.Ui::h($ex).' scheduled' : (isset($r['team_hours']) ? Ui::h($r['team_hours']['cur']).' on their projects' : (isset($d['total_seconds']) ? Ui::h($d['total_seconds']).' in total'.($r['estimated_hours'] > 0 ? ' of '.number_format((float) $r['estimated_hours']).' h planned' : '') : ''))]; }
-if ($x) { $tiles[] = ['Projects', $x['active'], 'folder', $x['overdue'] ? 'red' : 'lav', '', implode(', ', array_filter(['active', $x['overdue'] ? $x['overdue'].' late' : '', $x['on_hold'] ? $x['on_hold'].' on hold' : '']))]; }
-if (isset($r['project_n'])) { $tiles[] = ['Projects', $r['project_n'], 'folder', 'lav', '', 'open']; }
-if (isset($r['meetings'])) { $tiles[] = ['Meetings held', $r['meetings']['held'], 'calendar', 'pink', Ui::delta($r['meetings']['held'], $r['meetings']['prev'], null, false, (string) $r['meetings']['prev']), $r['meetings']['planned'].' planned']; }
-if (isset($r['clients'])) { $tiles[] = ['Client updates', $r['logs']['cur'], 'message', 'peach', Ui::delta($r['logs']['cur'], $r['logs']['prev'], true, false, (string) $r['logs']['prev']), Ui::n($r['clients'], 'client')]; }
-if (isset($r['waiting'])) { $tiles[] = ['Work reports reviewed', $r['reviewed'], 'check', 'mint', '', $r['waiting'].' waiting']; }
-if (isset($r['present'])) { $tiles[] = ['Present', Ui::days($r['present']), 'calendar', 'mint', '', isset($r['leave']) ? Ui::days($r['leave']).' on leave' : '']; } elseif (isset($r['leave'])) { $tiles[] = ['On leave', Ui::days($r['leave']), 'calendar', 'peach', '', '']; }
-if ($tab === 'projects') { $tiles[] = ['Deadline', $r['deadline'] ? fdate($r['deadline']) : 'Not set', 'flag', 'peach', '', $r['deadline'] && $r['status'] === 'active' ? Ui::left($r['deadline'], $p->today) : '']; }
-if ($tab === 'clients') { $tiles[] = ['Last contact', $r['last_contact'] ? fdate($r['last_contact']) : 'None yet', 'message', 'peach', '', $r['last_contact'] ? ago($r['last_contact']) : '']; if (array_key_exists('next_meeting', $r)) { $tiles[] = ['Next meeting', $r['next_meeting'] ? fdate($r['next_meeting']) : 'None', 'calendar', 'pink', '', $r['next_meeting'] ? date('g:i A', strtotime($r['next_meeting'])) : 'planned']; } }
-echo partial('reports::partials/kpi', ['tiles' => $tiles]);
+<?php echo partial('reports::partials/kpi', ['tiles' => Tiles::detail($tab, $d, $p)]);
 $parts = $t ? ($tab === 'projects' ? array_map(static fn ($k, $c) => [$c[0], $r['by_status'][$k], $c[1]], array_keys(Charts::STATUS), Charts::STATUS) : array_map(static fn ($k, $c) => [$c[0], $t[$k], $c[1]], array_keys(Charts::DUE), Charts::DUE)) : []; $sum = array_sum(array_column($parts, 1)); ?>
 <div class="rp-top<?= $t ? '' : ' one' ?>">
   <?= partial('reports::partials/trend', ['trend' => $d['trend'], 'p' => $p, 'what' => $tab === 'managers' ? 'Work on their projects' : 'Work over time']) ?>

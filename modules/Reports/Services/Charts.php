@@ -32,7 +32,7 @@ final class Charts {
 
   /** Round axis top for a maximum: 1, 2, 4, 5, 6, 8, 10 x 10^n. */
   public static function top(float $m): float { if ($m <= 0) { return 1; } $e = 10 ** floor(log10($m)); foreach ([1, 2, 4, 5, 6, 8, 10] as $s) { if ($s * $e >= $m - 1e-9) { return max($s * $e, 2); } } return 10 * $e; }
-  private static function num(float $v): string { return rtrim(rtrim(number_format($v, 1), '0'), '.'); }
+  public static function num(float $v): string { return rtrim(rtrim(number_format($v, 1), '0'), '.'); }
 
   /** Columns (kind bar) or a line with a soft area (kind line) over the chart buckets. $labels / $vals share keys. */
   public static function series(string $kind, array $labels, array $vals, string $unit, string $colour, string $what, string $per): string {
