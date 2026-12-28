@@ -139,10 +139,10 @@ final class Tools {
   /** May $u see the leave data of $id? HR / leave managers: everyone; approvers: direct reports; everyone: self. */
   private static function leaveAccess(array $u, int $id): bool {
     if ($id === (int) $u['id']) { return Scope::can('hr.leave.request', $u) || Scope::can('hr.leave.approve', $u) || Scope::can('hr.leave.manage', $u); }
-    if (Scope::isSuper($u) || ($u['role_slug'] ?? '') === 'hr' || Scope::can('hr.leave.manage', $u)) { return true; }
+    if (Scope::isSuper($u) || \Core\Gate::hasRole($u, 'hr') || Scope::can('hr.leave.manage', $u)) { return true; }
     return Scope::can('hr.leave.approve', $u) && People::isDirectReport($u, $id); }
   private static function leaveAllIds(array $u): ?array {
-    if (Scope::isSuper($u) || ($u['role_slug'] ?? '') === 'hr' || Scope::can('hr.leave.manage', $u)) { return null; }
+    if (Scope::isSuper($u) || \Core\Gate::hasRole($u, 'hr') || Scope::can('hr.leave.manage', $u)) { return null; }
     $ids = [(int) $u['id']];
     if (Scope::can('hr.leave.approve', $u)) { array_push($ids, ...array_map('intval', DB::column("SELECT id FROM users WHERE manager_id=? AND status='active'", [$u['id']]))); }
     return $ids; }

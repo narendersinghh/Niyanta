@@ -169,8 +169,8 @@ final class Todos {
     $me = [$id => 'Me'];
     $all = Gate::allows('todos.assign_all', $u);
     if (!$all && !Gate::allows('todos.assign', $u)) { return $me; }
-    $sql = "SELECT u.id, u.name FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.permission='todos.use' WHERE u.status='active' AND u.id<>? AND (r.slug='super_admin' OR rp.permission IS NOT NULL)".($all ? '' : ' AND u.manager_id=?').' ORDER BY u.name';
-    return $me + DB::pairs($sql, $all ? [$id] : [$id, $id]); }
+    $sql = "SELECT u.id, u.name FROM users u JOIN roles r ON r.id=u.role_id WHERE ".\Core\Gate::holdsSql()." AND u.status='active' AND u.id<>?".($all ? '' : ' AND u.manager_id=?').' ORDER BY u.name';
+    return $me + DB::pairs($sql, $all ? ['todos.use', $id] : ['todos.use', $id, $id]); }
 
   /* ---------- writes (web form and MCP) ---------- */
 

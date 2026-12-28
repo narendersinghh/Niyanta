@@ -19,6 +19,7 @@ final class Auth {
     $absolute = max(1, (int) Settings::get('security.session_absolute_hours', 168)) * 3600;
     if (time() - (int) Session::get('last_seen', 0) > $idle || time() - (int) Session::get('login_at', 0) > $absolute || Session::get('fp') !== self::fingerprint()) { self::logout(); return null; }
     $u = DB::first('SELECT u.*, r.slug AS role_slug, r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=? AND u.status=\'active\' LIMIT 1', [$id]);
+    if ($u) { $u['role_name'] = Gate::roleNames($u); }
     $as = Session::get('as');
     if ($as) {
       /* logged in as a team member: only while the Super Admin behind it is still one, and signed in */

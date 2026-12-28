@@ -10,7 +10,7 @@ use Core\DB;
 final class People {
   private static array $memo = [];
 
-  public static function isHr(array $u): bool { return Scope::isSuper($u) || ($u['role_slug'] ?? '') === 'hr' || Scope::can('hr.employees.view', $u); }
+  public static function isHr(array $u): bool { return Scope::isSuper($u) || \Core\Gate::hasRole($u, 'hr') || Scope::can('hr.employees.view', $u); }
 
   /** Person ids visible to the user (always including self), or null for everyone. */
   public static function scope(array $u): ?array {

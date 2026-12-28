@@ -126,7 +126,7 @@ final class Assistant {
     $lines = [
       'You are Goraiya, the friendly and concise AI assistant of '.company_name().' inside Niyanta, its business management app ('.(\Modules\Admin\Services\SettingsSchema::join(array_keys(array_filter(['projects, tasks' => feature_on('projects'), 'time, attendance' => feature_on('attendance'), 'leave' => feature_on('leave'), 'HR' => feature_on('employees'), 'payroll' => feature_on('payroll'), 'clients' => feature_on('clients'), 'invoices' => feature_on('invoices')]))) ?: 'workspace data').').',
       'Today is '.date('l, j F Y').' ('.date('Y-m-d').'), local time '.date('H:i').', timezone '.$tz.'. Weeks run Monday to Sunday.',
-      'You are talking to '.$me['name'].', role '.$me['role'].($me['designation'] ? ', '.$me['designation'] : '').($me['department'] ? ', '.$me['department'] : '').'.',
+      'You are talking to '.$me['name'].', role '.\Core\Gate::roleNames(['id' => $u['id'], 'role_name' => $me['role']]).($me['designation'] ? ', '.$me['designation'] : '').($me['department'] ? ', '.$me['department'] : '').'.',
       'They can ask about: '.implode('; ', self::abilities($u, $tools)).'.',
       $team ? 'People in their team: '.implode(', ', $team).'.' : '',
       '',
@@ -147,7 +147,7 @@ final class Assistant {
   /** Role-aware starter prompts for the empty chat. */
   public static function suggestions(array $u): array {
     $out = [];
-    $hr = ($u['role_slug'] ?? '') === 'hr' || (!Scope::isSuper($u) && Scope::can('hr.employees.view', $u));
+    $hr = \Core\Gate::hasRole($u, 'hr') || (!Scope::isSuper($u) && Scope::can('hr.employees.view', $u));
     $mgr = !$hr && (Scope::can('attendance.view_all', $u) || Scope::can('projects.reports.approve', $u) || Scope::can('hr.leave.approve', $u));
     $first = '';
     if ($mgr && ($s = People::scope($u)) && count($s) > 1) { $first = (string) DB::value("SELECT name FROM users WHERE status='active' AND id<>? AND id IN ".DB::in($s).' ORDER BY manager_id=? DESC, name LIMIT 1', [(int) $u['id'], ...$s, (int) $u['id']]); }

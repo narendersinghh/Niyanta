@@ -5,7 +5,7 @@ use Core\{Audit, Controller, DB, Gate, Modules, Response};
 /** Roles & permission matrix (Super Admin only). */
 final class RoleController extends Controller {
   public function index(): Response {
-    $roles = DB::all('SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role_id=r.id) AS users FROM roles r ORDER BY r.id');
+    $roles = DB::all('SELECT r.*, (SELECT COUNT(*) FROM users u WHERE '.Gate::roleSql().') AS users FROM roles r ORDER BY r.id');
     $perms = DB::all('SELECT * FROM permissions ORDER BY module, `key`');
     $grants = [];
     foreach (DB::all('SELECT role_id, permission FROM role_permissions') as $g) { $grants[$g['role_id']][$g['permission']] = true; }
@@ -41,7 +41,7 @@ final class RoleController extends Controller {
   public function destroy(int $id): Response {
     $r = $this->findOr404('roles', $id);
     if ($r['is_system']) { $this->abort(422, 'System roles cannot be deleted.'); }
-    if (DB::value('SELECT COUNT(*) FROM users WHERE role_id=?', [$id])) { $this->abort(422, 'Reassign users of this role before deleting it.'); }
+    if (DB::value('SELECT COUNT(*) FROM users u WHERE '.Gate::roleSql('u', '?'), [$id, $id])) { $this->abort(422, 'Reassign users of this role before deleting it.'); }
     DB::delete('roles', 'id=?', [$id]);
     Gate::flush();
     Audit::log('role.delete', 'role', $id, ['name' => $r['name']]);

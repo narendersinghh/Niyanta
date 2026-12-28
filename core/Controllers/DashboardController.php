@@ -6,7 +6,7 @@ use Core\{Controller, Modules, Response};
 final class DashboardController extends Controller {
   public function index(): Response {
     $u = $this->user();
-    $widgets = ['kpis' => [], 'main' => [], 'side' => []]; $shown = [];
+    $widgets = ['top' => [], 'kpis' => [], 'main' => [], 'side' => []]; $shown = [];
     foreach (Modules::hooks('widgets') as $mod => $list) {
       foreach ($list as $w) {
         if (!empty($w['perm']) && !\Core\Gate::any((array) $w['perm'])) { continue; }
