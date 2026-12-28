@@ -31,7 +31,7 @@ $channelLabel = ['release' => 'Stable releases', 'commit' => 'Latest commit'][se
     <div class="card"><div class="card-head"><h3>Database migrations</h3><?= $pending ? badge('pending', count($pending).' pending') : badge('success', 'Up to date') ?></div>
       <?php if ($pending): ?><div class="list"><?php foreach (array_slice($pending, 0, 12) as $m): ?><div class="list-item"><span class="pill pill-lav"><?= e($m['module']) ?></span><span class="mono xs grow truncate"><?= e($m['name']) ?></span></div><?php endforeach ?></div>
         <?php if (count($pending) > 12): ?><p class="xs muted">…and <?= count($pending) - 12 ?> more</p><?php endif ?>
-        <form method="post" action="<?= e(url('/admin/updates/migrate')) ?>" data-confirm="Run <?= count($pending) ?> pending migration(s) now? Take a backup first if unsure." class="mt"><?= csrf_field() ?><button class="btn primary"><?= icon('play', 'sm') ?> Run pending migrations</button></form>
+        <form method="post" action="<?= e(url('/admin/updates/migrate')) ?>" data-confirm="Run <?= plural(count($pending), 'pending migration') ?> now? Take a backup first if unsure." class="mt"><?= csrf_field() ?><button class="btn primary"><?= icon('play', 'sm') ?> Run pending migrations</button></form>
       <?php else: ?><p class="small muted mb0">The database schema matches the installed code. Migrations run automatically after each update; you can also run them from the CLI with <code class="mono">php cron.php --migrate</code>.</p><?php endif ?></div>
       </div>
     <div class="stack">

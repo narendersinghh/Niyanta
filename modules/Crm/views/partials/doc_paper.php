@@ -52,7 +52,7 @@ $stamp = ['paid' => 'Paid', 'overdue' => 'Overdue', 'cancelled' => 'Cancelled', 
         <span>Tax</span><span><?= e(money($doc['tax_total'])) ?></span>
         <?php if ((float) $doc['discount'] > 0): ?><span>Discount</span><span>− <?= e(money($doc['discount'])) ?></span><?php endif ?>
         <div class="pt-grand"><span>Total</span><span><?= e(money($doc['total'])) ?></span></div>
-        <?php if ($isInv): ?><span>Amount paid</span><span style="color:#0A8573"><?= e(money($doc['amount_paid'])) ?></span>
+        <?php if ($isInv): ?><span>Amount paid</span><span style="color:#08705F"><?= e(money($doc['amount_paid'])) ?></span>
         <div class="pt-due <?= $bal > 0 ? '' : 'ok' ?>"><span>Balance due</span><span><?= e(money($doc['status'] === 'cancelled' ? 0 : $bal)) ?></span></div><?php endif ?>
       </div>
     </div>

@@ -360,7 +360,7 @@ final class ActionTools {
     $type = self::leaveType($a['leave_type'] ?? '');
     $r = LeaveChanges::apply($u, ['leave_type_id' => (string) $type['id'], 'start_date' => self::s($a, 'from', 20), 'end_date' => self::s($a, 'to', 20), 'half_day' => isset($a['half_day']) ? self::flag($a['half_day']) : '0', 'reason' => self::s($a, 'reason', 1100)]);
     $b = (int) $type['paid'] ? (array_column(LeaveService::balances((int) $u['id'], (int) substr($r['start_date'], 0, 4)), null, 'id')[(int) $type['id']] ?? null) : null;
-    return ['ok' => true, 'message' => $r['auto'] ? LeaveService::num($r['days']).' day(s) of '.$type['name'].' booked (this leave type needs no approval).' : 'Leave requested for '.LeaveService::num($r['days']).' day(s). The approver has been notified.',
+    return ['ok' => true, 'message' => $r['auto'] ? LeaveService::days($r['days']).' of '.$type['name'].' booked (this leave type needs no approval).' : 'Leave requested for '.LeaveService::days($r['days']).'. The approver has been notified.',
       'request' => ['id' => (int) $r['id'], 'type' => $type['name'], 'from' => $r['start_date'], 'to' => $r['end_date'], 'days' => (float) $r['days'], 'status' => $r['auto'] ? 'approved' : 'pending', 'url' => absolute_url(LeaveChanges::url((int) $r['id']))]] + ($b ? ['balance_available' => (float) $b['available']] : []) + ['_entity' => ['leave_request', (int) $r['id']]]; }
 
   private static function a_decide_leave(array $u, array $a): array {
@@ -381,7 +381,7 @@ final class ActionTools {
       if ($dec === 'reject' && $note === '') { $warn[] = 'A note is required to reject: the employee sees it.'; }
       if ($dec === 'approve' && $paid && ($left === null || $left < $days)) { $warn[] = 'Not enough '.$lr['type_name'].' balance: approving will be refused.'; }
       return ['preview' => true, 'decision' => $dec, 'request' => $info, 'balance' => $paid ? ['left_now' => $left, 'left_after' => $left === null ? null : ($dec === 'approve' ? round($left - $days, 2) : $left)] : ($flex ? LeaveService::FLEX_NOTE : 'unpaid leave: no balance is used'),
-        'will' => ($dec === 'approve' ? 'Approve' : 'Reject').' '.$lr['name'].'\'s '.$lr['type_name'].' ('.$info['dates'].', '.LeaveService::num($days).' day(s))'.($dec === 'approve' && $paid ? ', charge it to their balance' : '').' and notify them by e-mail.', 'warnings' => $warn, 'next' => 'Call decide_leave again with the same arguments and confirm=true once the user agrees.']; }
+        'will' => ($dec === 'approve' ? 'Approve' : 'Reject').' '.$lr['name'].'\'s '.$lr['type_name'].' ('.$info['dates'].', '.LeaveService::days($days).')'.($dec === 'approve' && $paid ? ', charge it to their balance' : '').' and notify them by e-mail.', 'warnings' => $warn, 'next' => 'Call decide_leave again with the same arguments and confirm=true once the user agrees.']; }
     $lr = LeaveChanges::decide($id, $dec === 'approve', $note, $u);
     return ['ok' => true, 'message' => 'Leave '.($dec === 'approve' ? 'approved' : 'rejected').' for '.$lr['name'].'. They have been notified.', 'request' => ['status' => $dec === 'approve' ? 'approved' : 'rejected'] + $info, '_entity' => ['leave_request', $id]]; }
 

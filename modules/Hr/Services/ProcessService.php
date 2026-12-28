@@ -402,11 +402,11 @@ final class ProcessService {
     foreach ($mgr as $uid => $list) { Notify::user($uid, count($list).' onboarding/exit task'.(count($list) === 1 ? '' : 's').' for your team due', implode(', ', array_map(static fn ($r) => $r['title'].' ('.$r['name'].')', array_slice($list, 0, 3))), '/hr/processes?view=due', false, 'clock'); }
     if ($hr) { foreach (Gate::usersWith('hr.employees.manage') as $u) { Notify::user((int) $u['id'], $hr.' onboarding/exit task'.($hr === 1 ? '' : 's').' due or overdue', 'HR and IT tasks waiting.', '/hr/processes?view=due', false, 'clock'); } }
     DB::query('UPDATE hr_process_tasks SET reminded_on=? WHERE id IN '.DB::in($ids = array_map('intval', array_column($rows, 'id'))), [$today, ...$ids]);
-    return count($rows).' task reminder(s)'; }
+    return plural(count($rows), 'task reminder'); }
 
   /** Daily late evening: deactivate leaving employees whose last working day is today or past. */
   public static function autoDeactivate(): string {
     $n = 0;
     foreach (DB::all("SELECT p.* FROM hr_processes p JOIN users u ON u.id=p.user_id WHERE p.kind='exit' AND p.status IN ('active','paused','completed') AND p.deactivate_on_lwd=1 AND p.deactivated_at IS NULL AND p.last_working_day<=? AND u.status<>'inactive'", [date('Y-m-d')]) as $p) {
       if (self::deactivate($p)) { $n++; } }
-    return $n.' account(s) deactivated'; } }
+    return plural($n, 'account').' deactivated'; } }

@@ -28,7 +28,7 @@ final class MilestoneController extends Controller {
     $m = $this->milestone($id);
     $done = $m['status'] !== 'completed';
     if ($done && ($open = (int) DB::value("SELECT COUNT(*) FROM tasks WHERE milestone_id=? AND parent_id IS NULL AND status<>'done'", [$id])) && !$this->request->int('force')) {
-      $this->flash("This milestone still has $open open task(s). Complete them first.", 'error');
+      $this->flash('This milestone still has '.plural($open, 'open task').'. Complete '.((int) $open === 1 ? 'it' : 'them').' first.', 'error');
       return $this->redirect(PS::returnPath($this->request, '/projects/'.$m['project_id'].'?tab=milestones')); }
     DB::update('milestones', ['status' => $done ? 'completed' : 'in_progress', 'completed_at' => $done ? date('Y-m-d H:i:s') : null], 'id=?', [$id]);
     Audit::log('projects.milestone.'.($done ? 'complete' : 'reopen'), 'project', (int) $m['project_id'], ['milestone_id' => $id]);

@@ -189,4 +189,4 @@ final class HolidayService {
     $next = (int) date('Y') + 1;
     if (DB::value('SELECT 1 FROM holidays WHERE holiday_date BETWEEN ? AND ? LIMIT 1', ["$next-01-01", "$next-12-31"])) { return "$next holidays already exist"; }
     $r = self::createYear($next, true, null);
-    return "Created {$r['created']} holiday(s) for $next ({$r['ai']} dated by AI, {$r['unverified']} to check)".($r['error'] ? '; AI: '.$r['error'] : ''); } }
+    return 'Created '.plural($r['created'], 'holiday')." for $next ({$r['ai']} dated by AI, {$r['unverified']} to check)".($r['error'] ? '; AI: '.$r['error'] : ''); } }

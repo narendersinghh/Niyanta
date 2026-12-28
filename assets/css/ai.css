@@ -1,5 +1,5 @@
 /* Goraiya AI assistant: top-bar launcher, chat drawer, markdown answers, settings page */
-.ai-launch{display:inline-flex;align-items:center;gap:.45rem;height:42px;padding:0 16px 0 13px;border:0;border-radius:99px;cursor:pointer;font:inherit;font-weight:650;font-size:.88rem;color:#fff;background:linear-gradient(120deg,var(--lav),var(--pink));box-shadow:0 8px 20px -10px color-mix(in srgb,var(--lav) 80%,transparent);transition:transform .15s,box-shadow .15s;white-space:nowrap}
+.ai-launch{display:inline-flex;align-items:center;gap:.45rem;height:42px;padding:0 16px 0 13px;border:0;border-radius:99px;cursor:pointer;font:inherit;font-weight:650;font-size:.88rem;color:#fff;background:linear-gradient(120deg,var(--lav),#C22E69);box-shadow:0 8px 20px -10px color-mix(in srgb,var(--lav) 80%,transparent);transition:transform .15s,box-shadow .15s;white-space:nowrap}
 .ai-launch:hover{color:#fff;transform:translateY(-1px);box-shadow:0 12px 24px -10px color-mix(in srgb,var(--pink) 70%,transparent)}
 .ai-launch:focus-visible{outline:3px solid color-mix(in srgb,var(--lav) 45%,transparent);outline-offset:2px}
 .ai-launch[aria-expanded=true]{background:linear-gradient(120deg,var(--lav-d),var(--lav))}
@@ -64,7 +64,7 @@
 .md ul,.md ol{margin:.2em 0 .6em;padding-left:1.25em}
 .md li{margin:.15em 0}
 .md li::marker{color:var(--lav)}
-.md a{color:var(--primary);font-weight:600;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--primary) 35%,transparent);text-underline-offset:2px}
+.md a{color:var(--link);font-weight:600;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--primary) 35%,transparent);text-underline-offset:2px}
 .md a:hover{text-decoration-color:currentColor}
 .md code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82em;background:var(--surface-3);padding:1px 5px;border-radius:6px}
 .md pre{background:var(--surface-3);padding:10px 12px;border-radius:12px;overflow:auto;font-size:.8rem}
@@ -93,7 +93,7 @@
 .ai-input:focus-within{border-color:color-mix(in srgb,var(--lav) 55%,var(--border));box-shadow:0 0 0 4px color-mix(in srgb,var(--lav) 14%,transparent)}
 .ai-input textarea{flex:1;min-width:0;min-height:0;height:36px;border:0;background:none;outline:0;resize:none;font:inherit;font-size:.92rem;color:var(--text);padding:7px 0;max-height:160px;line-height:1.45;box-shadow:none;border-radius:0}
 .ai-input textarea:disabled{cursor:not-allowed}
-.ai-send{width:38px;height:38px;border-radius:13px;border:0;flex:none;display:grid;place-items:center;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--lav),var(--pink));transition:opacity .15s,transform .15s}
+.ai-send{width:38px;height:38px;border-radius:13px;border:0;flex:none;display:grid;place-items:center;cursor:pointer;color:#fff;background:linear-gradient(135deg,var(--lav),#C22E69);transition:opacity .15s,transform .15s}
 .ai-send:hover:not(:disabled){transform:scale(1.05)}
 .ai-send:disabled{opacity:.4;cursor:not-allowed}
 .ai-foot{display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin:7px 4px 0;font-size:.7rem;color:var(--muted)}
@@ -131,5 +131,5 @@
 .ai-preset-hint{font-size:.8rem;color:var(--muted);margin:6px 2px 14px;min-height:1.2em}
 #ai-model-dialog .form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 @media (max-width:700px){.ai-set-hero{flex-wrap:wrap}.ai-set-hero .ai-ava{display:none}.ai-model{flex-wrap:wrap}.ai-model-act{width:100%;justify-content:flex-end}}
-.bundle-card p a{color:var(--primary);font-weight:600}
+.bundle-card p a{color:var(--link);font-weight:600}
 @media (min-width:1280px) and (max-width:1700px){html.ai-on .g4{grid-template-columns:repeat(2,minmax(0,1fr))}html.ai-on .g3{grid-template-columns:repeat(2,minmax(0,1fr))}html.ai-on .g-side,html.ai-on .g-main{grid-template-columns:1fr}html.ai-on .hero .illus{display:none}}

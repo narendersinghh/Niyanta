@@ -189,7 +189,7 @@ return [
     act_as($hr);
     $t = http('GET', '/hr/leave/types');
     assert_eq(200, $t->status());
-    assert_true(str_contains($t->body(), '2.5 day(s) every month') && str_contains($t->body(), 'Covers hour shortages'), 'policy summary');
+    assert_true(str_contains($t->body(), '2.5 days every month') && str_contains($t->body(), 'Covers hour shortages'), 'policy summary');
     assert_eq(200, http('GET', '/hr/leave/balances')->status());
     $l = http('GET', '/hr/leave/ledger?user='.$a.'&year=2025');
     assert_eq(200, $l->status());

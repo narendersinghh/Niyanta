@@ -67,7 +67,7 @@ final class UpdateController extends Controller {
       $p = Modules::syncPermissions();
       \Core\Cache::flush();
       Audit::log('update.migrate', 'update', null, ['migrations' => $ran, 'permissions' => $p]);
-      $this->flash($ran ? count($ran).' migration(s) applied.' : 'No pending migrations.'); }
+      $this->flash($ran ? plural(count($ran), 'migration').' applied.' : 'No pending migrations.'); }
     catch (\Throwable $e) { error_log('Migration failed: '.$e); Audit::log('update.migrate_failed', 'update', null, ['error' => mb_substr($e->getMessage(), 0, 300)]); $this->flash('Migration failed: '.mb_substr($e->getMessage(), 0, 250), 'error'); }
     return $this->redirect('/admin/updates'); }
 

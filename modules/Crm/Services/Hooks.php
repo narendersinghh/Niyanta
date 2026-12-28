@@ -14,7 +14,7 @@ final class Hooks {
   public static function activeClientsTile(array $u): string {
     [$w, $p] = ClientAccess::where($u);
     $r = DB::first("SELECT COALESCE(SUM(c.status='active'),0) AS active, COALESCE(SUM(c.status='lead'),0) AS leads FROM clients c WHERE $w", $p);
-    return Ui::tile('lav', 'briefcase', (string) (int) $r['active'], 'Active clients · '.(int) $r['leads'].' leads', '/clients?status=active'); }
+    return Ui::tile('lav', 'briefcase', (string) (int) $r['active'], 'Active clients · '.plural((int) $r['leads'], 'lead'), '/clients?status=active'); }
 
   public static function outstandingTile(array $u): string {
     [$w, $p] = ClientAccess::where($u, 'i.client_id');
@@ -73,7 +73,7 @@ final class Hooks {
     $digest = !feature_on('invoices') ? [] : DB::all("SELECT u.id AS uid, COUNT(DISTINCT i.id) AS n, SUM(i.total-i.amount_paid) AS due FROM invoices i JOIN client_managers cm ON cm.client_id=i.client_id JOIN users u ON u.id=cm.user_id AND u.status='active' WHERE i.status='overdue' GROUP BY u.id");
     foreach ($digest as $d) { Notify::user((int) $d['uid'], $d['n'].' overdue invoice'.($d['n'] > 1 ? 's need' : ' needs').' attention', 'Outstanding on overdue invoices of your clients: '.money($d['due']).'.', '/invoices?status=overdue', true, 'receipt'); $sent++; }
     $orphan = !feature_on('invoices') ? ['n' => 0] : DB::first("SELECT COUNT(*) AS n, COALESCE(SUM(i.total-i.amount_paid),0) AS due FROM invoices i WHERE i.status='overdue' AND NOT EXISTS (SELECT 1 FROM client_managers cm JOIN users u ON u.id=cm.user_id AND u.status='active' WHERE cm.client_id=i.client_id)");
-    if ((int) $orphan['n'] > 0) { foreach ($admins as $a) { Notify::user((int) $a, $orphan['n'].' overdue invoice(s) without an account manager', 'Balance due: '.money($orphan['due']).'. Assign a manager to these clients.', '/invoices?status=overdue', false, 'receipt'); $sent++; } }
+    if ((int) $orphan['n'] > 0) { foreach ($admins as $a) { Notify::user((int) $a, plural($orphan['n'], 'overdue invoice').' without an account manager', 'Balance due: '.money($orphan['due']).'. Assign a manager to these clients.', '/invoices?status=overdue', false, 'receipt'); $sent++; } }
     if (feature_on('invoices')) { DB::query("UPDATE invoices SET last_reminder_at=? WHERE status='overdue'", [date('Y-m-d H:i:s')]); }
     $fu = !feature_on('clients') ? [] : DB::all("SELECT a.id, a.client_id, a.title, a.follow_up_at, a.user_id, COALESCE(NULLIF(c.company,''), c.name) AS client, GROUP_CONCAT(cm.user_id) AS mgrs FROM client_activities a JOIN clients c ON c.id=a.client_id LEFT JOIN client_managers cm ON cm.client_id=a.client_id WHERE a.follow_up_done=0 AND a.follow_up_at BETWEEN ? AND ? GROUP BY a.id, a.client_id, a.title, a.follow_up_at, a.user_id, c.company, c.name LIMIT 1000", [date('Y-m-d 00:00:00'), date('Y-m-d 23:59:59')]);
     $active = $fu ? array_fill_keys(DB::column("SELECT id FROM users WHERE status='active'"), true) : [];

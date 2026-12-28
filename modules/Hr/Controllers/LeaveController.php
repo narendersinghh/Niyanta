@@ -45,7 +45,7 @@ final class LeaveController extends Controller {
         $mine = ($ex = $this->request->int('except')) ? (float) DB::value("SELECT days FROM leave_requests WHERE id=? AND user_id=? AND leave_type_id=? AND status='pending' AND YEAR(start_date)=?", [$ex, $uid, $tid, $year]) : 0.0;
         $avail = $b && $b['allocated_row'] ? (float) $b['available'] + $mine : null;
         if ($avail === null) { $bal = 'No '.$t['name'].' balance for '.$year.' yet.'; $warn = true; }
-        else { $after = round($avail - $days, 2); $warn = $after < 0; $bal = $t['name'].': '.LeaveService::num(max(0, $avail)).' day(s) available'.((float) $b['pending'] - $mine > 0 ? ' (after pending requests)' : '').', '.($warn ? 'not enough for '.LeaveService::num($days).'.' : LeaveService::num($after).' left after this.'); } }
+        else { $after = round($avail - $days, 2); $warn = $after < 0; $bal = $t['name'].': '.LeaveService::days(max(0, $avail)).' available'.((float) $b['pending'] - $mine > 0 ? ' (after pending requests)' : '').', '.($warn ? 'not enough for '.LeaveService::num($days).'.' : LeaveService::num($after).' left after this.'); } }
       if (!$warn && ($pe = LeaveService::validateRequest($uid, $t, $from, $to, $half && $from === $to, $days))) { $bal = trim($bal.' '.implode(' ', $pe)); $warn = $uid === $this->uid(); } }
     $clash = $days > 0 ? DB::first("SELECT start_date, end_date, status FROM leave_requests WHERE user_id=? AND status IN ('pending','approved') AND start_date<=? AND end_date>=?".(($ex = $this->request->int('except')) ? ' AND id<>'.(int) $ex : '').' LIMIT 1', [$uid, $to, $from]) : null;
     if ($clash) { $bal = trim(($bal ?? '').' Overlaps '.($uid === $this->uid() ? 'your' : 'their').' '.$clash['status'].' leave from '.fdate($clash['start_date']).' to '.fdate($clash['end_date']).'.'); $warn = true; }
@@ -55,7 +55,7 @@ final class LeaveController extends Controller {
 
   public function store(): Response {
     $r = LeaveChanges::apply($this->user(), $this->request->all());
-    $this->flash($r['auto'] ? LeaveService::num($r['days']).' day(s) of '.$r['type']['name'].' booked. This leave type needs no approval.' : 'Leave requested for '.LeaveService::num($r['days']).' day(s). Your approver has been notified.');
+    $this->flash($r['auto'] ? LeaveService::days($r['days']).' of '.$r['type']['name'].' booked. This leave type needs no approval.' : 'Leave requested for '.LeaveService::days($r['days']).'. Your approver has been notified.');
     return $this->redirect($this->request->str('return') === 'holidays' ? '/hr/holidays?year='.substr($r['start_date'], 0, 4) : '/hr/leave'); }
 
   /** Employee: cancel an own pending request (or approved leave of a no-approval type before it starts). */
@@ -99,7 +99,7 @@ final class LeaveController extends Controller {
     $d = $this->validate(['user_id' => 'required|integer', 'leave_type_id' => 'required|integer', 'start_date' => 'required|date', 'end_date' => 'nullable|date', 'half_day' => 'boolean', 'reason' => 'nullable|max:1000', 'note' => 'nullable|max:500'], ['user_id' => 'Employee', 'leave_type_id' => 'Leave type', 'start_date' => 'From date', 'end_date' => 'To date']);
     $id = LeaveChanges::book((int) $d['user_id'], $d, $this->user());
     $lr = LeaveChanges::find($id);
-    $this->flash(LeaveService::num($lr['days']).' day(s) of '.$lr['type_name'].' booked for '.$lr['name'].'. They have been notified.');
+    $this->flash(LeaveService::days($lr['days']).' of '.$lr['type_name'].' booked for '.$lr['name'].'. They have been notified.');
     return $this->redirect('/hr/leave/approvals?status=approved'); }
 
   /** Filters of the approvals list and its CSV export: status (incl. cancel = cancellation requested), person, type, date range. Returns [sql, params, filters]. */
@@ -237,7 +237,7 @@ final class LeaveController extends Controller {
     if ($delta == 0) { throw new ValidationException(['delta' => 'Enter a non-zero adjustment in steps of 0.5.']); }
     $new = LeaveService::adjust((int) $d['user_id'], (int) $d['leave_type_id'], (int) $d['year'], $delta, $d['reason'], $this->uid());
     Audit::log('hr.leave.adjust', 'employee', (int) $d['user_id'], ['type_id' => (int) $d['leave_type_id'], 'year' => (int) $d['year'], 'delta' => $delta, 'allocated' => $new, 'reason' => $d['reason']]);
-    Notify::user((int) $d['user_id'], 'Your leave balance was adjusted', ($delta > 0 ? '+' : '').$delta.' day(s) for '.$d['year'].'. '.$d['reason'], '/hr/leave', false, 'plane');
+    Notify::user((int) $d['user_id'], 'Your leave balance was adjusted', ($delta > 0 ? '+' : '').LeaveService::days($delta).' for '.$d['year'].'. '.$d['reason'], '/hr/leave', false, 'plane');
     $this->flash('Balance adjusted ('.($delta > 0 ? '+' : '').$delta.'). New allocation: '.$new.'.');
     return $this->redirect($this->request->str('return') === 'ledger' ? '/hr/leave/ledger?user='.(int) $d['user_id'].'&year='.(int) $d['year'] : '/hr/leave/balances?year='.$d['year']); }
 
@@ -261,7 +261,7 @@ final class LeaveController extends Controller {
     if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) || $m > date('Y-m')) { $this->flash('Choose a month up to the current one.', 'error'); return $this->redirect('/hr/leave/balances'); }
     $r = LeaveService::accrueMonth($m, null, $this->uid());
     Audit::log('hr.leave.accrue', 'leave_month', null, ['month' => $m] + $r);
-    $this->flash($r['credited'] ? 'Accrued '.LeaveService::num($r['days']).' day(s) in '.$r['credited'].' balance(s) for '.date('M Y', strtotime($m.'-01')).'.' : 'Everyone already has the accrual for '.date('M Y', strtotime($m.'-01')).'.');
+    $this->flash($r['credited'] ? 'Accrued '.LeaveService::days($r['days']).' in '.plural($r['credited'], 'balance').' for '.date('M Y', strtotime($m.'-01')).'.' : 'Everyone already has the accrual for '.date('M Y', strtotime($m.'-01')).'.');
     return $this->redirect('/hr/leave/balances?year='.substr($m, 0, 4)); }
 
   /** HR: close a past year now (carry forward / expiry, same idempotent routine as the 1 January job). */
@@ -271,7 +271,7 @@ final class LeaveController extends Controller {
     LeaveService::allocateYear($y + 1);
     $n = LeaveService::carryForward($y, $this->uid());
     Audit::log('hr.leave.carry_forward', 'leave_year', $y, ['balances' => $n]);
-    $this->flash($n ? "Closed $n balance(s) of $y: remainders carried forward or lapsed per each leave type." : "All $y balances were already closed.");
+    $this->flash($n ? 'Closed '.plural($n, 'balance')." of $y: remainders carried forward or lapsed per each leave type." : "All $y balances were already closed.");
     return $this->redirect('/hr/leave/balances?year='.($y + 1)); }
 
   public function types(): Response {
@@ -293,7 +293,7 @@ final class LeaveController extends Controller {
       if (!$d['apply_current'] || $q == $old) { return 0; }
       return DB::query('UPDATE leave_balances b LEFT JOIN employee_leave_quotas eq ON eq.user_id=b.user_id AND eq.leave_type_id=b.leave_type_id SET b.allocated=GREATEST(0, b.allocated + ?) WHERE b.leave_type_id=? AND b.year=? AND eq.user_id IS NULL', [$q - $old, $oh['id'], $year])->rowCount(); });
     Audit::log('hr.leave.optional_quota', 'leave_type', (int) $oh['id'], ['from' => (float) $oh['annual_quota'], 'to' => $q, 'balances_updated' => $n]);
-    $this->flash('Optional holidays set to '.rtrim(rtrim(number_format($q, 1), '0'), '.').' days per year'.($n ? ", $n employee balance(s) for $year updated." : '.'));
+    $this->flash('Optional holidays set to '.rtrim(rtrim(number_format($q, 1), '0'), '.').' days per year'.($n ? ', '.plural($n, 'employee balance')." for $year updated." : '.'));
     return $this->redirect('/hr/leave/types'); }
 
   private function typeData(?int $id): array {
@@ -325,7 +325,7 @@ final class LeaveController extends Controller {
     $d = $this->typeData(null);
     $id = DB::insert('leave_types', $d);
     Audit::log('hr.leave_type.create', 'leave_type', $id, $d);
-    $this->flash($d['allowance'] === 'monthly' ? 'Leave type added. It accrues '.LeaveService::num($d['monthly_accrual']).' day(s) on the 1st of every month (run the accrual on the balances page to credit this month now).' : 'Leave type added. Use "Allocate" on the balances page to grant it.');
+    $this->flash($d['allowance'] === 'monthly' ? 'Leave type added. It accrues '.LeaveService::days($d['monthly_accrual']).' on the 1st of every month (run the accrual on the balances page to credit this month now).' : 'Leave type added. Use "Allocate" on the balances page to grant it.');
     return $this->redirect('/hr/leave/types'); }
 
   public function updateType(int $id): Response {

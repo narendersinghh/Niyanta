@@ -18,7 +18,7 @@ final class DocumentPdf {
     self::band($pdf, $brand, $app, $isInv ? 'INVOICE' : 'QUOTATION', $doc['number']);
     // From / bill to / meta
     $y = 150;
-    $pdf->font(true, 8)->text(self::L, $y, 'BILL TO', '#74728c');
+    $pdf->font(true, 8)->text(self::L, $y, 'BILL TO', '#605e78');
     $pdf->font(true, 12)->text(self::L, $y + 18, (string) ($client['company'] ?: $client['name']), '#17162e');
     $yy = $y + 34;
     $pdf->font(false, 9.5);
@@ -30,10 +30,10 @@ final class DocumentPdf {
       : ['Issue date' => fdate($doc['issue_date']), 'Valid until' => fdate($doc['valid_until']), 'Status' => ucwords($doc['status'])];
     if (!empty($doc['project_name'])) { $meta['Project'] = $doc['project_name']; }
     $my = $y;
-    $pdf->font(true, 8)->text(340, $my, 'DETAILS', '#74728c');
+    $pdf->font(true, 8)->text(340, $my, 'DETAILS', '#605e78');
     $my += 18;
-    foreach ($meta as $k => $v) { $pdf->font(false, 9.5)->text(340, $my, $k, '#74728c'); $pdf->font(true, 9.5)->text(self::R - 6, $my, str_limit((string) $v, 34), '#17162e', 'right'); $my += 15; }
-    if ($from) { $my += 6; $pdf->font(true, 8)->text(340, $my, 'FROM', '#74728c'); $my += 14; $pdf->font(false, 9); foreach ($from as $f) { foreach (self::wrap($pdf, $f, 215) as $w) { $pdf->text(340, $my, $w, '#44444f'); $my += 12; } } }
+    foreach ($meta as $k => $v) { $pdf->font(false, 9.5)->text(340, $my, $k, '#605e78'); $pdf->font(true, 9.5)->text(self::R - 6, $my, str_limit((string) $v, 34), '#17162e', 'right'); $my += 15; }
+    if ($from) { $my += 6; $pdf->font(true, 8)->text(340, $my, 'FROM', '#605e78'); $my += 14; $pdf->font(false, 9); foreach ($from as $f) { foreach (self::wrap($pdf, $f, 215) as $w) { $pdf->text(340, $my, $w, '#44444f'); $my += 12; } } }
     $y = max($yy, $my) + 18;
     if (!empty($doc['title'])) { $pdf->font(true, 11)->text(self::L, $y, (string) $doc['title'], '#17162e'); $y += 18; }
     // Items table
@@ -45,7 +45,7 @@ final class DocumentPdf {
       $h = max(22, count($desc) * 12 + 10);
       if ($y + $h > 760) { self::footer($pdf, $app); $pdf->addPage(); $y = self::tableHead($pdf, 50, $brand); $pdf->font(false, 9.5); }
       if ($n++ % 2) { $pdf->rect(self::L, $y, self::R - self::L, $h, '#f6f6fb'); }
-      $pdf->text(self::L + 8, $y + 15, (string) $n, '#74728c');
+      $pdf->text(self::L + 8, $y + 15, (string) $n, '#605e78');
       $ly = $y + 15;
       foreach ($desc as $d) { $pdf->text(self::L + 30, $ly, $d, '#17162e'); $ly += 12; }
       $pdf->text(355, $y + 15, rtrim(rtrim(number_format((float) $it['quantity'], 2, '.', ''), '0'), '.'), '#17162e', 'right');
@@ -66,16 +66,16 @@ final class DocumentPdf {
     $ty += 40;
     if ($isInv) {
       $bal = max(0, (float) $doc['total'] - (float) $doc['amount_paid']);
-      $pdf->font(false, 10)->text(350, $ty, 'Amount paid', '#55555f')->text(self::R - 8, $ty, $money($doc['amount_paid']), '#0a8573', 'right');
+      $pdf->font(false, 10)->text(350, $ty, 'Amount paid', '#55555f')->text(self::R - 8, $ty, $money($doc['amount_paid']), '#08705f', 'right');
       $ty += 10;
       $pdf->rect(340, $ty, self::R - 340, 28, $bal > 0 ? '#ffebe7' : '#ddf6f1');
-      $pdf->font(true, 11)->text(350, $ty + 18, 'Balance due', $bal > 0 ? '#d4432c' : '#0a8573')->text(self::R - 8, $ty + 18, $money($bal), $bal > 0 ? '#d4432c' : '#0a8573', 'right');
+      $pdf->font(true, 11)->text(350, $ty + 18, 'Balance due', $bal > 0 ? '#b5341f' : '#08705f')->text(self::R - 8, $ty + 18, $money($bal), $bal > 0 ? '#b5341f' : '#08705f', 'right');
       $ty += 40; }
     // Payments + notes/terms (left column, below the table)
     $ly = $y + 20;
     if ($isInv && $payments) {
-      $pdf->font(true, 8)->text(self::L, $ly, 'PAYMENTS RECEIVED', '#74728c'); $ly += 14;
-      foreach (array_slice($payments, 0, 6) as $p) { $pdf->font(false, 9)->text(self::L, $ly, fdate($p['paid_on']).'  ·  '.(Finance::METHODS[$p['method']] ?? $p['method']).($p['reference'] ? '  ·  '.str_limit($p['reference'], 24) : ''), '#44444f')->text(300, $ly, $money($p['amount']), '#0a8573', 'right'); $ly += 13; }
+      $pdf->font(true, 8)->text(self::L, $ly, 'PAYMENTS RECEIVED', '#605e78'); $ly += 14;
+      foreach (array_slice($payments, 0, 6) as $p) { $pdf->font(false, 9)->text(self::L, $ly, fdate($p['paid_on']).'  ·  '.(Finance::METHODS[$p['method']] ?? $p['method']).($p['reference'] ? '  ·  '.str_limit($p['reference'], 24) : ''), '#44444f')->text(300, $ly, $money($p['amount']), '#08705f', 'right'); $ly += 13; }
       $ly += 8; }
     $y = max($ly, $ty) + 4;
     foreach (['Notes' => $doc['notes'] ?? '', 'Terms & conditions' => $doc['terms'] ?? ''] as $label => $txt) {
@@ -84,7 +84,7 @@ final class DocumentPdf {
       $wl = [];
       foreach (preg_split('/\R/', (string) $txt) as $para) { array_push($wl, ...self::wrap($pdf, $para, self::R - self::L - 25)); }
       if ($y + 20 + min(count($wl), 8) * 12 > 780) { self::footer($pdf, $app); $pdf->addPage(); $y = 50; }
-      $pdf->font(true, 8)->text(self::L, $y, strtoupper($label), '#74728c'); $y += 14;
+      $pdf->font(true, 8)->text(self::L, $y, strtoupper($label), '#605e78'); $y += 14;
       $pdf->font(false, 9);
       foreach ($wl as $w) { if ($y > 785) { self::footer($pdf, $app); $pdf->addPage(); $y = 50; $pdf->font(false, 9); } $pdf->text(self::L, $y, $w, '#44444f'); $y += 12; }
       $y += 10; }
@@ -110,7 +110,7 @@ final class DocumentPdf {
 
   private static function footer(Pdf $pdf, string $app): void {
     $pdf->line(self::L, 805, self::R, 805, '#e4e4ec');
-    $pdf->font(false, 8)->text(self::L, 820, 'Thank you for your business.', '#74728c')->text(self::R, 820, $app.'  ·  Generated '.date('d M Y'), '#74728c', 'right'); }
+    $pdf->font(false, 8)->text(self::L, 820, 'Thank you for your business.', '#605e78')->text(self::R, 820, $app.'  ·  Generated '.date('d M Y'), '#605e78', 'right'); }
 
   private static function wrap(Pdf $pdf, string $s, float $maxW): array {
     $out = []; $line = '';

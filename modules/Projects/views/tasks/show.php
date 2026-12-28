@@ -17,7 +17,7 @@ if ($canEdit) {
     .($isDone ? '<button class="btn ghost">'.icon('refresh', 'sm').' Reopen task</button>' : '<button class="btn primary"'.($openDeps ? ' disabled title="Finish the tasks this one waits on first"' : '').'>'.icon('check', 'sm').' Mark as done</button>').'</form>'; }
 $more = ($canManage ? '<button type="button" data-modal="task-edit">'.icon('edit', 'sm').' Edit task</button>' : '')
   .'<a href="'.e(url('/projects/'.$t['project_id'].'?tab=board')).'">'.icon('kanban', 'sm').' Open project board</a>'
-  .($canManage ? '<div class="sep"></div><form method="post" action="'.e(url('/tasks/'.$id.'/delete')).'" data-confirm="Delete this task'.($subs ? ' and its '.count($subs).' subtask(s)' : '').'?">'.csrf_field().'<button class="danger-text">'.icon('trash', 'sm').' Delete task</button></form>' : '');
+  .($canManage ? '<div class="sep"></div><form method="post" action="'.e(url('/tasks/'.$id.'/delete')).'" data-confirm="Delete this task'.($subs ? ' and its '.plural(count($subs), 'subtask') : '').'?">'.csrf_field().'<button class="danger-text">'.icon('trash', 'sm').' Delete task</button></form>' : '');
 ?>
 <div class="pj">
 <header class="phead ac-<?= e($t['project_color']) ?>">

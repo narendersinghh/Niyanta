@@ -98,7 +98,7 @@ return [
     $a = la_req($e1, $t, '2029-06-04', '2029-06-05');
     act_as($e1);
     $j = json_decode((string) http('GET', "/hr/leave/preview?from=2029-06-11&to=2029-06-15&type=$t")->body(), true);
-    assert_eq(5.0, (float) $j['days']); assert_true(str_contains($j['balance'], '8 day(s) available') && str_contains($j['balance'], '3 left after this'), 'balance after pending: '.$j['balance']); assert_true(!$j['warn']);
+    assert_eq(5.0, (float) $j['days']); assert_true(str_contains($j['balance'], '8 days available') && str_contains($j['balance'], '3 left after this'), 'balance after pending: '.$j['balance']); assert_true(!$j['warn']);
     $j = json_decode((string) http('GET', "/hr/leave/preview?from=2029-06-04&to=2029-06-04&type=$t")->body(), true);
     assert_true($j['warn'] && str_contains($j['balance'], 'Overlaps your pending leave'), 'overlap warned');
     $j = json_decode((string) http('GET', "/hr/leave/preview?from=2029-07-02&to=2029-07-20&type=$t")->body(), true);
@@ -127,7 +127,7 @@ return [
     assert_eq('Reminders are off', LeaveChanges::remindPending());
     Settings::set('hr.leave.reminder_days', '3');
     $r = LeaveChanges::remindPending();
-    assert_true(str_contains($r, '2 request(s)'), $r);
+    assert_true(str_contains($r, '2 requests'), $r);
     assert_true(str_contains((string) DB::value('SELECT title FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1', [$hr]), '2 leave requests'), 'HR gets everyone');
     assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM notifications WHERE user_id IN (?,?)', [$mgr, $mgr2]), 'managers are not reminded');
     la_clean(); $old = la_req($e1, $t, '2029-09-03', '2029-09-03', '-5 days'); LeaveChanges::remindPending();

@@ -9,7 +9,7 @@ $claimsOn = feature_on('reimbursements');
   <div class="tile bg-lav"><span class="tile-ic"><?= icon('wallet') ?></span><div><div class="num pay-num"><?= e($last ? money($last['total_net']) : '-') ?></div><div class="lbl">Last net payout<?= $last ? ' · '.e(date('M Y', strtotime($last['period_month']))) : '' ?></div></div></div>
   <div class="tile bg-mint"><span class="tile-ic"><?= icon('users') ?></span><div><div class="num"><?= (int) ($last['slips'] ?? 0) ?></div><div class="lbl">Employees paid last run</div><div class="pay-sub"><?= (int) $staff ?> with pay set up</div></div></div>
   <?php if ($claimsOn): ?><a class="tile bg-lemon" href="<?= e(url(can('payroll.reimbursements.approve') ? '/reimbursements?tab=queue' : '/payroll')) ?>"><span class="tile-ic"><?= icon('receipt') ?></span><div><div class="num"><?= (int) ($reimb['pending'] ?? 0) ?></div><div class="lbl">Claims to review</div><div class="pay-sub"><?= e(money($reimb['pending_amt'] ?? 0)) ?> pending</div></div></a><?php endif ?>
-  <div class="tile bg-sky"><span class="tile-ic"><?= icon('calendar') ?></span><div><div class="num pay-num"><?= e(date('M Y', strtotime($next))) ?></div><div class="lbl">Next run month</div><?php if ($claimsOn): ?><div class="pay-sub"><?= (int) ($reimb['queued'] ?? 0) ?> approved claim(s) to include</div><?php endif ?></div></div>
+  <div class="tile bg-sky"><span class="tile-ic"><?= icon('calendar') ?></span><div><div class="num pay-num"><?= e(date('M Y', strtotime($next))) ?></div><div class="lbl">Next run month</div><?php if ($claimsOn): ?><div class="pay-sub"><?= plural((int) ($reimb['queued'] ?? 0), 'approved claim') ?> to include</div><?php endif ?></div></div>
 </div>
 <div class="grid g-side pay-top">
   <div class="card">

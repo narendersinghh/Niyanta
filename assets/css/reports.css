@@ -108,7 +108,7 @@ a.rp-row:hover{background:var(--surface-2)}
 .rp-ts b{white-space:nowrap;font-size:.8rem}
 td>.rp-split{margin-top:5px;min-width:70px}
 .rp-sortb{all:unset;cursor:pointer;position:relative}
-.rp-sortb:hover,.rp-sortb:focus-visible{color:var(--primary)}
+.rp-sortb:hover,.rp-sortb:focus-visible{color:var(--link)}
 .rp-sortb::after{content:"";position:absolute;left:100%;margin-left:3px}
 th[aria-sort=ascending] .rp-sortb::after{content:"▲"}
 th[aria-sort=descending] .rp-sortb::after{content:"▼"}

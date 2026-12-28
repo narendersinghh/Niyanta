@@ -5,9 +5,8 @@ use Core\Controllers\NotificationController;
 /** Dashboard: what needs action first, only for the person it concerns; the number on the bell. */
 function db_items(int $uid): array {
   act_as($uid); $r = http('GET', '/'); assert_eq(200, $r->status(), 'dashboard opens');
-  preg_match_all('#<a class="attn-i( red)?" href="([^"]+)"><span class="attn-n">([^<]+)</span><span class="grow"><b>([^<]+)</b>#', (string) $r->body(), $m, PREG_SET_ORDER);
-  return array_map(static fn ($x) => ['red' => $x[1] !== '', 'url' => html_entity_decode($x[2]), 'n' => $x[3], 'label' => html_entity_decode($x[4])], $m); }
-
+  preg_match_all('#<a class="attn-(i|p)" href="([^"]+)"[^>]*>(.*?)</a>#s', (string) $r->body(), $m, PREG_SET_ORDER);
+  return array_map(static function ($x) { $red = $x[1] === 'i'; preg_match($red ? '#attn-n">([^<]+)</span>.*?<b>([^<]+)</b>#s' : '#</svg>\s*()([^<]+?)\s*<i>([^<]+)</i>#s', $x[3], $p); return ['red' => $red, 'url' => html_entity_decode($x[2]), 'n' => $red ? $p[1] : $p[3], 'label' => html_entity_decode($p[2])]; }, $m); }
 return [
   'needs attention: overdue first in red, then due today; only the person concerned; caught up without any' => function () {
     $now = date('Y-m-d H:i:s'); $mgr = make_user('manager', 'mgr@dash.test'); $emp = make_user('employee', 'emp@dash.test'); $other = make_user('employee', 'other@dash.test');

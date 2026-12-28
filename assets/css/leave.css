@@ -154,7 +154,7 @@ dialog.lv-modal[open]{display:flex;flex-direction:column}
 .lv-dacts form{margin:0}
 .lv-tl{padding-left:14px;gap:18px}
 .lv-tl>li{padding-left:22px}
-.lv-tl .lv-hd{left:-14px;top:0;width:24px;height:24px;display:grid;place-items:center;color:var(--primary)}
+.lv-tl .lv-hd{left:-14px;top:0;width:24px;height:24px;display:grid;place-items:center;color:var(--link)}
 .lv-tl .lv-hd .ic{width:12px;height:12px}
 .lv-tl .lv-h-approve .lv-hd,.lv-tl .lv-h-cancel_approve .lv-hd{border-color:var(--mint-d);color:var(--mint-d);background:var(--mint-s)}
 .lv-tl .lv-h-reject .lv-hd,.lv-tl .lv-h-revoke .lv-hd,.lv-tl .lv-h-withdraw .lv-hd,.lv-tl .lv-h-cancel .lv-hd{border-color:var(--red);color:var(--red-d);background:var(--red-s)}
@@ -165,4 +165,4 @@ a.hr-ev{display:block;text-decoration:none}
 a.hr-ev:hover{filter:brightness(.95)}
 @media (max-width:1100px){.lv-item{grid-template-columns:auto 1fr}.lv-item .lv-what{grid-column:2}.lv-item .lv-side{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;text-align:left}.lv-item .lv-acts{justify-content:flex-start}.lv-mine .lv-item{grid-template-columns:1fr}.lv-mine .lv-item .lv-what,.lv-mine .lv-item .lv-side{grid-column:1}}
 @media (max-width:640px){.lv-item{gap:10px}.lv-bulk input[type=text]{min-width:0;flex-basis:100%}.lv-facts{grid-template-columns:1fr 1fr}.lv-side{grid-auto-flow:row}}
-.lv-cur{background:var(--lav-s);border-radius:var(--r-sm)}
+.list-item.lv-cur{background:var(--lav-s);border-radius:var(--r-sm);padding-inline:12px}

@@ -72,6 +72,8 @@ final class LeaveService {
   public static function companyHours(): float { return max(0.5, min(24.0, (float) Settings::get('hr.work_hours_per_day', 8) ?: 8.0)); }
 
   /** Compact day count: 1, 1.5, 12. */
+  /** "1 day", "0.5 days", "2.5 days". */
+  public static function days(mixed $n): string { return plural(self::num($n), 'day'); }
   public static function num(mixed $v): string { return rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.'); }
 
   /** Human label for a set of off days, e.g. "Sat, Sun". */
@@ -285,7 +287,7 @@ final class LeaveService {
         $amt = DB::transaction(static function () use ($uid, $t, $year, $ym, $by): ?float {
           self::ensureRow($uid, (int) $t['id'], $year);
           $b = DB::first('SELECT allocated, used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=? FOR UPDATE', [$uid, $t['id'], $year]);
-          $amt = (float) $t['monthly_accrual']; $note = self::num($amt).' day(s) for '.date('M Y', strtotime($ym.'-01'));
+          $amt = (float) $t['monthly_accrual']; $note = self::days($amt).' for '.date('M Y', strtotime($ym.'-01'));
           if ($t['max_balance'] !== null && $t['max_balance'] !== '') {
             $room = max(0.0, (float) $t['max_balance'] - ((float) $b['allocated'] - (float) $b['used']));
             if ($room < $amt) { $amt = floor($room * 100) / 100; $note .= ', limited by the '.self::num($t['max_balance']).' day cap'; } }
@@ -325,13 +327,13 @@ final class LeaveService {
       $days = $extra >= $min ? floor(round($extra / $half, 4)) * 0.5 : 0.0;
       $add = round($days - (float) ($had[$uid] ?? 0), 2);
       if ($add <= 0) { continue; }
-      $note = self::num($extra).' h above the expected '.self::num($plan[$uid]['expected']).' h in '.date('M Y', strtotime($from)).': '.self::num($days).' day(s) ('.self::num($half).' h = half a day)';
+      $note = self::num($extra).' h above the expected '.self::num($plan[$uid]['expected']).' h in '.date('M Y', strtotime($from)).': '.self::days($days).' ('.self::num($half).' h = half a day)';
       DB::transaction(static function () use ($uid, $t, $year, $ym, $days, $add, $note, $had): void {
         self::ensureRow($uid, (int) $t['id'], $year);
         if (isset($had[$uid])) { DB::query("UPDATE leave_ledger SET days=?, note=? WHERE user_id=? AND leave_type_id=? AND kind='extra_hours' AND period=?", [$days, $note, $uid, $t['id'], $ym]); }
         else { self::ledger($uid, (int) $t['id'], $year, 'extra_hours', $days, $ym, null, $note); }
         DB::query('UPDATE leave_balances SET allocated=allocated+? WHERE user_id=? AND leave_type_id=? AND year=?', [$add, $uid, $t['id'], $year]); });
-      \Core\Notify::user($uid, self::num($add).' day(s) of '.$t['name'].' added for extra hours', 'You worked '.self::num($extra).' h more than expected in '.date('M Y', strtotime($from)).'.', '/hr/leave/ledger', false, 'plane');
+      \Core\Notify::user($uid, self::days($add).' of '.$t['name'].' added for extra hours', 'You worked '.self::num($extra).' h more than expected in '.date('M Y', strtotime($from)).'.', '/hr/leave/ledger', false, 'plane');
       $out[$uid] = ['hours' => $extra, 'days' => $add]; }
     return $out; }
 
@@ -341,12 +343,12 @@ final class LeaveService {
     $ym = date('Y-m', strtotime('first day of last month'));
     LeaveChanges::discardWorked();
     $r = self::creditExtraHours($ym);
-    return $r ? 'Credited '.self::num(array_sum(array_column($r, 'days'))).' day(s) of extra hours for '.count($r).' people ('.$ym.')' : 'No extra hours to credit for '.$ym; }
+    return $r ? 'Credited '.self::days(array_sum(array_column($r, 'days'))).' of extra hours for '.count($r).' people ('.$ym.')' : 'No extra hours to credit for '.$ym; }
 
   /** Cron: credit this month's accrual to everyone still missing it (new joiners up to the cut-off day are picked up on the next run). */
   public static function accrualCron(): string {
     $r = self::accrueMonth(date('Y-m'));
-    return $r['credited'] ? 'Accrued '.self::num($r['days']).' day(s) in '.$r['credited'].' balance(s) for '.date('M Y') : 'Nothing to accrue for '.date('M Y'); }
+    return $r['credited'] ? 'Accrued '.self::days($r['days']).' in '.plural($r['credited'], 'balance').' for '.date('M Y') : 'Nothing to accrue for '.date('M Y'); }
 
   /**
    * Close a year: each balance's remainder (allocated - used) moves to the next year per the type's carry-forward rule
@@ -370,8 +372,8 @@ final class LeaveService {
           $nb = DB::first('SELECT allocated, used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=? FOR UPDATE', [$uid, $tid, $to]);
           if ($r['max_balance'] !== null && $r['max_balance'] !== '') { $carry = min($carry, max(0.0, (float) $r['max_balance'] - ((float) $nb['allocated'] - (float) $nb['used']))); } }
         $carry = round($carry, 2); $expire = round($left - $carry, 2);
-        if ($carry > 0 && !self::ledger($uid, $tid, $fromYear, 'carry_forward', -$carry, $tag, null, self::num($carry).' day(s) moved to '.$to, $by)) { return false; }
-        if ($expire > 0 && !self::ledger($uid, $tid, $fromYear, 'expiry', -$expire, $tag, null, self::num($expire).' unused day(s) lapsed at the end of '.$fromYear, $by)) { throw new \RuntimeException('Duplicate year close'); }
+        if ($carry > 0 && !self::ledger($uid, $tid, $fromYear, 'carry_forward', -$carry, $tag, null, self::days($carry).' moved to '.$to, $by)) { return false; }
+        if ($expire > 0 && !self::ledger($uid, $tid, $fromYear, 'expiry', -$expire, $tag, null, plural(self::num($expire), 'unused day').' lapsed at the end of '.$fromYear, $by)) { throw new \RuntimeException('Duplicate year close'); }
         DB::query('UPDATE leave_balances SET allocated=allocated-? WHERE user_id=? AND leave_type_id=? AND year=?', [$left, $uid, $tid, $fromYear]);
         if ($carry > 0) {
           self::ledger($uid, $tid, $to, 'carry_forward', $carry, (string) $fromYear, null, 'Carried forward from '.$fromYear, $by);
@@ -387,7 +389,7 @@ final class LeaveService {
     $n = self::allocateYear($y);
     $c = self::carryForward($y - 1);
     \Core\Audit::log('hr.leave.allocate', 'leave_year', $y, ['rows' => $n, 'carried' => $c, 'source' => 'cron']);
-    return "Allocated $n balance rows for $y, closed $c balance(s) of ".($y - 1); }
+    return "Allocated $n balance rows for $y, closed ".plural($c, 'balance').' of '.($y - 1); }
 
   /** Manual balance change by HR (positive or negative, steps of 0.5). Returns the new allocation; throws on a negative result. */
   public static function adjust(int $userId, int $typeId, int $year, float $delta, string $reason, ?int $by): float {
@@ -417,7 +419,7 @@ final class LeaveService {
     $notice = (int) ($t['notice_days'] ?? 0);
     if ($notice > 0 && $from < ($earliest = date('Y-m-d', strtotime($today.' +'.$notice.' days')))) { $e['start_date'] = $name.' needs '.$notice.' day'.($notice === 1 ? '' : 's').' notice. The earliest start date is '.date('d M Y', strtotime($earliest)).'.'; }
     $max = (float) ($t['max_consecutive'] ?? 0);
-    if ($max > 0 && $days > $max) { $e['end_date'] = 'At most '.self::num($max).' day(s) of '.$name.' in one request; this one is '.self::num($days).'. Split it or use another leave type.'; }
+    if ($max > 0 && $days > $max) { $e['end_date'] = 'At most '.self::days($max).' of '.$name.' in one request; this one is '.self::num($days).'. Split it or use another leave type.'; }
     $u = DB::first("SELECT u.joined_on, COALESCE(p.employment_type,'full_time') AS et FROM users u LEFT JOIN employee_profiles p ON p.user_id=u.id WHERE u.id=?", [$userId]) ?? ['joined_on' => null, 'et' => 'full_time'];
     $svc = (int) ($t['min_service_days'] ?? 0);
     if ($svc > 0 && $u['joined_on'] && $from < ($ok = date('Y-m-d', strtotime($u['joined_on'].' +'.$svc.' days')))) { $e['leave_type_id'] = $name.' is available after '.$svc.' days of service, from '.date('d M Y', strtotime($ok)).'.'; }
@@ -428,22 +430,22 @@ final class LeaveService {
   public static function balanceError(int $userId, array $t, int $year, float $days): ?string {
     if ((int) $t['paid'] !== 1 || self::flexible()) { return null; }
     $bal = array_column(self::balances($userId, $year), null, 'id')[(int) $t['id']] ?? null;
-    if (!$bal || !$bal['allocated_row']) { return $t['allowance'] === 'monthly' ? 'You have no '.$t['name'].' balance for '.$year.' yet. It builds up by '.self::num($t['monthly_accrual']).' day(s) every month.' : 'No '.$t['name'].' balance has been allocated to you for '.$year.'. Contact HR.'; }
-    if ($days > (float) $bal['available']) { return 'Insufficient '.$t['name'].' balance: '.self::num($bal['available']).' day(s) available (incl. pending requests), '.self::num($days).' requested.'; }
+    if (!$bal || !$bal['allocated_row']) { return $t['allowance'] === 'monthly' ? 'You have no '.$t['name'].' balance for '.$year.' yet. It builds up by '.self::days($t['monthly_accrual']).' every month.' : 'No '.$t['name'].' balance has been allocated to you for '.$year.'. Contact HR.'; }
+    if ($days > (float) $bal['available']) { return 'Insufficient '.$t['name'].' balance: '.self::days($bal['available']).' available (incl. pending requests), '.self::num($days).' requested.'; }
     return null; }
 
   /** One-line policy summary parts for the leave types page. */
   public static function policySummary(array $t): array {
     $s = [];
     if (!(int) $t['paid']) { $s[] = 'Unpaid, no balance needed'; }
-    elseif ($t['allowance'] === 'monthly') { $s[] = self::num($t['monthly_accrual']).' day(s) every month'; }
-    elseif ($t['allowance'] === 'yearly') { $s[] = self::num($t['annual_quota']).' day(s) per year'; }
+    elseif ($t['allowance'] === 'monthly') { $s[] = self::days($t['monthly_accrual']).' every month'; }
+    elseif ($t['allowance'] === 'yearly') { $s[] = self::days($t['annual_quota']).' per year'; }
     else { $s[] = 'Balance credited by HR'; }
-    if ((int) $t['paid']) { $s[] = match ($t['carry_forward']) { 'all' => 'carries forward', 'limit' => 'carries up to '.self::num($t['carry_limit']).' day(s)', default => 'lapses at year end' }; }
+    if ((int) $t['paid']) { $s[] = match ($t['carry_forward']) { 'all' => 'carries forward', 'limit' => 'carries up to '.self::days($t['carry_limit']), default => 'lapses at year end' }; }
     if ($t['max_balance'] !== null && $t['max_balance'] !== '') { $s[] = 'cap '.self::num($t['max_balance']); }
     $s[] = (int) $t['allow_half_day'] ? 'half days allowed' : 'full days only';
     if (!(int) $t['needs_approval']) { $s[] = 'no approval needed'; }
-    if ((int) $t['notice_days']) { $s[] = (int) $t['notice_days'].' day(s) notice'; }
+    if ((int) $t['notice_days']) { $s[] = plural((int) $t['notice_days'], 'day').' notice'; }
     if ((float) $t['max_consecutive'] > 0) { $s[] = 'max '.self::num($t['max_consecutive']).' in a row'; }
     if ((int) $t['min_service_days']) { $s[] = 'after '.(int) $t['min_service_days'].' days of service'; }
     if ((string) $t['employment_types'] !== '') { $s[] = 'only '.implode(', ', array_map(static fn ($k) => self::EMPLOYMENT[$k] ?? $k, explode(',', (string) $t['employment_types']))); }
@@ -524,8 +526,8 @@ final class LeaveService {
       if (!$commit) { continue; }
       self::shortageCover($u, $ym, $cap, $h, true);
       $m = date('M Y', strtotime($from)); $n = $t['name'];
-      \Core\Notify::user($u, $days > $before ? self::num($days - $before).' day(s) of '.$n.' used for '.$m : self::num($before - $days).' day(s) of '.$n.' returned for '.$m,
-        'Worked '.self::num($x['worked']).' h of the expected '.self::num($x['expected']).' h in '.$m.'. In total '.self::num($days).' day(s) are taken from your balance for this month.', '/hr/leave/ledger', false, 'plane'); }
+      \Core\Notify::user($u, $days > $before ? self::days($days - $before).' of '.$n.' used for '.$m : self::days($before - $days).' of '.$n.' returned for '.$m,
+        'Worked '.self::num($x['worked']).' h of the expected '.self::num($x['expected']).' h in '.$m.'. In total '.self::days($days).' are taken from your balance for this month.', '/hr/leave/ledger', false, 'plane'); }
     return $out; }
 
   /** Cron (daily): during the first 10 days of a month, take last month's missing hours from leave; later runs correct it for time approved late. */

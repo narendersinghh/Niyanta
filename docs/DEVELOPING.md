@@ -57,3 +57,9 @@ Compact: opening braces on the statement line; closing braces at the end of the 
 
 ## Columns without empty space
 Two columns of cards use `.grid.g-side` (wide + 340px) or `.grid.g-main` (2:1) with one wrapper per column; `app.js` ("level columns") keeps both equally high: the last cards take the full width, or side cards move over. For equal cards in any order add `masonry` to the grid (`<div class="grid g2 masonry">`). Do not set `align-items:start` on card grids. Long lists that are rarely needed go in `<details class="card fold"><summary><h3>Title</h3><span class="muted small">Last 15</span><?= icon('chevron-down', 'sm') ?></summary>`.
+
+## Before a page counts as done
+Look at the whole screenshot, not only at the part you changed, in light and dark mode and at 390, 820 and 1440 px:
+- Text is easy to read on what is behind it (contrast 4.5:1, large text 3:1). White text never goes on `--mint`, `--lemon`, `--peach` or `--sky`; chips on coloured cards use `rgba(14,10,50,.3)`. Coloured text uses the `-d` colours, links use `--link`. No `opacity` on text.
+- Nothing is cut off, repeated, alone on a line or out of line with its neighbours; no empty half cards.
+- Counts read right: `plural($n, 'task')`, `LeaveService::days($n)`, never "task(s)".

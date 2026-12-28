@@ -10,7 +10,7 @@ final class CronAdminController extends Controller {
     if (!Auth::isSuperAdmin()) { throw new HttpException(403, 'Only a Super Admin can manage the scheduler.'); } }
 
   private static function schedule(array $j): string {
-    if (isset($j['every'])) { $m = (int) $j['every']; return $m === 1 ? 'Every minute' : ($m % 60 === 0 ? 'Every '.($m / 60).' hour(s)' : "Every $m minutes"); }
+    if (isset($j['every'])) { $m = (int) $j['every']; return $m === 1 ? 'Every minute' : ($m % 60 === 0 ? ($m === 60 ? 'Every hour' : 'Every '.($m / 60).' hours') : "Every $m minutes"); }
     if (isset($j['daily'])) { return 'Daily at '.$j['daily']; }
     if (isset($j['weekly'])) { [$d, $t] = explode(' ', (string) $j['weekly']) + [1 => '']; return 'Weekly on '.(SettingsSchema::DAYS[$d] ?? $d).' at '.$t; }
     if (isset($j['monthly'])) { [$d, $t] = explode(' ', (string) $j['monthly']) + [1 => '']; return 'Monthly on day '.$d.' at '.$t; }
@@ -37,7 +37,7 @@ final class CronAdminController extends Controller {
     Audit::log('cron.run', 'cron', null, ['job' => $job ?: 'all-due', 'result' => $res]);
     if (isset($res['skipped'])) { $this->flash($res['skipped'], 'error'); }
     elseif (!$res) { $this->flash('No jobs were due. Use "Run now" on a job to force it.'); }
-    else { $failed = array_keys(array_filter($res, static fn ($s) => $s === 'failed')); $this->flash(count($res).' job(s) ran'.($failed ? ', failed: '.implode(', ', $failed) : ' successfully').'.', $failed ? 'error' : 'success'); }
+    else { $failed = array_keys(array_filter($res, static fn ($s) => $s === 'failed')); $this->flash(plural(count($res), 'job').' ran'.($failed ? ', failed: '.implode(', ', $failed) : ' successfully').'.', $failed ? 'error' : 'success'); }
     return $this->redirect('/admin/cron'); }
 
   public function regenerateToken(): Response {

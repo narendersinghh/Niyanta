@@ -98,6 +98,8 @@ function empty_state(string $title, string $text = '', string $illus = 'empty-bo
 /** WhatsApp number of a person row: their own WhatsApp number, else their phone. */
 function wa_number(array $u): ?string { return ($u['whatsapp'] ?? null) ?: ($u['phone'] ?? null); }
 function wa_link(?string $phone, string $text = ''): string { $d = preg_replace('/\D+/', '', (string) $phone); return 'https://wa.me/'.$d.($text ? '?text='.rawurlencode($text) : ''); }
+/** Count with its word: plural(1, 'task') = "1 task", plural(3, 'entry', 'entries') = "3 entries". */
+function plural(int|float|string $n, string $one, string $many = ''): string { return $n.' '.((float) $n === 1.0 ? $one : ($many ?: $one.'s')); }
 function str_limit(?string $s, int $n = 80): string { $s = (string) $s; return mb_strlen($s) > $n ? mb_substr($s, 0, $n - 1).'…' : $s; }
 function query_merge(array $add): string { return '?'.http_build_query(array_merge($_GET, $add)); }
 

@@ -56,7 +56,7 @@ final class LeaveChanges {
     if ((int) $type['paid'] !== 1) { return; }
     $b = DB::first('SELECT allocated, used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=? FOR UPDATE', [$userId, $type['id'], $year]);
     $left = $b ? round((float) $b['allocated'] - (float) $b['used'], 2) : 0.0;
-    if ($left < $days) { throw new ValidationException(['leave_type_id' => 'Insufficient '.$type['name'].' balance for '.$year.': '.LeaveService::num($left).' day(s) left, '.LeaveService::num($days).' needed. Adjust the balance first or choose another leave type.']); } }
+    if ($left < $days) { throw new ValidationException(['leave_type_id' => 'Insufficient '.$type['name'].' balance for '.$year.': '.LeaveService::days($left).' left, '.LeaveService::num($days).' needed. Adjust the balance first or choose another leave type.']); } }
 
   /** Give the days of an approved request back to its type/year ('reversal' ledger entry). Call inside a transaction. */
   public static function giveBack(array $lr, ?int $by, string $note): void {
@@ -135,7 +135,7 @@ final class LeaveChanges {
       if (!$res) { continue; }
       $n++; $lr = $res['lr'];
       Audit::log('hr.leave.worked', 'leave_request', $id, ['user_id' => (int) $lr['user_id'], 'dates' => array_keys($worked), 'from' => (float) $lr['days'], 'to' => $res['left']]);
-      Notify::user((int) $lr['user_id'], $res['left'] > 0 ? 'Your leave was shortened, you worked' : 'Your leave was removed, you worked that day', $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).'. '.$res['why'].' Your hours count.'.($res['back'] > 0 ? ' '.LeaveService::num($res['back']).' day(s) returned to your balance.' : ''), self::url($id), false, 'plane');
+      Notify::user((int) $lr['user_id'], $res['left'] > 0 ? 'Your leave was shortened, you worked' : 'Your leave was removed, you worked that day', $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).'. '.$res['why'].' Your hours count.'.($res['back'] > 0 ? ' '.LeaveService::days($res['back']).' returned to your balance.' : ''), self::url($id), false, 'plane');
       foreach (array_keys($worked) as $d) { if (substr($d, 0, 7) < date('Y-m')) { $again[substr($d, 0, 7)][] = (int) $lr['user_id']; } } }
     foreach ($again as $m => $ids) {
       try { LeaveService::settleLeave($m, $ids); }
@@ -143,10 +143,10 @@ final class LeaveChanges {
     return $n; }
 
   /** Cron: see discardWorked(). */
-  public static function discardWorkedCron(): string { $n = self::discardWorked(); return $n ? 'Removed worked days from '.$n.' leave request(s)' : 'No work on leave days'; }
+  public static function discardWorkedCron(): string { $n = self::discardWorked(); return $n ? 'Removed worked days from '.plural($n, 'leave request') : 'No work on leave days'; }
 
-  /** Sentence after a cancellation: "N day(s) returned to X.", or that nothing was charged (flexible leave). */
-  public static function returned(array $lr, string $to): string { return !empty($lr['flex']) ? 'No balance had been used.' : LeaveService::num($lr['days']).' day(s) returned to '.$to.'.'; }
+  /** Sentence after a cancellation: "2 days returned to X.", or that nothing was charged (flexible leave). */
+  public static function returned(array $lr, string $to): string { return !empty($lr['flex']) ? 'No balance had been used.' : LeaveService::days($lr['days']).' returned to '.$to.'.'; }
 
   public static function event(int $id, ?int $by, string $action, ?string $note = null, array $changes = []): void {
     DB::insert('leave_request_events', ['request_id' => $id, 'actor_id' => $by, 'action' => $action, 'note' => $note === null || $note === '' ? null : mb_substr($note, 0, 500), 'changes' => $changes ? json_encode($changes, JSON_UNESCAPED_UNICODE) : null, 'created_at' => date('Y-m-d H:i:s')]); }
@@ -188,7 +188,7 @@ final class LeaveChanges {
         if ((int) $type['paid'] === 1 && !$flex) {
           $bal = array_column(LeaveService::balances($uid, $year), null, 'id')[(int) $type['id']] ?? null;
           $avail = $bal && $bal['allocated_row'] ? (float) $bal['available'] + ((int) $lr['leave_type_id'] === (int) $type['id'] && (int) substr($lr['start_date'], 0, 4) === $year ? (float) $lr['days'] : 0.0) : 0.0;
-          if ($avail < $days) { throw new ValidationException(['leave_type_id' => 'Insufficient '.$type['name'].' balance for '.$year.': '.LeaveService::num($avail).' day(s) available, '.LeaveService::num($days).' needed.']); } } }
+          if ($avail < $days) { throw new ValidationException(['leave_type_id' => 'Insufficient '.$type['name'].' balance for '.$year.': '.LeaveService::days($avail).' available, '.LeaveService::num($days).' needed.']); } } }
       DB::update('leave_requests', $row, 'id=?', [$id]);
       self::event($id, $by, 'edit', $note, $changes);
       Audit::log('hr.leave.edit', 'leave_request', $id, ['user_id' => $uid, 'status' => $lr['status'], 'changes' => $changes, 'note' => $note]);
@@ -230,7 +230,7 @@ final class LeaveChanges {
       if ($lr['status'] === 'pending') {
         DB::update('leave_requests', ['status' => 'cancelled', 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
         self::event($id, (int) $actor['id'], 'withdraw', null, ['Status' => ['Pending', 'Cancelled']]);
-        foreach (self::approvers($lr, (int) $actor['id']) as $u) { Notify::user($u, $actor['name'].' withdrew a leave request', $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).' · '.LeaveService::num($lr['days']).' day(s). Nothing to review.', self::url($id), false, 'plane'); }
+        foreach (self::approvers($lr, (int) $actor['id']) as $u) { Notify::user($u, $actor['name'].' withdrew a leave request', $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).' · '.LeaveService::days($lr['days']).'. Nothing to review.', self::url($id), false, 'plane'); }
         return 'Leave request withdrawn. Your approver has been told.'; }
       if ($lr['status'] === 'approved' && !(int) $lr['needs_approval'] && $lr['start_date'] > date('Y-m-d')) {
         self::giveBack($lr, (int) $actor['id'], 'Cancelled by '.$actor['name']);
@@ -287,12 +287,12 @@ final class LeaveChanges {
         'reviewed_by' => (int) $actor['id'], 'reviewed_at' => $now, 'review_note' => $note !== '' ? mb_substr($note, 0, 500) : 'Applied on behalf by '.$actor['name'], 'created_by' => (int) $actor['id'], 'created_at' => $now];
       $id = DB::insert('leave_requests', $row);
       LeaveService::recordUsage(['id' => $id] + $row, (int) $actor['id']);
-      self::event($id, (int) $actor['id'], 'on_behalf', $note ?: null, ['Booked' => ['', $type['name'].' · '.self::range($from, $to, $half).' · '.LeaveService::num($days).' day(s)']]);
+      self::event($id, (int) $actor['id'], 'on_behalf', $note ?: null, ['Booked' => ['', $type['name'].' · '.self::range($from, $to, $half).' · '.LeaveService::days($days)]]);
       return $id; });
     $lr = self::find($id);
     self::settle($lr);
     Audit::log('hr.leave.on_behalf', 'leave_request', $id, ['user_id' => $userId, 'type' => $type['code'], 'days' => (float) $lr['days'], 'from' => $from, 'to' => $to]);
-    Notify::user($userId, 'Leave booked for you', $type['name'].' · '.self::range($from, $to, $half).' · '.LeaveService::num($lr['days']).' day(s), booked by '.$actor['name'].($note !== '' ? "\nNote: ".$note : ''), self::url($id), true, 'plane');
+    Notify::user($userId, 'Leave booked for you', $type['name'].' · '.self::range($from, $to, $half).' · '.LeaveService::days($lr['days']).', booked by '.$actor['name'].($note !== '' ? "\nNote: ".$note : ''), self::url($id), true, 'plane');
     return $id; }
 
   /**
@@ -329,13 +329,13 @@ final class LeaveChanges {
     Audit::log('hr.leave.request', 'leave_request', $id, ['type' => $type['code'], 'days' => $days, 'from' => $d['start_date'], 'to' => $d['end_date']]);
     $range = self::range($d['start_date'], $d['end_date'], (bool) $d['half_day']);
     foreach (self::approvers(['user_id' => $uid, 'manager_id' => $u['manager_id'] ?? null], $uid) as $to) {
-      Notify::user($to, ($auto ? 'Leave booked by ' : 'Leave request from ').$u['name'], $type['name']." · $range · ".LeaveService::num($days).' day(s)'.($d['reason'] ? "\nReason: ".$d['reason'] : '').($auto ? '' : "\nOpen it to approve or reject."), self::url($id), true, 'plane'); }
+      Notify::user($to, ($auto ? 'Leave booked by ' : 'Leave request from ').$u['name'], $type['name']." · $range · ".LeaveService::days($days).($d['reason'] ? "\nReason: ".$d['reason'] : '').($auto ? '' : "\nOpen it to approve or reject."), self::url($id), true, 'plane'); }
     return ['id' => $id, 'days' => $days, 'auto' => $auto, 'type' => $type, 'start_date' => $d['start_date'], 'end_date' => $d['end_date']]; }
 
   /** JSON the leave dialogs (leave.js) fill themselves from: ids, dates, reasons and a one-line summary. $balance: optional "12 left, 9 after approval". */
   public static function dialogData(array $r, string $balance = ''): string {
     return (string) json_encode(['id' => (int) $r['id'], 'user_id' => (int) $r['user_id'], 'name' => (string) ($r['name'] ?? ''), 'leave_type_id' => (int) $r['leave_type_id'], 'start_date' => $r['start_date'], 'end_date' => $r['end_date'], 'half_day' => (int) $r['half_day'], 'reason' => (string) $r['reason'], 'status' => $r['status'],
-      'summary' => $r['type_name'].' · '.self::range($r['start_date'], $r['end_date'], (bool) $r['half_day']).' · '.LeaveService::num($r['days']).' day(s)', 'cancel_reason' => (string) ($r['cancel_reason'] ?? ''), 'balance' => $balance]); }
+      'summary' => $r['type_name'].' · '.self::range($r['start_date'], $r['end_date'], (bool) $r['half_day']).' · '.LeaveService::days($r['days']), 'cancel_reason' => (string) ($r['cancel_reason'] ?? ''), 'balance' => $balance]); }
 
   /** Detail page of a request (links in notifications, lists and widgets). */
   public static function url(int $id): string { return '/hr/leave/requests/'.$id; }
@@ -372,7 +372,7 @@ final class LeaveChanges {
       return $lr; });
     if ($approve) { self::settle($lr); }
     $word = $approve ? 'approved' : 'rejected';
-    Notify::user((int) $lr['user_id'], 'Your leave was '.$word, $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).' · '.LeaveService::num($lr['days']).' day(s) '.$word.' by '.$actor['name'].'.'.($note !== '' ? "\n".($approve ? 'Note: ' : 'Reason: ').$note : ''), self::url($id), true, 'plane');
+    Notify::user((int) $lr['user_id'], 'Your leave was '.$word, $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).' · '.LeaveService::days($lr['days']).' '.$word.' by '.$actor['name'].'.'.($note !== '' ? "\n".($approve ? 'Note: ' : 'Reason: ').$note : ''), self::url($id), true, 'plane');
     return $lr; }
 
   /**
@@ -424,17 +424,17 @@ final class LeaveChanges {
     if ($n <= 0) { return 'Reminders are off'; }
     $now ??= date('Y-m-d H:i:s');
     $rows = DB::all("SELECT lr.id, lr.user_id, lr.start_date, lr.end_date, lr.half_day, lr.days, lr.created_at, u.name, u.manager_id, t.name AS type_name FROM leave_requests lr JOIN users u ON u.id=lr.user_id JOIN leave_types t ON t.id=lr.leave_type_id WHERE lr.status='pending' AND lr.created_at<=? AND lr.end_date>=? ORDER BY lr.start_date", [date('Y-m-d H:i:s', strtotime($now.' -'.$n.' days')), substr($now, 0, 10)]);
-    if (!$rows) { return 'No pending requests older than '.$n.' day(s)'; }
+    if (!$rows) { return 'No pending requests older than '.plural($n, 'day'); }
     $hr = array_map('intval', array_column(Gate::usersWith('hr.leave.manage'), 'id'));
     $per = [];
     foreach ($rows as $r) {
       $to = $hr;
       foreach (array_unique($to) as $u) { if ($u !== (int) $r['user_id']) { $per[$u][] = $r; } } }
     foreach ($per as $u => $list) {
-      $lines = array_map(static fn ($r) => '- '.$r['name'].': '.$r['type_name'].', '.self::range($r['start_date'], $r['end_date'], (bool) $r['half_day']).' ('.LeaveService::num($r['days']).' day(s)), waiting since '.date('d M', strtotime($r['created_at'])), array_slice($list, 0, 10));
+      $lines = array_map(static fn ($r) => '- '.$r['name'].': '.$r['type_name'].', '.self::range($r['start_date'], $r['end_date'], (bool) $r['half_day']).' ('.LeaveService::days($r['days']).'), waiting since '.date('d M', strtotime($r['created_at'])), array_slice($list, 0, 10));
       $c = count($list);
       Notify::user($u, $c === 1 ? 'A leave request is waiting for your review' : $c.' leave requests are waiting for your review', implode("\n", $lines).($c > 10 ? "\n+".($c - 10).' more' : ''), $c === 1 ? self::url((int) $list[0]['id']) : '/hr/leave/approvals', true, 'plane'); }
-    return 'Reminded '.count($per).' approver(s) about '.count($rows).' request(s)'; }
+    return 'Reminded '.plural(count($per), 'approver').' about '.plural(count($rows), 'request'); }
 
   /**
    * Holidays changed between $from and $to: recount the days of pending and approved leave there (fixed holidays are not leave days).
@@ -459,7 +459,7 @@ final class LeaveChanges {
           if ($lr['status'] === 'approved') { LeaveService::recordUsage(['days' => $days] + $lr, $by); }
           self::event($id, $by, 'edit', $why, ['Days' => [LeaveService::num($lr['days']), LeaveService::num($days)]]); } });
       Audit::log('hr.leave.recount', 'leave_request', $id, ['user_id' => (int) $lr['user_id'], 'from' => (float) $lr['days'], 'to' => $days, 'why' => $why]);
-      Notify::user((int) $lr['user_id'], $days <= 0 ? 'Your leave was cancelled by a holiday change' : 'Your leave days were recounted', $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).': '.LeaveService::num($lr['days']).' to '.LeaveService::num($days).' day(s). '.$why, self::url($id), false, 'plane');
+      Notify::user((int) $lr['user_id'], $days <= 0 ? 'Your leave was cancelled by a holiday change' : 'Your leave days were recounted', $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).': '.LeaveService::num($lr['days']).' to '.LeaveService::days($days).'. '.$why, self::url($id), false, 'plane');
       $n++; }
     return $n; }
 

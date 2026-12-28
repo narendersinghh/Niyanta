@@ -47,7 +47,7 @@ if ($pr['manager_id'] && !in_array((int) $pr['manager_id'], array_map('intval', 
         <div class="ms-row">
           <span class="ms-mark<?= $isDone ? ' done' : ($mlate ? ' late' : '') ?>"><?= $isDone ? icon('check', 'sm') : $i + 1 ?></span>
           <div class="grow"><div class="flex between wrap"><b class="truncate"><?= e($m['title']) ?></b><span class="flex"><?= $isDone ? badge('completed') : ($m['due_date'] ? PS::dueChip($m['due_date'], 'todo') : badge($m['status'])) ?></span></div>
-            <div class="flex"><div class="progress grow"><span style="width:<?= $pct ?>%"></span></div><span class="xs muted nowrap"><?= (int) $m['done'] ?>/<?= (int) $m['total'] ?> tasks</span></div></div>
+            <div class="flex"><div class="progress grow"><span style="width:<?= $pct ?>%"></span></div><span class="xs muted nowrap ms-n"><?= (int) $m['done'] ?>/<?= (int) $m['total'] ?> tasks</span></div></div>
         </div>
         <?php endforeach ?>
       </div>

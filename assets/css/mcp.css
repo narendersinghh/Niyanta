@@ -24,5 +24,6 @@
 .mx-actions{display:flex;gap:.6rem;flex-wrap:wrap;margin:4px 0 8px}
 .mx-actions .btn{flex:1;justify-content:center;min-width:130px}
 .mx-out{display:flex;align-items:center;gap:.3rem;margin:0}
-.mx-link{background:none;border:0;padding:0;color:var(--primary);font-weight:600;cursor:pointer;text-decoration:underline}
+.mx-link{background:none;border:0;padding:0;color:var(--link);font-weight:600;cursor:pointer;text-decoration:underline}
 @media (max-width:480px){.mx-card{padding:20px}.mx-actions .btn{flex:1 1 100%}}
+:is(.prose,.steps-list) .mx-code code,.mx-code code{background:none;border:0;padding:0;color:inherit}

@@ -40,7 +40,7 @@ $nextDue = array_values(array_filter($milestones, static fn ($m) => $m['status']
       </div>
       <?php if ($canManage): ?>
       <div class="ms-acts">
-        <form method="post" action="<?= e(url('/milestones/'.$m['id'].'/complete')) ?>"<?= !$isDone && $open ? ' data-confirm="'.e("$open task(s) are still open. Mark this milestone complete anyway?").'"' : '' ?>><?= csrf_field() ?><?php if (!$isDone && $open): ?><input type="hidden" name="force" value="1"><?php endif ?><button class="btn sm <?= $isDone ? 'ghost' : 'soft' ?>"><?= icon($isDone ? 'refresh' : 'check', 'sm') ?> <?= $isDone ? 'Reopen' : 'Complete' ?></button></form>
+        <form method="post" action="<?= e(url('/milestones/'.$m['id'].'/complete')) ?>"<?= !$isDone && $open ? ' data-confirm="'.e(plural($open, 'task').((int) $open === 1 ? ' is' : ' are')." still open. Mark this milestone complete anyway?").'"' : '' ?>><?= csrf_field() ?><?php if (!$isDone && $open): ?><input type="hidden" name="force" value="1"><?php endif ?><button class="btn sm <?= $isDone ? 'ghost' : 'soft' ?>"><?= icon($isDone ? 'refresh' : 'check', 'sm') ?> <?= $isDone ? 'Reopen' : 'Complete' ?></button></form>
         <details class="dd"><summary class="btn icon sm ghost" aria-label="More actions for <?= e($m['title']) ?>"><?= icon('more', 'sm') ?></summary><div class="dd-menu">
           <button type="button" data-modal="ms-<?= (int) $m['id'] ?>"><?= icon('edit', 'sm') ?> Edit milestone</button>
           <div class="sep"></div>

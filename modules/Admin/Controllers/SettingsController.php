@@ -182,5 +182,5 @@ final class SettingsController extends Controller {
     $dev = 0;
     try { foreach (DB::column('SELECT DISTINCT user_id FROM agent_tokens WHERE revoked_at IS NULL AND user_id<>?', [$this->uid()]) as $uid) { $dev += Auth::revokeDevices((int) $uid); } } catch (\Throwable $e) { error_log('logoutAll devices: '.$e->getMessage()); }
     Audit::log('security.logout_all', 'user', null, ['users' => $n, 'devices' => $dev]);
-    $this->flash("Signed out $n other user(s) on every device. You stay signed in.");
+    $this->flash('Signed out '.plural($n, 'other user')." on every device. You stay signed in.");
     return $this->redirect('/admin/settings/users'); } }

@@ -210,8 +210,8 @@ final class WriteTools {
         $out[] = $e; } };
     $notify ? $apply() : Notify::muted($apply);
     $one = count($pids) === 1 ? $pids[0] : null;
-    if (!$confirm) { return ['confirmed' => false, 'message' => 'Preview only, nothing was saved: '.$n['changes'].' project(s) would change, '.$n['unchanged'].' unchanged, '.$n['errors'].' with errors. Call again with confirm true to apply.', 'mode' => $mode] + array_diff_key($n, ['saved' => 1]) + ['projects' => $out, '_entity' => ['project', $one]]; }
-    return ['confirmed' => true, 'message' => 'Saved '.$n['saved'].' project(s), '.$n['unchanged'].' unchanged, '.$n['errors'].' with errors.', 'mode' => $mode, 'notified' => $notify] + array_diff_key($n, ['changes' => 1]) + ['projects' => $out, '_entity' => ['project', $one]]; }
+    if (!$confirm) { return ['confirmed' => false, 'message' => 'Preview only, nothing was saved: '.plural($n['changes'], 'project').' would change, '.$n['unchanged'].' unchanged, '.$n['errors'].' with errors. Call again with confirm true to apply.', 'mode' => $mode] + array_diff_key($n, ['saved' => 1]) + ['projects' => $out, '_entity' => ['project', $one]]; }
+    return ['confirmed' => true, 'message' => 'Saved '.plural($n['saved'], 'project').', '.$n['unchanged'].' unchanged, '.$n['errors'].' with errors.', 'mode' => $mode, 'notified' => $notify] + array_diff_key($n, ['changes' => 1]) + ['projects' => $out, '_entity' => ['project', $one]]; }
 
   /* ---------- helpers ---------- */
 

@@ -1,7 +1,7 @@
 /* Company documents: list, reading page, editor page, history, Create with Goraiya. Colours come from app.css tokens only. */
 .cd-filter{padding:14px 16px;margin-bottom:18px;overflow:visible}
 .cd-filter .cd-chips{flex-wrap:wrap;overflow:visible}
-.cd-filter .chip .n{opacity:.7;font-weight:650}
+.cd-filter .chip .n{opacity:.95;font-weight:650}
 .cd-aihint{display:flex;gap:.45rem;align-items:center;margin:-6px 0 14px}
 .cd-aihint a{color:var(--lav-d);font-weight:650}
 .cd-group{padding:18px 20px 8px;margin-bottom:18px}

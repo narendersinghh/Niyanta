@@ -70,8 +70,8 @@ final class HolidayController extends Controller {
     $r = HolidayService::createYear($year, true, $this->uid());
     if (!$r['source']) { $this->flash('There are no holidays in '.($year - 1).' to copy from. Add them by hand first.', 'error'); return $this->redirect('/hr/holidays?year='.$year); }
     $rc = (int) ($r['recounted'] ?? 0);
-    $msg = $r['created'] ? 'Created '.$r['created'].' holiday(s) for '.$year.($r['ai'] ? ', '.$r['ai'].' festival date(s) from AI' : '').'.' : 'All '.($year - 1).' holidays already exist in '.$year.'.';
-    if ($r['unverified']) { $msg .= ' '.$r['unverified'].' festival date(s) are copied from last year and marked "Check date"'.($r['error'] ? ' (AI: '.$r['error'].')' : '').'.'; }
+    $msg = $r['created'] ? 'Created '.plural($r['created'], 'holiday').' for '.$year.($r['ai'] ? ', '.plural($r['ai'], 'festival date').' from AI' : '').'.' : 'All '.($year - 1).' holidays already exist in '.$year.'.';
+    if ($r['unverified']) { $msg .= ' '.plural($r['unverified'], 'festival date').' are copied from last year and marked "Check date"'.($r['error'] ? ' (AI: '.$r['error'].')' : '').'.'; }
     $this->flash($msg.$this->recounted($rc));
     return $this->redirect('/hr/holidays?year='.$year); }
 
@@ -97,5 +97,5 @@ final class HolidayController extends Controller {
     foreach ($f['rows'] as $r) { if ($r['new'] && in_array((int) $r['id'], $pick, true)) { $map[(int) $r['id']] = $r['new']; } }
     $n = HolidayService::applyDates($map, $year, $this->uid());
     $rc = $n ? LeaveChanges::recount("$year-01-01", "$year-12-31", 'Holiday dates corrected for '.$year.'.', $this->user()) : 0;
-    $this->flash(($n ? "Updated $n holiday date(s) for $year." : 'No dates changed.').$this->recounted($rc));
+    $this->flash(($n ? 'Updated '.plural($n, 'holiday date')." for $year." : 'No dates changed.').$this->recounted($rc));
     return $this->redirect('/hr/holidays?year='.$year); } }
