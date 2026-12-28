@@ -8,7 +8,7 @@ final class Auth {
   /** The Super Admin behind the session while logged in as a team member (id, name), else null. */
   private static ?array $by = null;
   /** What only the person may do, never someone logged in as them: password, tokens and devices, monitoring consent, signatures and read confirmations (any method for private notes). */
-  private const OWN = '#^(POST /(account/password|account/ai-apps/|oauth/|time/consent|time/desktop/connect|time/tokens/|hr/documents/\d+/(sign|ack)$|hr/process-tasks/\d+/ack$)|[A-Z]+ /notes(/|$))#';
+  private const OWN = '#^(POST /(account/password|account/ai-apps/|oauth/|time/consent|time/desktop/connect|time/tokens/|hr/documents/\d+/(sign|ack)$|hr/process-tasks/\d+/ack$)|[A-Z]+ /(notes|meetings/google)(/|$))#';
 
   public static function user(): ?array {
     if (self::$loaded) { return self::$user; }
