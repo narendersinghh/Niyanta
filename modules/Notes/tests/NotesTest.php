@@ -86,6 +86,12 @@ return [
     $f = nt_fx(); $n = nt_new($f['a'], 'To nobody'); $off = make_user('employee', 'off@notesunit.test', ['status' => 'inactive']);
     [$s] = nt_req($f['a'], 'POST', '/notes/'.$n['id'].'/share', ['user_ids' => $off.','.$f['a'].',999999']); assert_eq(422, $s); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM note_shares WHERE note_id=?', [$n['id']])); },
 
+  'the right to use notes may come from an extra role' => function () {
+    $f = nt_fx(); $r = DB::insert('roles', ['slug' => 'notes_guest', 'name' => 'Guest', 'created_at' => date('Y-m-d H:i:s')]); $x = make_user('employee', 'extra@notesunit.test'); DB::update('users', ['role_id' => $r], 'id=?', [$x]); $n = nt_new($f['a'], 'For the guest'); $ids = static fn () => array_map('intval', array_column(N::people($f['a']), 'id'));
+    \Core\Gate::flush(); assert_true(!in_array($x, $ids(), true)); assert_eq(403, nt_req($x, 'GET', '/notes')[0]);
+    \Core\Gate::setExtraRoles($x, $r, [(int) DB::value("SELECT id FROM roles WHERE slug='employee'"), (int) DB::value("SELECT id FROM roles WHERE slug='hr'")]); \Core\Gate::flush();
+    assert_eq(1, count(array_keys($ids(), $x, true)), 'listed once'); nt_share($f['a'], $n['id'], [$x]); assert_eq(200, nt_req($x, 'GET', '/notes/'.$n['id'])[0]); },
+
   'views: pinned, archived and trash; pins and labels are personal' => function () {
     $f = nt_fx(); $n = nt_new($f['a'], 'Organise'); $id = $n['id']; nt_share($f['a'], $id, [$f['b']]);
     nt_ok($f['a'], 'POST', "/notes/$id/meta", ['field' => 'pin', 'value' => 1]); assert_true(in_array($id, nt_ids($f['a'], 'view=pinned'), true) && !in_array($id, nt_ids($f['b'], 'view=pinned'), true));

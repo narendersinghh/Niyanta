@@ -35,9 +35,9 @@ final class Notes {
   /** File access hook (images in a note): like the note itself, also for Super Admins ('file_private' in the manifest). Never deletable through /files. */
   public static function fileAccess(array $user, int $noteId, array $file, string $mode = 'view'): bool { return $mode !== 'delete' && Gate::allows('notes.use', $user) && self::get((int) $user['id'], $noteId) !== null; }
 
-  /** People a note can be shared with: active, may use notes, not $uid. */
+  /** People a note can be shared with: active, may use notes (through any of their roles), not $uid. */
   public static function people(int $uid): array {
-    return DB::all("SELECT u.id, u.name, u.avatar, u.designation FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.permission='notes.use' WHERE u.status='active' AND u.id<>? AND (r.slug='super_admin' OR rp.permission IS NOT NULL) ORDER BY u.name", [$uid]); }
+    return DB::all("SELECT u.id, u.name, u.avatar, u.designation FROM users u JOIN roles r ON r.id=u.role_id WHERE u.status='active' AND u.id<>? AND ".Gate::holdsSql().' ORDER BY u.name', [$uid, 'notes.use']); }
 
   /** Condition + params on a joined project/client column for records $u may see. */
   private static function linkScope(array $u, string $what): array {
