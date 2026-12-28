@@ -7,8 +7,6 @@ use Modules\Hr\Services\{LeaveChanges, LeaveService};
 function lc_fx(): array {
   static $f = null;
   if ($f) { return $f; }
-  /* managers do not approve leave by default; these tests cover a company that gives them the right (direct reports only) */
-  DB::query("INSERT IGNORE INTO role_permissions (role_id, permission) SELECT id, 'hr.leave.approve' FROM roles WHERE slug='manager'"); \Core\Gate::flush();
   $hr = make_user('hr', 'hr@lc.test', ['name' => 'Hema LcHR']);
   $mgr = make_user('manager', 'mgr@lc.test', ['name' => 'Manu LcMgr']);
   $other = make_user('manager', 'other@lc.test', ['name' => 'Omar LcOther']);
@@ -80,33 +78,31 @@ return [
       assert_true(str_contains(lc_errors()['start_date'] ?? '', 'Overlaps'), 'overlap refused'); }
     finally { DB::delete('holidays', 'id=?', [$hol]); LeaveService::flush(); } },
   'edit pending request: balance check counts its own pending days once' => function () {
-    ['mgr' => $mgr, 'emp' => $emp, 'b' => $b] = lc_fx(); lc_reset($emp);
+    ['hr' => $hr, 'emp' => $emp, 'b' => $b] = lc_fx(); lc_reset($emp);
     $id = DB::insert('leave_requests', ['user_id' => $emp, 'leave_type_id' => $b, 'start_date' => '2027-04-05', 'end_date' => '2027-04-08', 'half_day' => 0, 'days' => 4, 'status' => 'pending', 'created_at' => date('Y-m-d H:i:s')]);
-    act_as($mgr);
+    act_as($hr);
     lc_post("/hr/leave/$id/edit", ['leave_type_id' => $b, 'start_date' => '2027-04-06', 'end_date' => '2027-04-09', 'note' => 'Shifted a day']);
     assert_eq([], lc_errors(), 'all 4 days of LCB still fit');
     assert_eq('2027-04-09', DB::value('SELECT end_date FROM leave_requests WHERE id=?', [$id]));
     assert_eq(0.0, lc_bal($emp, $b)['used'], 'pending edits do not touch used');
     lc_post("/hr/leave/$id/edit", ['leave_type_id' => $b, 'start_date' => '2027-04-06', 'end_date' => '2027-04-12', 'note' => 'Longer']);
     assert_true(str_contains(lc_errors()['leave_type_id'] ?? '', 'Insufficient'), 'over the balance'); },
-  'access: managers correct only their direct reports, never their own leave; employees cannot edit or revoke' => function () {
-    ['mgr' => $mgr, 'other' => $other, 'emp' => $emp, 'emp2' => $emp2, 'a' => $a] = lc_fx(); lc_reset($emp); lc_reset($emp2); lc_reset($mgr);
+  'access: HR corrects anyone but themselves; managers and employees cannot edit or revoke' => function () {
+    ['hr' => $hr, 'mgr' => $mgr, 'emp' => $emp, 'emp2' => $emp2, 'a' => $a] = lc_fx(); lc_reset($emp); lc_reset($emp2);
     $mine = lc_approved($emp, $a, '2027-05-03', '2027-05-03'); $foreign = lc_approved($emp2, $a, '2027-05-03', '2027-05-03');
-    DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,2027,5,0)', [$mgr, $a]);
-    $own = lc_approved($mgr, $a, '2027-05-04', '2027-05-04');
-    act_as($mgr);
-    assert_eq(403, lc_post("/hr/leave/$foreign/edit", ['leave_type_id' => $a, 'start_date' => '2027-05-04', 'note' => 'x'])->status(), 'not a direct report');
-    assert_eq(403, lc_post("/hr/leave/$foreign/revoke", ['note' => 'x'])->status());
+    DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,2027,5,0)', [$hr, $a]);
+    $own = lc_approved($hr, $a, '2027-05-04', '2027-05-04');
+    foreach ([$mgr, $emp] as $u) {
+      act_as($u);
+      foreach ([$mine, $foreign] as $id) { assert_eq(403, lc_post("/hr/leave/$id/edit", ['leave_type_id' => $a, 'start_date' => '2027-05-04', 'note' => 'x'])->status(), 'no edit'); assert_eq(403, lc_post("/hr/leave/$id/revoke", ['note' => 'x'])->status(), 'no revoke'); }
+      assert_eq(403, lc_post('/hr/leave/on-behalf', ['user_id' => $emp2, 'leave_type_id' => $a, 'start_date' => '2027-05-10'])->status());
+      assert_eq(403, http('GET', '/hr/leave/approvals/export')->status()); }
+    act_as($hr);
     assert_eq(403, lc_post("/hr/leave/$own/revoke", ['note' => 'x'])->status(), 'no self correction');
     assert_eq(302, lc_post("/hr/leave/$mine/revoke", ['note' => 'Project deadline'])->status());
-    act_as($emp);
-    assert_eq(403, lc_post("/hr/leave/$foreign/edit", ['leave_type_id' => $a, 'start_date' => '2027-05-04', 'note' => 'x'])->status(), 'employees have no approve permission');
-    assert_eq(403, lc_post('/hr/leave/on-behalf', ['user_id' => $emp2, 'leave_type_id' => $a, 'start_date' => '2027-05-10'])->status());
-    assert_eq(403, http('GET', '/hr/leave/approvals/export')->status());
-    act_as($other);
     assert_eq(302, lc_post("/hr/leave/$foreign/edit", ['leave_type_id' => $a, 'start_date' => '2027-05-05', 'note' => 'Moved'])->status());
     assert_eq([], lc_errors());
-    lc_clean([$own]); DB::query('UPDATE leave_balances SET used=0 WHERE user_id=? AND year=2027', [$mgr]); },
+    lc_clean([$own]); DB::query('UPDATE leave_balances SET used=0 WHERE user_id=? AND year=2027', [$hr]); },
   'revoke approved leave: note required, status cancelled, days back with a reversal entry' => function () {
     ['hr' => $hr, 'emp' => $emp, 'a' => $a] = lc_fx(); lc_reset($emp);
     $id = lc_approved($emp, $a, '2027-06-07', '2027-06-08');
@@ -123,7 +119,7 @@ return [
     assert_true(isset(lc_errors()['note']), 'cannot revoke twice');
     assert_eq(0.0, lc_bal($emp, $a)['used'], 'not returned twice'); },
   'employee: cancel own pending, ask to cancel approved future leave, approver confirms or declines' => function () {
-    ['mgr' => $mgr, 'emp' => $emp, 'emp2' => $emp2, 'a' => $a, 'n' => $n] = lc_fx(); lc_reset($emp);
+    ['hr' => $hr, 'emp' => $emp, 'emp2' => $emp2, 'a' => $a, 'n' => $n] = lc_fx(); lc_reset($emp);
     $p = DB::insert('leave_requests', ['user_id' => $emp, 'leave_type_id' => $a, 'start_date' => '2027-07-05', 'end_date' => '2027-07-05', 'half_day' => 0, 'days' => 1, 'status' => 'pending', 'created_at' => date('Y-m-d H:i:s')]);
     act_as($emp2);
     assert_eq(403, lc_post("/hr/leave/$p/cancel", [])->status(), 'not their request');
@@ -137,14 +133,14 @@ return [
     assert_eq(null, DB::value('SELECT cancel_requested_at FROM leave_requests WHERE id=?', [$ap]), 'reason required');
     lc_post("/hr/leave/$ap/cancel-request", ['cancel_reason' => 'Trip postponed']);
     assert_true((bool) DB::value('SELECT cancel_requested_at FROM leave_requests WHERE id=?', [$ap]));
-    assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'Leave cancellation request from%'", [$mgr]), 'approver notified');
-    act_as($mgr);
+    assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'Leave cancellation request from%'", [$hr]), 'approver notified');
+    act_as($hr);
     assert_true(str_contains((string) http('GET', '/hr/leave/approvals?status=cancel')->body(), 'Trip postponed'), 'listed under cancel requests');
     lc_post("/hr/leave/$ap/cancellation", ['decision' => 'decline', 'note' => 'Release is that week']);
     assert_eq('approved', DB::value('SELECT status FROM leave_requests WHERE id=?', [$ap])); assert_eq(null, DB::value('SELECT cancel_requested_at FROM leave_requests WHERE id=?', [$ap]));
     assert_eq(2.0, lc_bal($emp, $a)['used'], 'declined keeps the days used');
     act_as($emp); lc_post("/hr/leave/$ap/cancel-request", ['cancel_reason' => 'Please, it really moved']);
-    act_as($mgr); lc_post("/hr/leave/$ap/cancellation", ['decision' => 'approve']);
+    act_as($hr); lc_post("/hr/leave/$ap/cancellation", ['decision' => 'approve']);
     assert_eq('cancelled', DB::value('SELECT status FROM leave_requests WHERE id=?', [$ap]));
     $bal = lc_bal($emp, $a); assert_eq(0.0, $bal['used'], 'days returned'); assert_eq($bal['alloc'], $bal['ledger']);
     assert_eq(['cancel_request', 'cancel_decline', 'cancel_request', 'cancel_approve'], array_column(LeaveChanges::history([$ap])[$ap], 'action'));
@@ -156,17 +152,15 @@ return [
     assert_eq('cancelled', DB::value('SELECT status FROM leave_requests WHERE id=?', [$auto]), 'no-approval types cancel directly before they start');
     assert_eq(0.0, lc_bal($emp, $n)['used']);
     lc_clean([$started]); },
-  'apply on behalf: approver books approved leave for their people only, balance and ledger charged' => function () {
-    ['hr' => $hr, 'mgr' => $mgr, 'emp' => $emp, 'emp2' => $emp2, 'a' => $a, 'b' => $b, 'u' => $u] = lc_fx(); lc_reset($emp); lc_reset($emp2);
-    act_as($mgr);
-    lc_post('/hr/leave/on-behalf', ['user_id' => $emp2, 'leave_type_id' => $a, 'start_date' => '2027-08-02']);
-    assert_true(isset(lc_errors()['user_id']), 'not a direct report');
-    lc_post('/hr/leave/on-behalf', ['user_id' => $mgr, 'leave_type_id' => $a, 'start_date' => '2027-08-02']);
+  'apply on behalf: HR books approved leave for anyone but themselves, balance and ledger charged' => function () {
+    ['hr' => $hr, 'emp' => $emp, 'emp2' => $emp2, 'a' => $a, 'b' => $b, 'u' => $u] = lc_fx(); lc_reset($emp); lc_reset($emp2);
+    act_as($hr);
+    lc_post('/hr/leave/on-behalf', ['user_id' => $hr, 'leave_type_id' => $a, 'start_date' => '2027-08-02']);
     assert_true(isset(lc_errors()['user_id']), 'not for themselves');
     lc_post('/hr/leave/on-behalf', ['user_id' => $emp, 'leave_type_id' => $a, 'start_date' => '2027-08-02', 'end_date' => '2027-08-04', 'reason' => 'Called in sick', 'note' => 'Get well soon']);
     assert_eq([], lc_errors());
     $lr = DB::first('SELECT * FROM leave_requests WHERE user_id=? ORDER BY id DESC LIMIT 1', [$emp]);
-    assert_eq('approved', $lr['status']); assert_eq(3.0, (float) $lr['days']); assert_eq($mgr, (int) $lr['created_by']); assert_eq($mgr, (int) $lr['reviewed_by']);
+    assert_eq('approved', $lr['status']); assert_eq(3.0, (float) $lr['days']); assert_eq($hr, (int) $lr['created_by']); assert_eq($hr, (int) $lr['reviewed_by']);
     $bal = lc_bal($emp, $a); assert_eq(3.0, $bal['used']); assert_eq($bal['alloc'] - 3, $bal['ledger']);
     assert_eq('on_behalf', DB::value('SELECT action FROM leave_request_events WHERE request_id=?', [$lr['id']]));
     assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND title='Leave booked for you'", [$emp]));
@@ -174,11 +168,10 @@ return [
     assert_true(str_contains(lc_errors()['start_date'] ?? '', 'Overlaps'), 'overlap');
     lc_post('/hr/leave/on-behalf', ['user_id' => $emp, 'leave_type_id' => $b, 'start_date' => '2027-08-09', 'end_date' => '2027-08-13']);
     assert_true(str_contains(lc_errors()['leave_type_id'] ?? '', 'Insufficient'), 'balance: 5 days of LCB (4)');
-    act_as($hr);
     lc_post('/hr/leave/on-behalf', ['user_id' => $emp2, 'leave_type_id' => $u, 'start_date' => '2027-08-09', 'end_date' => '2027-08-13']);
-    assert_eq([], lc_errors(), 'HR books anyone; unpaid needs no balance');
+    assert_eq([], lc_errors(), 'unpaid needs no balance');
     assert_eq(5.0, (float) DB::value('SELECT days FROM leave_requests WHERE user_id=? AND leave_type_id=?', [$emp2, $u])); },
-  'approvals list filters by person, type, status and dates; CSV export follows the filters and the approver scope' => function () {
+  'approvals list filters by person, type, status and dates; CSV export follows the filters' => function () {
     ['hr' => $hr, 'mgr' => $mgr, 'emp' => $emp, 'emp2' => $emp2, 'a' => $a, 'b' => $b] = lc_fx(); lc_reset($emp); lc_reset($emp2);
     $x = lc_approved($emp, $a, '2027-09-06', '2027-09-06'); $y = lc_approved($emp, $b, '2027-10-04', '2027-10-04'); $z = lc_approved($emp2, $a, '2027-09-07', '2027-09-07');
     act_as($hr);
@@ -192,13 +185,12 @@ return [
     assert_eq(3, count($lines), 'header + 2 rows');
     assert_true(str_contains($lines[0], 'Employee') && str_contains((string) $csv->body(), 'Lc LCA'));
     act_as($mgr);
-    $csv = (string) http('GET', '/hr/leave/approvals/export?status=all')->body();
-    assert_true(str_contains($csv, 'Esha LcEmp') && !str_contains($csv, 'Ravi LcEmp'), 'manager export only covers direct reports');
+    assert_eq(403, http('GET', '/hr/leave/approvals/export?status=all')->status(), 'managers cannot export');
     lc_clean([$x, $y, $z]); lc_reset($emp); lc_reset($emp2); },
   'preview counts days on the employee calendar only for approvers of that employee' => function () {
-    ['mgr' => $mgr, 'emp' => $emp, 'emp2' => $emp2] = lc_fx();
+    ['hr' => $hr, 'emp' => $emp, 'emp2' => $emp2] = lc_fx();
     DB::query('INSERT INTO employee_profiles (user_id, weekly_off_days) VALUES (?, ?) ON DUPLICATE KEY UPDATE weekly_off_days=VALUES(weekly_off_days)', [$emp, '5,6,7']); LeaveService::flush();
-    act_as($mgr);
+    act_as($hr);
     assert_eq(4, (int) json_decode((string) http('GET', "/hr/leave/preview?from=2027-03-08&to=2027-03-12&user=$emp")->body(), true)['days'], 'Fri off for the employee');
     assert_eq(5, (int) json_decode((string) http('GET', "/hr/leave/preview?from=2027-03-08&to=2027-03-12&user=$emp2")->body(), true)['days'], 'not their report: own calendar');
     DB::query('UPDATE employee_profiles SET weekly_off_days=NULL WHERE user_id=?', [$emp]); LeaveService::flush(); },

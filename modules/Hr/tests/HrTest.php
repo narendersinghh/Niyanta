@@ -6,8 +6,6 @@ use Modules\Hr\Services\{HrAccess, LeaveService};
 function hr_fixture(): array {
   static $f = null;
   if ($f) { return $f; }
-  /* managers do not approve leave by default; these tests cover a company that gives them the right (direct reports only) */
-  DB::query("INSERT IGNORE INTO role_permissions (role_id, permission) SELECT id, 'hr.leave.approve' FROM roles WHERE slug='manager'"); \Core\Gate::flush();
   $hr = make_user('hr', 'hr@hrunit.test'); $mgr = make_user('manager', 'mgr@hrunit.test');
   $emp = make_user('employee', 'emp@hrunit.test', ['manager_id' => $mgr]); $other = make_user('employee', 'other@hrunit.test');
   DB::insert('holidays', ['holiday_date' => '2031-03-03', 'name' => 'Unit Holiday', 'optional' => 0]);
@@ -52,20 +50,22 @@ return [
     assert_eq(2, (int) DB::value('SELECT COUNT(*) FROM leave_requests WHERE user_id=?', [$emp]), 'unpaid allowed without balance'); },
   'leave approval belongs to HR and Super Admins by default, not to managers' => function () { assert_eq(['hr'], Modules::get('hr')['permissions']['hr.leave.approve']['roles']); },
 
-  'approval is scoped to direct reports and never self' => function () {
+  'HR approves for anyone but themselves; managers and employees cannot' => function () {
     ['emp' => $emp, 'mgr' => $mgr, 'other' => $other, 'hr' => $hr] = hr_fixture();
     $id = (int) DB::value("SELECT id FROM leave_requests WHERE user_id=? AND leave_type_id=? AND status='pending'", [$emp, hr_oh()]);
     act_as($other);
     assert_eq(403, http('POST', "/hr/leave/$id/review", ['decision' => 'approve'])->status(), 'employee cannot approve');
-    act_as($mgr);
+    act_as($hr);
     http('POST', '/hr/leave', ['leave_type_id' => hr_oh(), 'start_date' => '2031-05-05', 'end_date' => '2031-05-05']);
-    $own = (int) DB::value("SELECT id FROM leave_requests WHERE user_id=? AND status='pending'", [$mgr]);
+    $own = (int) DB::value("SELECT id FROM leave_requests WHERE user_id=? AND status='pending'", [$hr]);
     assert_eq(403, http('POST', "/hr/leave/$own/review", ['decision' => 'approve'])->status(), 'no self approval');
     act_as($other);
     http('POST', '/hr/leave', ['leave_type_id' => hr_oh(), 'start_date' => '2031-05-06', 'end_date' => '2031-05-06']);
     $foreign = (int) DB::value("SELECT id FROM leave_requests WHERE user_id=? AND status='pending'", [$other]);
     act_as($mgr);
     assert_eq(403, http('POST', "/hr/leave/$foreign/review", ['decision' => 'approve'])->status(), 'not a direct report');
+    assert_eq(403, http('POST', "/hr/leave/$id/review", ['decision' => 'approve'])->status(), 'nor for a direct report');
+    act_as($hr);
     assert_eq(302, http('POST', "/hr/leave/$id/review", ['decision' => 'approve', 'review_note' => 'ok'])->status());
     assert_eq('approved', DB::value('SELECT status FROM leave_requests WHERE id=?', [$id]));
     assert_eq(4.0, (float) DB::value('SELECT used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=2031', [$emp, hr_oh()]));

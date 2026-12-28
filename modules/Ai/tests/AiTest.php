@@ -117,10 +117,10 @@ return [
         foreach (['98765', '000111222333', 'ABCPE1234F', 'HR-ONLY-NOTE', 'password_hash', '$2y$', 'api_key'] as $bad) { assert_true(!str_contains($out, $bad), "{$t['name']} leaked $bad for user $uid"); } } }
     $r = ai_tool($mgr, 'payslips', ['person' => 'Esha']);
     assert_true(ai_denied($r), 'manager cannot read a report\'s payslips');
-    /* only when a company gives managers the leave right; by default HR and Super Admins approve */
-    DB::query("INSERT IGNORE INTO role_permissions (role_id, permission) SELECT id, 'hr.leave.approve' FROM roles WHERE slug='manager'"); \Core\Gate::flush();
     $r = ai_tool($mgr, 'leave_requests', ['person' => 'Esha']);
-    assert_true(isset($r['requests'][0]) && !isset($r['requests'][0]['reason']), 'manager sees a direct report\'s leave but not the reason'); },
+    assert_true(ai_denied($r), 'managers do not review leave: '.json_encode($r));
+    $r = ai_tool($hr, 'leave_requests', ['person' => 'Esha']);
+    assert_true(isset($r['requests'][0]), 'HR does'); },
 
   'manager gets a direct report\'s work summary but not an unrelated employee\'s' => function () {
     ['mgr' => $mgr] = ai_fx();
