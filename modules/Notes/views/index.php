@@ -2,7 +2,7 @@
 use Modules\Notes\Services\Notes;
 $j = static fn ($v) => e(json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 $max = (int) setting('storage.max_upload_mb', 10) * 1048576; ?>
-<div class="nt<?= $open ? ' open' : '' ?>" data-notes data-uid="<?= $uid ?>" data-view="<?= e($f['view']) ?>" data-open="<?= $open ? $j($open) : '' ?>" data-labels="<?= $j($labels) ?>">
+<div class="nt<?= $open ? ' open' : '' ?>" data-notes data-uid="<?= $uid ?>" data-now="<?= date('Y-m-d\TH:i:s') ?>" data-view="<?= e($f['view']) ?>" data-open="<?= $open ? $j($open) : '' ?>" data-labels="<?= $j($labels) ?>">
   <header class="nt-top"><h1>Notes</h1>
     <div class="tabs nt-tabs" role="group" aria-label="Show"><?php foreach (Notes::VIEWS as $k => [$label, $ic]): ?><button type="button" data-nt-view="<?= $k ?>" class="<?= $f['view'] === $k ? 'active' : '' ?>" aria-pressed="<?= $f['view'] === $k ? 'true' : 'false' ?>"><?= Notes::icon($ic) ?><span><?= e($label) ?></span><?php if ($k === 'with_me'): ?><b class="nt-n" data-nt-unread<?= $unread ? '' : ' hidden' ?>><?= $unread ?></b><?php endif ?></button><?php endforeach ?></div>
     <button type="button" class="btn primary nt-new" data-nt-new title="New note (Alt+N)"><?= icon('plus', 'sm') ?> New note</button></header>
