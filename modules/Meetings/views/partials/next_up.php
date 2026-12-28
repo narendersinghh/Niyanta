@@ -24,7 +24,7 @@ $connect = $offer ? '<a class="btn sm soft" href="'.e(url('/meetings/google/conn
   <?php endif ?>
   <?php if ($rows): ?>
     <ul class="mp-list"><?php foreach ($rows as $r): ?>
-      <li><span class="mp-when"><b><?= e($day($r['occurred_at'])) ?></b><small><?= e(ftime($r['occurred_at'])) ?></small></span><span class="grow"><a class="mp-t"<?= $href($r) ?>><?= e($r['title']) ?></a><small class="muted"><?php if (!empty($r['google'])): ?>Google Calendar<?php elseif ((int) $r['user_id'] === $uid): ?>You organise<?php elseif ($r['my_response']): ?><?= ['yes' => 'Going', 'maybe' => 'Maybe', 'no' => "Can't join"][$r['my_response']] ?? '' ?><?php else: ?>Invited<?= $r['owner_name'] ? ' by '.e($r['owner_name']) : '' ?><?php endif ?></small></span><?= Upcoming::join($r, 'btn sm soft') ?></li>
+      <li><span class="grow"><a class="mp-t"<?= $href($r) ?>><?= e($r['title']) ?></a><small class="muted"><b><?= e($day($r['occurred_at']).', '.ftime($r['occurred_at'])) ?></b> · <?php if (!empty($r['google'])): ?>Google Calendar<?php elseif ((int) $r['user_id'] === $uid): ?>You organise<?php elseif ($r['my_response']): ?><?= ['yes' => 'Going', 'maybe' => 'Maybe', 'no' => "Can't join"][$r['my_response']] ?? '' ?><?php else: ?>Invited<?= $r['owner_name'] ? ' by '.e($r['owner_name']) : '' ?><?php endif ?></small></span><?= Upcoming::join($r, 'btn sm soft') ?></li>
     <?php endforeach ?></ul>
   <?php endif ?>
   </div>

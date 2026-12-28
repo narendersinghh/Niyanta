@@ -44,9 +44,7 @@
 .mp-list li:first-child{border-top:0;padding-top:2px}
 .mp-list .grow{min-width:0;display:grid;gap:1px}
 .mp-list small{font-size:.75rem}
-.mp-when{width:84px;flex:none;display:grid;gap:1px}
-.mp-when b{font-size:.8rem}
-.mp-when small{color:var(--muted)}
+.mp-list small b{font-weight:650;color:var(--text)}
 .mp-t{color:var(--text);font-weight:650;font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 a.mp-t[href]:hover{color:var(--primary)}
 .mp-list .mp-jx,.mp-row .mp-jx{display:none}
@@ -65,7 +63,7 @@ a.mp-t[href]:hover{color:var(--primary)}
 .mp-gbar.bad .mp-ic{background:var(--surface);color:var(--red-d)}
 .mp-gbar-a{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .mp-gbar-a form{margin:0}
-.mp-gcard .mp-gbar{margin:0 0 10px;padding:10px 12px}
+.mp-gcard .mp-gbar{margin:0 0 10px;padding:10px 12px;flex-wrap:nowrap;align-items:flex-start}
 .mp-gcard>.mp-gbar-a+p{margin-top:10px}
 /* New meeting dialog */
 .mp-online{display:grid;gap:8px}

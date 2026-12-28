@@ -44,7 +44,7 @@ final class Upcoming {
   public static function join(array $r, string $class = 'btn sm'): string {
     if (empty($r['join_url']) || !($l = GoogleCalendar::link($r['join_url'])) || self::ends($r) <= time()) { return ''; }
     $n = GoogleCalendar::service($l);
-    return '<a class="'.e($class).' mp-join'.(self::live($r) ? ' live' : '').'" href="'.e($l).'" target="_blank" rel="noopener noreferrer" title="'.e('Join'.($n !== '' ? ' on '.$n : '')).'"'.self::clock($r).'>'.icon('monitor', 'sm').' Join<span class="mp-jx"> meeting</span></a>'; }
+    return '<a class="'.e($class).' mp-join'.(self::live($r) ? ' live' : '').'" href="'.e($l).'" target="_blank" rel="noopener noreferrer" title="'.e('Join'.($n !== '' ? ' on '.$n : '')).'"'.self::clock($r).'>'.icon('monitor', 'sm').' <span>Join<span class="mp-jx"> meeting</span></span></a>'; }
 
   /** Going / Maybe / Can't for an invited member. */
   public static function answer(int $id, ?string $now, bool $small = true): string {

@@ -3,13 +3,13 @@
 use Modules\Meetings\Services\Upcoming;
 $to = $slim ? (can('meetings.use') ? '/meetings?tab=upcoming' : '/meetings/my') : '/account';
 $on = $c && $c['state'] === 'ok'; $lost = $c && !$on;
-$btn = $ready ? '<a class="btn sm '.($on ? 'ghost' : 'primary').'" href="'.e(url('/meetings/google/connect?to='.rawurlencode($to))).'">'.icon($lost ? 'refresh' : 'calendar', 'sm').' '.($lost ? 'Reconnect' : 'Connect Google Calendar').'</a>' : ($admin ? '<a class="btn sm soft" href="'.e(url('/settings?tab=meetings#google-setup')).'">'.icon('settings', 'sm').' Set it up</a>' : '');
+$btn = $ready ? '<a class="btn sm '.($on ? 'ghost' : 'primary').'" href="'.e(url('/meetings/google/connect?to='.rawurlencode($to))).'">'.icon($lost ? 'refresh' : 'calendar', 'sm').' '.($lost ? 'Reconnect' : 'Connect Google Calendar').'</a>' : ($admin ? '<a class="btn sm soft" href="'.e(url('/admin/settings/meetings#google-setup')).'">'.icon('settings', 'sm').' Set it up</a>' : '');
 $off = $c ? '<form method="post" action="'.e(url('/meetings/google/disconnect')).'" data-confirm="Disconnect Google Calendar? Your calendar copy is deleted here. Meetings already in Google stay there.">'.csrf_field().'<button class="btn sm ghost">Disconnect</button></form>' : '';
 $fresh = $on ? '<form method="post" action="'.e(url('/meetings/google/refresh')).'">'.csrf_field().'<button class="btn icon sm ghost" title="Refresh now" aria-label="Refresh calendar now">'.icon('refresh', 'sm').'</button></form>' : '';
 $title = $on ? 'Google Calendar connected' : ($lost ? 'Google Calendar needs to be connected again' : ($ready || $admin ? 'Connect your Google Calendar' : 'Google Calendar is coming'));
 $text = $on ? ($c['email'] ?: 'Your account').($c['last_error'] ? ' · '.$c['last_error'] : ($c['last_sync_at'] ? ' · updated '.ago($c['last_sync_at']) : ''))
   : ($lost ? 'Google ended the connection'.($c['email'] ? ' for '.$c['email'] : '').'. Your meetings in '.app_name().' are safe.'
-  : ($ready ? 'Meetings you schedule here get a Google Meet link and go to your calendar. Your own events show here, only to you.'
+  : ($ready ? (can('meetings.use') ? 'Meetings you schedule here get a Google Meet link and go to your calendar. ' : '').'Your own Google events show here next to your meetings, only to you.'
   : ($admin ? 'A one-time setup for the company. After that everyone can connect their own calendar.' : 'Your company has not switched it on yet. Scheduling, invitations and Join links work without it.')));
 ?>
 <?= Upcoming::assets() ?>
