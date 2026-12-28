@@ -370,6 +370,7 @@ a.chip.on:hover{background:var(--primary-2);border-color:var(--primary-2);color:
 .tp{width:100%;height:46px;border-radius:10px;display:block;border:1px solid var(--border)}
 .tp-light{background:linear-gradient(90deg,#0C0C0D 22%,#F4F4FA 22%)}.tp-dark{background:linear-gradient(90deg,#0C0C0D 22%,#1B1B1D 22%)}.tp-sys{background:linear-gradient(135deg,#F4F4FA 50%,#17162B 50%)}
 .profile-banner-body>.grow,.profile-banner-body>.avatar-upload{padding-top:56px}
+@media(max-width:560px){.profile-banner-body>.avatar-upload{flex-basis:100%;margin:0;padding:0}}
 input:disabled,select:disabled,textarea:disabled{opacity:.7;cursor:not-allowed}
 
 @media (max-width:560px){.tile{min-height:112px;padding:16px 16px 14px}.tile .num{font-size:1.45rem;margin-top:18px;overflow-wrap:anywhere}.tile .tile-ic{width:38px;height:38px;top:14px;right:14px;border-radius:12px}.tile>div{padding-right:0}.tile .lbl{font-size:.78rem}}
@@ -562,4 +563,4 @@ details.dd[aria-busy=true]>summary{opacity:.55;cursor:progress;pointer-events:no
 .grid>*{min-width:0}.prose code,.steps-list code,p code,li code{overflow-wrap:anywhere;word-break:break-word;white-space:normal}
 .table tbody td:is(:first-child,.t-chk+td) :is(b,strong,.b,.row-link,.crm-num-link):not(.t-sub *):not(.pill *):not(.mono){font-size:.9rem;font-weight:650;color:var(--text);line-height:1.3}.table tbody td:is(:first-child,.t-chk+td) a:hover :is(b,strong),.table tbody td:is(:first-child,.t-chk+td) a:is(.b,.row-link,.crm-num-link):hover{color:var(--primary)}
 .field .pj-dup{margin:6px 0 0;padding:8px 12px;border-radius:12px;background:var(--lemon-s);color:var(--lemon-d);font-weight:600}
-.as-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:9px 16px;background:#F5D708;color:#111;font-size:.86rem;font-weight:550;line-height:1.35}.as-bar form,.as-form{margin:0}.as-bar .btn{background:#111;color:#fff;border-color:#111;box-shadow:none}.as-form{display:inline-flex}.actions .as-form{vertical-align:middle;margin-right:4px}
+.as-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:9px 16px;background:#F5D708;color:#111;font-size:.86rem;font-weight:550;line-height:1.35}.as-bar form,.as-form{margin:0}.as-bar .btn{background:#111;color:#fff;border-color:#111;box-shadow:none}.as-form{display:inline-flex}.actions .as-form,.actions .as-form+.dd{display:inline-flex;vertical-align:middle}.actions .as-form{margin-right:4px}

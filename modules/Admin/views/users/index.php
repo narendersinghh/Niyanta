@@ -7,7 +7,7 @@ $actions = ($manage ? '<a class="btn primary" href="'.e(url('/admin/users/create
 <?= partial('partials/page_head', ['title' => $sa ? 'Users & access' : 'Users', 'subtitle' => 'Everyone who can sign in to your workspace, their role and reporting line'.($sa ? ', and what each role may do.' : '.'), 'crumbs' => [['System'], ['Users & access']], 'actions' => $actions]) ?>
 <?= partial('admin::users/_tabs', ['active' => 'users']) ?>
 <nav class="role-chips" aria-label="Filter by role">
-  <a class="role-chip<?= !$f['role'] ? ' on' : '' ?>" href="<?= e(url('/admin/users').query_merge(['role' => null, 'page' => null])) ?>"><span class="ic-chip sm" style="--c:var(--sky)"><?= icon('users', 'sm') ?></span>All <b><?= array_sum(array_column($roleStats, 'n')) ?></b></a>
+  <a class="role-chip<?= !$f['role'] ? ' on' : '' ?>" href="<?= e(url('/admin/users').query_merge(['role' => null, 'page' => null])) ?>"><span class="ic-chip sm" style="--c:var(--sky)"><?= icon('users', 'sm') ?></span>All <b><?= $total ?></b></a>
   <?php foreach ($roleStats as $r): ?><a class="role-chip<?= (int) $f['role'] === (int) $r['id'] ? ' on' : '' ?>" href="<?= e(url('/admin/users').query_merge(['role' => $r['id'], 'page' => null])) ?>"><span class="ic-chip sm" style="--c:var(--<?= e($colors[$r['slug']] ?? 'pink') ?>)"><?= icon($r['slug'] === 'super_admin' ? 'shield' : ($r['slug'] === 'hr' ? 'id-card' : ($r['slug'] === 'manager' ? 'briefcase' : 'user')), 'sm') ?></span><?= e($r['name']) ?> <b><?= (int) $r['n'] ?></b></a><?php endforeach ?>
 </nav>
 <div class="card">
@@ -24,7 +24,7 @@ $actions = ($manage ? '<a class="btn primary" href="'.e(url('/admin/users/create
     <tbody><?php foreach ($p['items'] as $u): $me = (int) $u['id'] === (int) user()['id']; $org = array_filter([$u['designation'], $u['department']]); ?>
       <tr>
         <td class="wrap"><div class="user-cell"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div class="who"><b><?= e($u['name']) ?><?= $me ? ' <span class="pill pill-lav">You</span>' : '' ?></b><span class="t-sub truncate"><?= e($u['email']) ?></span><?php if ($org): ?><span class="t-sub"><?= e(implode(' · ', $org)) ?></span><?php endif ?></div></div></td>
-        <td><?= badge($u['role_slug'] === 'super_admin' ? 'urgent' : 'review', $u['role_name']) ?><span class="t-sub">Reports to <?= e($u['manager_name'] ?? '-') ?></span></td>
+        <td><?= badge($u['role_slug'] === 'super_admin' ? 'urgent' : 'review', $u['role_name']) ?><?php foreach (\Core\Gate::extraRoles((int) $u['id']) as [, $rn]): ?> <?= badge('review', $rn) ?><?php endforeach ?><span class="t-sub">Reports to <?= e($u['manager_name'] ?? '-') ?></span></td>
         <td><?= badge($u['status']) ?><?php if ($u['locked_until'] && strtotime($u['locked_until']) > time()): ?> <span class="pill pill-red" title="Too many wrong passwords. Unlock from the menu.">Locked</span><?php endif ?><span class="t-sub"><?= e($u['last_login_at'] ? 'Signed in '.ago($u['last_login_at']) : 'Never signed in') ?></span></td>
         <td class="actions"><?= partial('partials/login_as', ['m' => $u]) ?><?php if ($manage && ($u['role_slug'] !== 'super_admin' || $sa)): ?>
           <details class="dd"><summary class="btn icon sm ghost" aria-label="Actions for <?= e($u['name']) ?>"><?= icon('more', 'sm') ?></summary><div class="dd-menu">

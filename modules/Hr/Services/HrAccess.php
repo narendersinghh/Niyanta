@@ -16,7 +16,7 @@ final class HrAccess {
   /** Leave is reviewed by HR (the HR role or anyone who manages leave) and Super Admins only, for everyone; reporting managers do not approve. */
   public static function seesAllLeave(?array $u = null): bool {
     $u ??= Auth::user();
-    return $u && ($u['role_slug'] === 'super_admin' || $u['role_slug'] === 'hr' || Gate::allows('hr.leave.manage', $u)); }
+    return $u && ($u['role_slug'] === 'super_admin' || Gate::hasRole($u, 'hr') || Gate::allows('hr.leave.manage', $u)); }
 
   /** SQL condition (aliases lr = leave_requests, u = requester) limiting requests the current approver may review. */
   public static function reviewScope(): array {
