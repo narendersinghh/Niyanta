@@ -19,12 +19,13 @@ final class Schedule {
     if (MeetingAccess::manager($u)) { return ['1=1', []]; }
     [$cw, $cp] = ClientAccess::where($u, "$a.client_id");
     [$pw, $pp] = feature_on('projects') ? ProjectAccess::scope($u, "$a.project_id") : ['0=1', []];
-    return ["($a.user_id=? OR EXISTS (SELECT 1 FROM meeting_attendees ma WHERE ma.activity_id=$a.id AND ma.user_id=?) OR ($a.client_id IS NOT NULL AND $cw) OR ($a.client_id IS NULL AND $a.project_id IS NOT NULL AND $pw))", [(int) $u['id'], (int) $u['id'], ...$cp, ...$pp]]; }
+    [$tw, $tp] = MeetingAccess::teamSql($u, "$a.user_id", "$a.id");
+    return ["($a.user_id=? OR EXISTS (SELECT 1 FROM meeting_attendees ma WHERE ma.activity_id=$a.id AND ma.user_id=?) OR ($a.client_id IS NOT NULL AND $cw) OR ($a.client_id IS NULL AND $a.project_id IS NOT NULL AND $pw)$tw)", [(int) $u['id'], (int) $u['id'], ...$cp, ...$pp, ...$tp]]; }
 
   public static function isAttendee(int $activityId, int $uid): bool { return (bool) DB::value('SELECT 1 FROM meeting_attendees WHERE activity_id=? AND user_id=?', [$activityId, $uid]); }
 
   public static function canSee(array $u, array $a): bool {
-    return MeetingAccess::canSee($u, ['owner_id' => $a['user_id'], 'client_id' => $a['client_id'], 'project_id' => $a['project_id']]) || self::isAttendee((int) $a['id'], (int) $u['id']); }
+    return MeetingAccess::canSee($u, ['owner_id' => $a['user_id'], 'client_id' => $a['client_id'], 'project_id' => $a['project_id'], 'activity_id' => $a['id']]) || self::isAttendee((int) $a['id'], (int) $u['id']); }
 
   /** Edit, reschedule, cancel and add notes: meetings managers and whoever may log on its client / project. */
   public static function canEdit(array $u, array $a): bool {
