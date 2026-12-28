@@ -170,7 +170,7 @@ final class Tools {
     [$page, $limit, $off] = self::paging($a, 6, 50);
     $out = []; $totals = []; $more = false;
     foreach (Modules::hooks('search') as $mod => $fn) {
-      if ($mod === 'ai' || ($mod === 'payroll' && self::mcp($u))) { continue; } /* pay data never leaves through AI apps */
+      if ($mod === 'ai' || $mod === 'notes' || ($mod === 'payroll' && self::mcp($u))) { continue; } /* pay data never leaves through AI apps; personal notes are private to their writer, also here */
       try { $groups = (array) $fn($q, $u); } catch (\Throwable $e) { error_log("AI search $mod: ".$e->getMessage()); continue; }
       foreach ($groups as $label => $rows) {
         if ($types && !array_filter($types, static fn ($t) => str_contains(strtolower((string) $label), rtrim($t, 's')))) { continue; }
