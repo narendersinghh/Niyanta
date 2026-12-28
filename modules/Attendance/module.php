@@ -87,9 +87,10 @@ return [
     $r->get('/api/agent/updates/{file}', [AgentController::class, 'updates'], ['auth' => false, 'csrf' => false, 'throttle' => [60, 60]]);
   },
   'widgets' => [
-    ['zone' => 'kpis', 'order' => 30, 'perm' => 'attendance.track', 'feature' => 'attendance', 'render' => [Widgets::class, 'kpi']],
-    ['zone' => 'side', 'order' => 5, 'perm' => 'attendance.track', 'feature' => 'attendance', 'render' => [Widgets::class, 'side']],
-    ['zone' => 'main', 'order' => 20, 'perm' => 'attendance.view_all', 'feature' => 'attendance', 'render' => [Widgets::class, 'team']],
+    ['zone' => 'kpis', 'order' => 20, 'perm' => 'attendance.track', 'feature' => 'attendance', 'render' => [Widgets::class, 'kpi']],
+    ['zone' => 'side', 'order' => 9, 'perm' => 'attendance.track', 'feature' => 'attendance', 'render' => [Widgets::class, 'side']],
+    ['zone' => 'main', 'order' => 40, 'perm' => 'attendance.view_all', 'feature' => 'attendance', 'render' => [Widgets::class, 'team']],
+    ['order' => 14, 'feature' => 'attendance', 'render' => [Widgets::class, 'review']],
   ],
   'cron' => [
     'auto_close' => ['feature' => 'attendance', 'daily' => '23:55', 'run' => [AttendanceService::class, 'autoClose']],

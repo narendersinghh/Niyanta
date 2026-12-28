@@ -78,11 +78,11 @@ return [
     $r->get('/crm/reports/outstanding.csv', [ReportController::class, 'outstandingCsv'], ['perm' => 'crm.reports.view', 'feature' => 'invoices']);
   },
   'widgets' => [
-    ['zone' => 'kpis', 'order' => 10, 'perm' => 'crm.clients.view', 'feature' => 'clients', 'render' => fn (array $u): string => Hooks::activeClientsTile($u)],
-    ['zone' => 'kpis', 'order' => 11, 'perm' => 'crm.finance.view', 'feature' => 'invoices', 'render' => fn (array $u): string => Hooks::outstandingTile($u)],
-    ['zone' => 'main', 'order' => 20, 'perm' => 'crm.clients.view', 'feature' => 'clients', 'render' => fn (array $u): string => Hooks::followUpsWidget($u)],
-    ['zone' => 'side', 'order' => 20, 'perm' => 'crm.finance.view', 'feature' => 'invoices', 'render' => fn (array $u): string => Hooks::overdueWidget($u)],
-    ['zone' => 'side', 'order' => 21, 'perm' => 'crm.quotations.view', 'feature' => 'quotations', 'render' => fn (array $u): string => Hooks::quotationsWidget($u)],
+    ['zone' => 'kpis', 'order' => 31, 'perm' => 'crm.clients.view', 'feature' => 'clients', 'render' => fn (array $u): string => Hooks::activeClientsTile($u)],
+    ['zone' => 'kpis', 'order' => 10, 'perm' => 'crm.finance.view', 'feature' => 'invoices', 'render' => fn (array $u): string => Hooks::outstandingTile($u)],
+    ['zone' => 'main', 'order' => 20, 'perm' => 'crm.clients.view', 'feature' => 'clients', 'render' => fn (array $u): array => Hooks::followUpsWidget($u)],
+    ['zone' => 'side', 'order' => 20, 'perm' => 'crm.finance.view', 'feature' => 'invoices', 'render' => fn (array $u): array => Hooks::overdueWidget($u)],
+    ['zone' => 'side', 'order' => 32, 'perm' => 'crm.quotations.view', 'feature' => 'quotations', 'render' => fn (array $u): string|array => Hooks::quotationsWidget($u)],
   ],
   'search' => fn (string $q, array $u): array => Hooks::search($q, $u),
   'cron' => [

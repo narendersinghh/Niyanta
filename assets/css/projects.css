@@ -343,7 +343,7 @@ span.tick{cursor:default}
 .r-side .h{font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums}
 .author{display:flex;align-items:center;gap:.8rem}
 /* dashboard widgets */
-.wtasks{display:grid}
+.wtasks{display:grid;grid-template-columns:minmax(0,1fr)}
 .wtask{display:flex;align-items:center;gap:.75rem;padding:10px 0;border-top:1px solid var(--border);color:var(--text)}
 .wtask:first-child{border-top:0;padding-top:0}
 .wtask:hover{color:var(--text)}

@@ -32,8 +32,8 @@ return [
     $r->post('/notes/{id}/share/{user_id}', [S::class, 'person'], $p);
     $r->post('/notes/{id}/leave', [S::class, 'leave'], $p); },
   'widgets' => [
-    ['zone' => 'side', 'order' => 4, 'perm' => 'notes.use', 'render' => [Notes::class, 'sharedWidget']],
-    ['zone' => 'side', 'order' => 45, 'perm' => 'notes.use', 'render' => [Notes::class, 'pinnedWidget']]],
+    ['zone' => 'side', 'order' => 18, 'perm' => 'notes.use', 'render' => [Notes::class, 'sharedWidget']],
+    ['zone' => 'side', 'order' => 60, 'perm' => 'notes.use', 'render' => [Notes::class, 'pinnedWidget']]],
   'search' => [Notes::class, 'search'],
   'notices' => [Notes::class, 'notices'],
   'topbar' => static fn (array $user): string => Core\Gate::allows('notes.use', $user) ? '<style>@media(max-width:560px){.nt-quick{display:none}}</style><a class="icon-btn nt-quick" href="'.e(url('/notes?new=1')).'" title="New note (Alt+N)" aria-label="New note" accesskey="n">'.Notes::icon('note-plus', '').'</a>' : '',

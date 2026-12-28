@@ -100,9 +100,11 @@ $$("[data-check-all]").forEach(a=>cku(a.dataset.checkAll));
 /* copy to clipboard */
 d.addEventListener("click",e=>{const c=e.target.closest("[data-copy]");if(!c)return;e.preventDefault();navigator.clipboard.writeText(c.dataset.copy).then(()=>N.toast("Copied to clipboard"))});
 /* notifications dropdown */
-const nd=$("[data-notif]");if(nd){const load=async()=>{try{const j=await N.req("notifications/feed"),l=$("[data-notif-list]",nd);
+const nd=$("[data-notif]");if(nd){const bn=$("[data-notif-n]",nd);let at=Date.now();const load=async()=>{at=Date.now();try{const j=await N.req("notifications/feed"),l=$("[data-notif-list]",nd);
 l.innerHTML=j.items.length?j.items.map(n=>`<a class="notif ${n.read_at?"":"unread"}" href="${N.esc(n.url||N.url("notifications"))}" data-nid="${n.id}"><span class="notif-ic">🔔</span><span><b class="small">${N.esc(n.title)}</b><div class="xs muted">${N.esc(n.body||"")}</div><div class="xs muted">${N.esc(n.ago)}</div></span></a>`).join("")+(j.unread?'<button type="button" class="btn sm ghost mt" data-read-all>Mark all as read</button>':""):'<div class="muted small center" style="padding:16px">You are all caught up ✨</div>';
-const dot=$("[data-notif-dot]",nd);if(!j.unread&&dot)dot.remove()}catch(e){}};
+const n=j.unread>99?"99+":j.unread;bn.hidden=!j.unread;bn.textContent=n;bn.parentNode.setAttribute("aria-label","Notifications"+(j.unread?`, ${n} unread`:""))}catch(e){}};
+/* back on this tab after a minute or more: the number is refreshed */
+d.addEventListener("visibilitychange",()=>{if(!d.hidden&&Date.now()-at>=6e4)load()});
 nd.addEventListener("toggle",()=>{if(nd.open)load()});
 nd.addEventListener("click",e=>{const a=e.target.closest("[data-nid]");if(a)N.req("notifications/read",{body:{id:a.dataset.nid}}).catch(()=>{});if(e.target.closest("[data-read-all]")){e.preventDefault();N.req("notifications/read",{body:{all:1}}).then(load)}})}
 /* tabs: [data-tabs] > [data-tab=id]; panels [data-panel=id] */

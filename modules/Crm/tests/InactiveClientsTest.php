@@ -147,7 +147,7 @@ return [
     $dlg = TaskDialog::projects($mgr);
     assert_true(isset($dlg[$f['p1']]) && !isset($dlg[$f['p2']]), 'task dialog');
     assert_true(isset(TaskDialog::projects($mgr, $f['p2'])[$f['p2']]), 'kept on its own project page');
-    $w = Widgets::projectProgress($mgr);
+    $w = Widgets::projectProgress($mgr)['html'];
     assert_true(str_contains($w, 'Inact Live Site') && !str_contains($w, 'Inact Dormant App'), 'dashboard progress widget'); },
 
   'reactivating the client restores its projects everywhere' => function () {

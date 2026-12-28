@@ -28,6 +28,6 @@ return [
       $r->get('/reports/'.$t.'/{id}', static fn ($q, $id) => (new ReportController($q))->show($t, (int) $id), $v);
       $r->get('/reports/'.$t.'/{id}/pdf', static fn ($q, $id) => (new ReportController($q))->showPdf($t, (int) $id), $dl); } },
   'widgets' => [
-    ['zone' => 'side', 'order' => 2, 'render' => [Notes::class, 'widget']],
+    ['zone' => 'side', 'order' => 8, 'render' => [Notes::class, 'widget']],
   ],
 ];

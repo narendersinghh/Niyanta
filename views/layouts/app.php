@@ -3,7 +3,7 @@ use Core\{DB, Modules, Request};
 $u = user();
 $path = Request::current()->path();
 $nav = Modules::nav();
-$unread = \Core\Controllers\NotificationController::hasUnread((int) $u['id']);
+$unread = \Core\Controllers\NotificationController::badge((int) $u['id']);
 $isActive = static function (string $url) use ($path): bool { $u = parse_url($url, PHP_URL_PATH) ?: '/'; return $u === '/' ? $path === '/' : ($path === $u || str_starts_with($path, rtrim($u, '/').'/')); };
 /* global_scripts/global_styles values: a permission (string|list) or ['perm' => ..., 'feature' => ...]. */
 $allowed = static function (mixed $rule): bool {
@@ -67,7 +67,7 @@ echo partial('partials/head', get_defined_vars());
         <button type="button" data-theme-set="light" title="Light"><?= icon('sun', 'sm') ?></button><button type="button" data-theme-set="system" title="System"><?= icon('monitor', 'sm') ?></button><button type="button" data-theme-set="dark" title="Dark"><?= icon('moon', 'sm') ?></button>
       </div>
       <details class="dd" data-notif>
-        <summary class="icon-btn" aria-label="Notifications"><?= icon('bell') ?><?php if ($unread): ?><span class="badge-dot" data-notif-dot></span><?php endif ?></summary>
+        <summary class="icon-btn" aria-label="Notifications<?= $unread ? ', '.($unread > 99 ? '99+' : $unread).' unread' : '' ?>"><?= icon('bell') ?><span class="bell-n" data-notif-n<?= $unread ? '' : ' hidden' ?>><?= $unread > 99 ? '99+' : $unread ?></span></summary>
         <div class="dd-menu wide">
           <div class="flex between" style="padding:6px 8px 8px"><b>Notifications</b><a class="xs muted" href="<?= e(url('/notifications')) ?>">View all</a></div>
           <div data-notif-list><div class="muted small" style="padding:10px">Loading…</div></div>

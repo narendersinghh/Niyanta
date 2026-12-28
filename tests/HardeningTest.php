@@ -56,13 +56,13 @@ return [
     assert_true(\Core\RateLimiter::hit($k, 1, 60), 'new window');
     assert_eq(1, (int) DB::value('SELECT hits FROM rate_limits WHERE k=?', [hash('sha256', $k)])); },
 
-  'notifications: the top bar dot and the unread count follow unread rows (counted per link, not loaded one by one)' => function () {
+  'notifications: the number on the bell and the unread count follow unread rows (counted per link, not loaded one by one)' => function () {
     $id = make_user('employee', 'dot@unit.test');
-    assert_true(!NotificationController::hasUnread($id)); assert_eq(0, NotificationController::unread($id));
+    assert_eq(0, NotificationController::badge($id)); assert_eq(0, NotificationController::unread($id));
     DB::insertMany('notifications', array_map(static fn ($i) => ['user_id' => $id, 'title' => 'N'.$i, 'url' => $i % 2 ? '/tasks' : null, 'created_at' => date('Y-m-d H:i:s')], range(1, 30)));
-    assert_true(NotificationController::hasUnread($id)); assert_eq(30, NotificationController::unread($id));
+    assert_eq(30, NotificationController::badge($id)); assert_eq(30, NotificationController::unread($id));
     DB::query('UPDATE notifications SET read_at=NOW() WHERE user_id=?', [$id]);
-    assert_true(!NotificationController::hasUnread($id)); assert_eq(0, NotificationController::unread($id));
+    assert_eq(0, NotificationController::badge($id)); assert_eq(0, NotificationController::unread($id));
     DB::update('users', ['status' => 'inactive'], 'id=?', [$id]); },
 
   'CSV exports stream from a cursor: formula cells are neutralised, the BOM and header lead, rows are counted for the audit' => function () {

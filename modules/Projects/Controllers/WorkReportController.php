@@ -9,9 +9,12 @@ use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
  */
 final class WorkReportController extends Controller {
   /** SQL restricting work_reports w (joined to users a) to reports the current user may review. */
-  private function reviewScope(): array {
-    $u = $this->user(); $uid = $this->uid();
-    if (!$this->can('projects.reports.approve')) { return ['0=1', []]; }
+  private function reviewScope(): array { return self::scope($this->user()); }
+
+  /** The same for any user (dashboard). */
+  public static function scope(array $u): array {
+    $uid = (int) $u['id'];
+    if (!\Core\Gate::allows('projects.reports.approve', $u)) { return ['0=1', []]; }
     if (PA::unrestricted($u)) { return ['w.user_id<>?', [$uid]]; }
     return ['w.user_id<>? AND (a.manager_id=? OR w.project_id IN (SELECT id FROM projects WHERE manager_id=?) OR w.user_id IN (SELECT pm.user_id FROM project_members pm JOIN projects mp ON mp.id=pm.project_id WHERE mp.manager_id=?))', [$uid, $uid, $uid, $uid]]; }
 

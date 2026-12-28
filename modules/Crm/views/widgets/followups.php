@@ -1,5 +1,5 @@
 <?php use Modules\Crm\Controllers\JourneyController; $types = JourneyController::TYPES; $manage = can('crm.clients.manage'); ?>
-<div class="card crm-w">
+<div class="card crm-w" id="followups">
   <?php if ($rows): ?>
   <div class="card-head"><div><h3>Follow-ups due</h3><p class="xs muted mb0">Overdue and next 7 days across your clients</p></div><span class="crm-count"><?= count($rows) ?></span></div>
   <div class="list"><?php foreach ($rows as $r): $late = strtotime($r['follow_up_at']) < time(); $today = date('Y-m-d', strtotime($r['follow_up_at'])) === date('Y-m-d'); [, $ti, $tc] = $types[$r['type']] ?? $types['other']; ?>

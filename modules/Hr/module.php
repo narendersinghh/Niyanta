@@ -143,24 +143,28 @@ return [
     $r->post('/hr/template-tasks/{id}/delete', [ProcessTemplateController::class, 'destroyTask'], 'hr.employees.manage');
     $r->post('/hr/template-tasks/{id}/move', [ProcessTemplateController::class, 'moveTask'], 'hr.employees.manage'); },
   'widgets' => [
-    ['zone' => 'main', 'order' => 5, 'perm' => ['hr.directory.view', 'hr.employees.view', 'hr.leave.request'], 'feature' => 'employees', 'render' => static function (array $u): string {
+    ['zone' => 'main', 'order' => 12, 'perm' => ['hr.directory.view', 'hr.employees.view', 'hr.leave.request'], 'feature' => 'employees', 'render' => static function (array $u): string|array {
       $procs = ProcessService::openFor((int) $u['id']);
-      return $procs ? View::partial('hr::widgets/my_process', ['procs' => $procs]) : ''; }],
-    ['zone' => 'side', 'order' => 12, 'perm' => ['hr.employees.manage', 'hr.employees.review_team'], 'feature' => 'employees', 'render' => static function (array $u): string {
+      if (!$procs) { return ''; }
+      $today = date('Y-m-d'); $late = array_filter(array_merge(...array_column($procs, 'mine')), static fn ($t) => $t['due_date'] && $t['due_date'] < $today && $t['status'] !== 'submitted');
+      return ['html' => View::partial('hr::widgets/my_process', ['procs' => $procs]), 'attention' => attention(count($late), 'Joining or exit task overdue', 'Joining or exit tasks overdue', '/hr/processes/'.$procs[0]['id'], 'flag', $late ? (string) reset($late)['title'] : '', true)]; }],
+    ['zone' => 'side', 'order' => 22, 'perm' => ['hr.employees.manage', 'hr.employees.review_team'], 'feature' => 'employees', 'render' => static function (array $u): string|array {
       $c = ProcessService::reviewCounts();
-      return array_sum($c) ? View::partial('hr::widgets/process_review', ['c' => $c]) : ''; }],
-    ['zone' => 'kpis', 'order' => 30, 'perm' => 'hr.leave.request', 'feature' => 'leave', 'render' => static function (array $u): string {
+      return array_sum($c) ? ['html' => View::partial('hr::widgets/process_review', ['c' => $c]), 'attention' => [...attention($c['due'], 'Onboarding or exit task due', 'Onboarding or exit tasks due', '/hr/processes?view=due', 'flag', 'Due today or overdue', true), ...attention($c['review'], 'Employee file to review', 'Employee files to review', '/hr/processes?view=review', 'file-text'), ...attention($c['requests'], 'Deletion request to decide', 'Deletion requests to decide', '/hr/processes?view=requests', 'trash')]] : ''; }],
+    ['zone' => 'kpis', 'order' => 40, 'perm' => 'hr.leave.request', 'feature' => 'leave', 'render' => static function (array $u): string {
       $b = array_filter(LeaveService::balances((int) $u['id'], (int) date('Y')), static fn ($r) => (int) $r['paid'] === 1);
       $avail = array_sum(array_map(static fn ($r) => max(0, (float) $r['available']), $b));
       $alloc = array_sum(array_column($b, 'allocated'));
       return View::partial('hr::widgets/balance_tile', ['avail' => $avail, 'alloc' => (float) $alloc]); }],
-    ['zone' => 'main', 'order' => 4, 'perm' => 'hr.leave.approve', 'feature' => 'leave', 'render' => static function (array $u): string {
+    ['zone' => 'main', 'order' => 10, 'perm' => 'hr.leave.approve', 'feature' => 'leave', 'render' => static function (array $u): array {
       [$w, $p] = HrAccess::reviewScope();
       $sql = "SELECT lr.id, lr.start_date, lr.end_date, lr.days, lr.half_day, lr.created_at, lr.cancel_requested_at, lr.status, u.name, u.avatar, u.designation, u.department, t.name AS type_name, t.color FROM leave_requests lr JOIN users u ON u.id=lr.user_id JOIN leave_types t ON t.id=lr.leave_type_id WHERE (lr.status='pending' OR (lr.status='approved' AND lr.cancel_requested_at IS NOT NULL)) AND $w";
       $c = DB::first("SELECT SUM(lr.status='pending') AS pending, SUM(lr.status='approved' AND lr.cancel_requested_at IS NOT NULL) AS cxl FROM leave_requests lr JOIN users u ON u.id=lr.user_id WHERE (lr.status='pending' OR lr.cancel_requested_at IS NOT NULL) AND $w", $p);
       $count = (int) ($c['pending'] ?? 0); $cxl = (int) ($c['cxl'] ?? 0);
-      return View::partial('hr::widgets/approvals', ['count' => $count, 'cxl' => $cxl, 'rows' => $count + $cxl ? DB::all($sql.' ORDER BY lr.status=\'pending\' DESC, lr.start_date LIMIT 5', $p) : []]); }],
-    ['zone' => 'side', 'order' => 20, 'perm' => ['hr.directory.view', 'hr.leave.request'], 'feature' => 'leave', 'render' => static function (array $u): string {
+      $rows = $count + $cxl ? DB::all($sql.' ORDER BY lr.status=\'pending\' DESC, lr.start_date LIMIT 5', $p) : [];
+      return ['html' => View::partial('hr::widgets/approvals', ['count' => $count, 'cxl' => $cxl, 'rows' => $rows]), 'order' => $rows ? 10 : 90,
+        'attention' => [...attention($count, 'Leave request to decide', 'Leave requests to decide', '/hr/leave/approvals', 'umbrella', $count ? 'First one starts '.fdate($rows[0]['start_date']) : '', $count && $rows[0]['start_date'] <= date('Y-m-d', strtotime('+2 days'))), ...attention($cxl, 'Leave cancellation to decide', 'Leave cancellations to decide', '/hr/leave/approvals?status=cancel', 'umbrella')]]; }],
+    ['zone' => 'side', 'order' => 45, 'perm' => ['hr.directory.view', 'hr.leave.request'], 'feature' => 'leave', 'render' => static function (array $u): string {
       $today = date('Y-m-d');
       return View::partial('hr::widgets/out_today', ['out' => LeaveService::onLeaveOn($today, 6), 'types' => Gate::any(['hr.leave.approve', 'hr.employees.view'], $u), 'holidays' => DB::all('SELECT holiday_date, name, optional FROM holidays WHERE holiday_date>=? ORDER BY holiday_date LIMIT 4', [$today])]); }],
   ],

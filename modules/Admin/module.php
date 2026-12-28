@@ -1,4 +1,6 @@
 <?php
+use Core\DB;
+use Modules\Admin\Services\SystemHealth;
 use Modules\Admin\Controllers\{UserController, RoleController, ModuleController, SettingsController, AuditController, BackupController, UpdateController, CronAdminController, DemoController};
 
 return [
@@ -62,6 +64,12 @@ return [
     $r->post('/admin/cron/run', [CronAdminController::class, 'run'], $sa);
     $r->post('/admin/cron/token', [CronAdminController::class, 'regenerateToken'], $sa);
   },
+  'widgets' => [
+    /* the scheduler stopped (reminders, imports and emails wait), and open errors */
+    ['order' => 5, 'perm' => 'admin.audit.view', 'render' => static function (array $u): array {
+      $sa = ($u['role_slug'] ?? '') === 'super_admin'; $stop = $sa && SystemHealth::cron()['state'] !== 'healthy';
+      return ['attention' => [...($stop ? [['n' => '!'] + attention(1, 'Scheduled jobs are not running', '', '/admin/cron', 'refresh', 'Reminders and emails are waiting', true)[0]] : []), ...attention((int) DB::value('SELECT COUNT(*) FROM error_logs WHERE resolved_at IS NULL'), 'Open error in the error log', 'Open errors in the error log', '/admin/audit/errors', 'alert')]]; }],
+  ],
   'cron' => [
     'backup' => ['daily' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $bt = (string) Core\Settings::get('backups.time', '02:30')) ? $bt : '02:30', 'run' => [Modules\Admin\Services\BackupService::class, 'scheduled']],
   ],

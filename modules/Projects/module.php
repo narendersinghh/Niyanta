@@ -74,11 +74,12 @@ return [
     $r->post('/work-reports/{id}/review', [WorkReportController::class, 'review'], 'projects.reports.approve');
   },
   'widgets' => [
-    ['zone' => 'kpis', 'order' => 20, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'openTasks']],
-    ['zone' => 'kpis', 'order' => 21, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'dueThisWeek']],
-    ['zone' => 'kpis', 'order' => 22, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'activeProjects']],
+    ['zone' => 'kpis', 'order' => 13, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'openTasks']],
+    ['zone' => 'kpis', 'order' => 12, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'dueThisWeek']],
+    ['zone' => 'kpis', 'order' => 30, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'activeProjects']],
     ['zone' => 'main', 'order' => 20, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'myTasks']],
-    ['zone' => 'side', 'order' => 20, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'projectProgress']],
+    ['zone' => 'main', 'order' => 50, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'projectProgress']],
+    ['order' => 24, 'perm' => ['projects.reports.approve', 'projects.reports.submit'], 'feature' => 'work_reports', 'render' => [Widgets::class, 'workReports']],
   ],
   'search' => [ProjectService::class, 'search'],
   'cron' => [

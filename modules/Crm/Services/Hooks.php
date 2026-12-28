@@ -22,24 +22,28 @@ final class Hooks {
     return Ui::tile('peach', 'wallet', self::compact((float) $r['due']), 'Outstanding · '.(int) $r['overdue'].' overdue', (int) $r['overdue'] ? '/invoices?status=overdue' : '/invoices', money($r['due'])); }
 
   /** Quotations awaiting a decision (draft/sent), shown only while the quotations feature is on. */
-  public static function quotationsWidget(array $u): string {
+  public static function quotationsWidget(array $u): string|array {
     [$w, $p] = ClientAccess::where($u, 'q.client_id');
     $rows = DB::all("SELECT q.id, q.number, q.title, q.status, q.total, q.valid_until, COALESCE(NULLIF(c.company,''), c.name) AS client FROM quotations q JOIN clients c ON c.id=q.client_id WHERE q.status IN ('draft','sent') AND q.invoice_id IS NULL AND $w ORDER BY q.status='sent' DESC, q.valid_until IS NULL, q.valid_until LIMIT 5", $p);
     if (!$rows) { return ''; }
-    $sum = DB::first("SELECT COUNT(*) AS n, COALESCE(SUM(q.total),0) AS v FROM quotations q WHERE q.status IN ('draft','sent') AND q.invoice_id IS NULL AND $w", $p);
-    return View::partial('crm::widgets/quotations', ['rows' => $rows, 'sum' => $sum]); }
+    $sum = DB::first("SELECT COUNT(*) AS n, COALESCE(SUM(q.total),0) AS v, COALESCE(SUM(q.valid_until<?),0) AS lapsed FROM quotations q WHERE q.status IN ('draft','sent') AND q.invoice_id IS NULL AND $w", [date('Y-m-d'), ...$p]);
+    return ['html' => View::partial('crm::widgets/quotations', ['rows' => $rows, 'sum' => $sum]), 'attention' => attention((int) $sum['lapsed'], 'Open quotation has lapsed', 'Open quotations have lapsed', '/quotations?status=sent', 'file-text', 'Extend or close')]; }
 
-  public static function followUpsWidget(array $u): string {
+  public static function followUpsWidget(array $u): array {
     [$w, $p] = ClientAccess::where($u, 'a.client_id');
     $rows = DB::all("SELECT a.id, a.client_id, a.title, a.type, a.follow_up_at, COALESCE(NULLIF(c.company,''), c.name) AS client FROM client_activities a JOIN clients c ON c.id=a.client_id WHERE a.follow_up_done=0 AND a.follow_up_at IS NOT NULL AND a.follow_up_at<? AND $w ORDER BY a.follow_up_at LIMIT 6", [date('Y-m-d 00:00:00', strtotime('+8 days')), ...$p]);
     $recent = $rows ? [] : DB::all("SELECT a.id, a.client_id, a.title, a.type, a.occurred_at, a.is_internal, COALESCE(NULLIF(c.company,''), c.name) AS client, us.name AS user_name FROM client_activities a JOIN clients c ON c.id=a.client_id LEFT JOIN users us ON us.id=a.user_id WHERE $w ORDER BY a.occurred_at DESC LIMIT 6", $p);
-    return View::partial('crm::widgets/followups', ['rows' => $rows, 'recent' => $recent]); }
+    $now = date('Y-m-d H:i:s'); $end = date('Y-m-d 23:59:59');
+    $late = count(array_filter($rows, static fn ($r) => $r['follow_up_at'] < $now)); $today = count(array_filter($rows, static fn ($r) => $r['follow_up_at'] <= $end)) - $late;
+    if ($late === 6) { $late = (int) DB::value("SELECT COUNT(*) FROM client_activities a JOIN clients c ON c.id=a.client_id WHERE a.follow_up_done=0 AND a.follow_up_at<? AND $w", [$now, ...$p]); }
+    return ['html' => View::partial('crm::widgets/followups', ['rows' => $rows, 'recent' => $recent]), 'order' => $late || $today ? 20 : ($rows ? 35 : 70),
+      'attention' => [...attention($late, 'Client follow-up overdue', 'Client follow-ups overdue', $late === 1 ? '/clients/'.$rows[0]['client_id'].'#journey' : '/#followups', 'phone', $rows ? $rows[0]['client'] : '', true), ...attention($today, 'Client follow-up today', 'Client follow-ups today', '/#followups', 'phone')]]; }
 
-  public static function overdueWidget(array $u): string {
+  public static function overdueWidget(array $u): array {
     [$w, $p] = ClientAccess::where($u, 'i.client_id');
     $rows = DB::all("SELECT i.id, i.number, i.due_date, i.total-i.amount_paid AS balance, COALESCE(NULLIF(c.company,''), c.name) AS client FROM invoices i JOIN clients c ON c.id=i.client_id WHERE i.status='overdue' AND $w ORDER BY i.due_date LIMIT 6", $p);
-    $sum = $rows ? (float) DB::value("SELECT COALESCE(SUM(i.total-i.amount_paid),0) FROM invoices i WHERE i.status='overdue' AND $w", $p) : 0.0;
-    return View::partial('crm::widgets/overdue', ['rows' => $rows, 'sum' => $sum]); }
+    $s = $rows ? DB::first("SELECT COUNT(*) AS n, COALESCE(SUM(i.total-i.amount_paid),0) AS v FROM invoices i WHERE i.status='overdue' AND $w", $p) : ['n' => 0, 'v' => 0];
+    return ['html' => View::partial('crm::widgets/overdue', ['rows' => $rows, 'sum' => (float) $s['v']]), 'order' => $rows ? 16 : 88, 'attention' => attention((int) $s['n'], 'Overdue invoice', 'Overdue invoices', '/invoices?status=overdue', 'receipt', money($s['v']).' to collect', true)]; }
 
   public static function search(string $q, array $u): array {
     $out = [];

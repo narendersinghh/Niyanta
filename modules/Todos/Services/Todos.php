@@ -263,11 +263,13 @@ final class Todos {
   /* ---------- hooks ---------- */
 
   /** Dashboard: my open tasks due today or overdue (two queries). */
-  public static function widget(array $u): string {
+  public static function widget(array $u): array {
     $uid = (int) $u['id']; $today = date('Y-m-d');
     $rows = DB::all(self::ROW_SQL." WHERE t.assignee_id=? AND t.status='open' AND t.due_date<=? ORDER BY t.due_date, ".self::PRIO_ORDER.", t.id LIMIT 5", [$uid, $today]);
-    $total = count($rows) < 5 ? count($rows) : (int) DB::value("SELECT COUNT(*) FROM todos WHERE assignee_id=? AND status='open' AND due_date<=?", [$uid, $today]);
-    return View::partial('todos::widgets/today', ['rows' => $rows, 'total' => $total, 'uid' => $uid, 'css' => self::css()]); }
+    $c = count($rows) < 5 ? ['n' => count($rows), 'late' => count(array_filter($rows, static fn ($r) => $r['due_date'] < $today))] : DB::first("SELECT COUNT(*) AS n, SUM(due_date<?) AS late FROM todos WHERE assignee_id=? AND status='open' AND due_date<=?", [$today, $uid, $today]);
+    $total = (int) $c['n']; $late = (int) $c['late'];
+    return ['html' => View::partial('todos::widgets/today', ['rows' => $rows, 'total' => $total, 'uid' => $uid, 'css' => self::css()]), 'order' => $total ? 11 : 75,
+      'attention' => [...attention($late, 'Overdue task on your list', 'Overdue tasks on your list', '/todos', 'check-square', $late ? 'Oldest: '.str_limit($rows[0]['title'], 40) : '', true), ...attention($total - $late, 'Task on your list due today', 'Tasks on your list due today', '/todos', 'check-square')]]; }
 
   /** Global search: visible tasks by title. */
   public static function search(string $q, array $u): array {

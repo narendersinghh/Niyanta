@@ -48,6 +48,6 @@ final class Notes {
     return true; }
 
   /** Dashboard card while there are unread notes: who wrote, nothing else. */
-  public static function widget(array $u): string {
+  public static function widget(array $u): string|array {
     $rows = DB::all('SELECT a.name, n.created_at FROM report_notes n LEFT JOIN users a ON a.id=n.author_id WHERE n.user_id=? AND n.read_at IS NULL ORDER BY n.id DESC LIMIT 50', [(int) $u['id']]);
-    return $rows ? View::partial('reports::partials/widget', ['rows' => $rows]) : ''; } }
+    return $rows ? ['html' => View::partial('reports::partials/widget', ['rows' => $rows]), 'attention' => attention(count($rows), 'New note about your work', 'New notes about your work', '/reports/my-notes', 'message', 'From '.($rows[0]['name'] ?? 'a colleague'))] : ''; } }

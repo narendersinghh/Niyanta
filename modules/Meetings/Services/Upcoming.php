@@ -63,13 +63,14 @@ final class Upcoming {
   public static function forgetAssets(): void { self::$assets = false; } /* tests render several pages in one process */
 
   /** Dashboard card for every member, their own meetings and invitations only. $focus (top of the page): the next meeting in focus, then the following ones; else (further down) one quiet line, only when nothing is planned. */
-  public static function widget(array $u, bool $focus): string {
+  public static function widget(array $u, bool $focus): string|array {
     $rows = !$focus && self::$none === (int) $u['id'] ? [] : self::mine($u, 6); $next = null; self::$none = $focus && !$rows ? (int) $u['id'] : 0; /* the second zone does not ask again */
     if ($focus !== (bool) $rows) { return ''; }
+    $open = array_values(array_filter($rows, static fn ($r) => empty($r['google']) && !empty($r['invited']) && (int) ($r['user_id'] ?? 0) !== (int) $u['id'] && !($r['my_response'] ?? null)));
     foreach ($rows as $i => $r) { if (($r['my_response'] ?? null) !== 'no') { $next = $r; unset($rows[$i]); break; } }
     $ask = Google::configured() && Google::personal(); $gc = $ask ? Google::status((int) $u['id']) : null;
-    return View::partial('meetings::partials/next_up', ['next' => $next, 'rows' => array_slice(array_values($rows), 0, 4), 'people' => $next && $next['id'] ? Schedule::attendees((int) $next['id']) : [], 'uid' => (int) $u['id'], 'listUrl' => can('meetings.use') ? '/meetings?tab=upcoming' : '/meetings/my',
-      'offer' => $ask && ($gc['state'] ?? '') !== 'ok' ? ($gc ? 'Reconnect Google Calendar' : 'Connect Google Calendar') : null]); }
+    return ['attention' => attention(count($open), 'Meeting invitation to answer', 'Meeting invitations to answer', count($open) === 1 ? '/meetings/event/'.(int) $open[0]['id'] : (can('meetings.use') ? '/meetings?tab=upcoming' : '/meetings/my'), 'calendar', $open ? str_limit($open[0]['title'], 40) : ''), 'html' => View::partial('meetings::partials/next_up', ['next' => $next, 'rows' => array_slice(array_values($rows), 0, 4), 'people' => $next && $next['id'] ? Schedule::attendees((int) $next['id']) : [], 'uid' => (int) $u['id'], 'listUrl' => can('meetings.use') ? '/meetings?tab=upcoming' : '/meetings/my',
+      'offer' => $ask && ($gc['state'] ?? '') !== 'ok' ? ($gc ? 'Reconnect Google Calendar' : 'Connect Google Calendar') : null])]; }
 
   /** "Connect Google Calendar" / connected card (My account, Meetings, My meetings). $slim: one line. */
   public static function googleCard(array $u, bool $slim = false): string {

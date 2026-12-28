@@ -19,12 +19,11 @@ final class NotificationController extends Controller {
     foreach (DB::all('SELECT url, COUNT(*) AS n FROM notifications FORCE INDEX (idx_notif_user) WHERE user_id=? AND read_at IS NULL GROUP BY url LIMIT 500', [$uid]) as $r) { if (self::open($r['url'])) { $n += (int) $r['n']; } }
     return $n; }
 
-  /** True when at least one unread notification can still be opened (the top bar dot): the newest few decide in one index range read (FORCE INDEX: with idx_notif_read the optimiser picks an index merge plus filesort, 100x slower for a big backlog); only when all of those are hidden are the distinct links checked. */
-  public static function hasUnread(int $uid): bool {
-    $vis = static fn (array $urls): bool => (bool) array_filter($urls, static fn ($u) => self::open($u));
-    $top = DB::column('SELECT url FROM notifications FORCE INDEX (idx_notif_user) WHERE user_id=? AND read_at IS NULL ORDER BY id DESC LIMIT 20', [$uid]);
-    if ($vis($top)) { return true; }
-    return count($top) === 20 && $vis(DB::column('SELECT DISTINCT url FROM notifications FORCE INDEX (idx_notif_user) WHERE user_id=? AND read_at IS NULL LIMIT 200', [$uid])); }
+  /** Number on the bell: the newest 100 unread decide in one index range read (FORCE INDEX: with idx_notif_read the optimiser picks an index merge plus filesort, 100x slower for a big backlog); 100 or more shows as 99+. Only when some of those are hidden are the rest counted. */
+  public static function badge(int $uid): int {
+    $urls = array_map('strval', DB::column('SELECT url FROM notifications FORCE INDEX (idx_notif_user) WHERE user_id=? AND read_at IS NULL ORDER BY id DESC LIMIT 100', [$uid])); $n = 0;
+    foreach (array_count_values($urls) as $url => $c) { if (self::open((string) $url)) { $n += $c; } }
+    return count($urls) === 100 && $n < 100 ? self::unread($uid) : $n; }
 
   public function index(): Response {
     $p = DB::paginate('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC', [$this->uid()], 25);

@@ -51,13 +51,13 @@ return [
   },
   'widgets' => [
     /* the next meeting above everything else; without one a quiet line further down */
-    ['zone' => 'top', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string => Upcoming::widget($u, true)],
-    ['zone' => 'main', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string => Upcoming::widget($u, false)],
-    ['zone' => 'side', 'order' => 22, 'perm' => 'meetings.use', 'feature' => 'meetings', 'render' => static function (array $u): string {
+    ['zone' => 'top', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string|array => Upcoming::widget($u, true)],
+    ['zone' => 'main', 'order' => 60, 'feature' => 'meetings', 'render' => static fn (array $u): string|array => Upcoming::widget($u, false)],
+    ['zone' => 'side', 'order' => 26, 'perm' => 'meetings.use', 'feature' => 'meetings', 'render' => static function (array $u): string|array {
       [$w, $p] = MeetingAccess::scope($u, 'mt');
       $n = (int) Core\DB::value("SELECT COUNT(*) FROM meeting_transcripts mt WHERE mt.status='to_sort' AND $w", $p);
       if (!$n) { return ''; }
-      return '<div class="card"><div class="card-head"><h3>Meeting notes to sort</h3><span class="pill pill-lemon">'.$n.'</span></div><p class="small muted">Notes arrived without a clear client or project. Pick where they belong.</p><a class="btn sm soft" href="'.e(url('/meetings?tab=sort')).'">'.icon('message', 'sm').' Open meetings</a></div>'; }],
+      return ['attention' => attention($n, 'Meeting note to sort', 'Meeting notes to sort', '/meetings?tab=sort', 'message', 'Pick the client or project'), 'html' => '<div class="card"><div class="card-head"><h3>Meeting notes to sort</h3><span class="pill pill-lemon">'.$n.'</span></div><p class="small muted">Notes arrived without a clear client or project. Pick where they belong.</p><a class="btn sm soft" href="'.e(url('/meetings?tab=sort')).'">'.icon('message', 'sm').' Open meetings</a></div>']; }],
   ],
   'search' => static function (string $q, array $u): array {
     if (!feature_on('meetings') || !Core\Gate::allows('meetings.use', $u)) { return []; }
