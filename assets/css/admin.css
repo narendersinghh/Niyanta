@@ -44,6 +44,7 @@
 .save-bar.dirty .sb-dot{background:var(--lemon);box-shadow:0 0 0 4px var(--lemon-s)}
 .info-card{display:flex;gap:14px;align-items:flex-start}
 .info-card h4{margin:2px 0 4px}
+.info-card .grow{min-width:0}.info-card code{overflow-wrap:anywhere}
 .info-card a{color:var(--primary);font-weight:600}
 .info-card .steps-list{padding-left:1.1rem;gap:4px}
 .mini-stats .tile{min-height:104px}

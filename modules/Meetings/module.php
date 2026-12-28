@@ -1,16 +1,17 @@
 <?php
-use Modules\Meetings\Controllers\{MeetingController, PlanController};
-use Modules\Meetings\Services\{Inbox, MeetingAccess, MeetingService, Notetakers, Summarizer};
+use Modules\Meetings\Controllers\{GoogleController, MeetingController, PlanController};
+use Modules\Meetings\Services\{GoogleCalendar, Inbox, MeetingAccess, MeetingService, Notetakers, Schedule, Summarizer, Upcoming};
 
 return [
   'key' => 'meetings', 'name' => 'Meeting notes & AI summaries', 'icon' => 'message', 'order' => 12, 'version' => '1.0.0', 'requires' => ['crm'],
   'description' => 'Meeting transcripts and notes from any platform (upload, notes inbox, Fireflies, Fathom, tl;dv) become client logs, summarised by Goraiya. Never records audio.',
   'permissions' => [
-    'meetings.use' => ['label' => 'Upload meeting transcripts, sort them and see meetings of their clients, projects and team', 'roles' => ['manager']],
+    'meetings.use' => ['label' => 'Schedule meetings, upload transcripts, sort them and see meetings of their clients, projects and team', 'roles' => ['manager']],
     'meetings.manage' => ['label' => 'See every meeting incl. the unmatched notes inbox and check the inbox', 'roles' => []],
   ],
   'nav' => [
     ['label' => 'Meetings', 'icon' => 'message', 'color' => '#7C5CFF', 'url' => '/meetings', 'perm' => 'meetings.use', 'feature' => 'meetings', 'section' => 'clients', 'order' => 2],
+    ['label' => 'My meetings', 'icon' => 'calendar', 'color' => '#7C5CFF', 'url' => '/meetings/my', 'hide_if' => 'meetings.use', 'feature' => 'meetings', 'section' => 'work', 'order' => 60],
   ],
   'routes' => function (Core\Router $r): void {
     $u = 'meetings.use';
@@ -30,6 +31,14 @@ return [
     $r->post('/meetings/new', [PlanController::class, 'store'], ['perm' => $u, 'throttle' => [40, 300]]);
     /* attendees without meetings.use still open the meeting they were invited to (checked in the controller) */
     $r->get('/meetings/event/{id}', [PlanController::class, 'show'], ['feature' => 'meetings']);
+    /* invitations, own meetings and the own Google Calendar are for every member (record checks in the controllers) */
+    $r->get('/meetings/my', [PlanController::class, 'mine'], ['feature' => 'meetings']);
+    $r->post('/meetings/event/{id}/respond', [PlanController::class, 'respond'], ['feature' => 'meetings', 'throttle' => [60, 300]]);
+    $r->get('/meetings/google/connect', [GoogleController::class, 'connect'], ['feature' => 'meetings', 'throttle' => [40, 300]]);
+    $r->get('/meetings/google/callback', [GoogleController::class, 'callback'], ['feature' => 'meetings', 'throttle' => [40, 300]]);
+    $r->post('/meetings/google/refresh', [GoogleController::class, 'refresh'], ['feature' => 'meetings', 'throttle' => [20, 300]]);
+    $r->post('/meetings/google/disconnect', [GoogleController::class, 'disconnect'], ['feature' => 'meetings', 'throttle' => [40, 300]]);
+    $r->post('/meetings/event/{id}/google', [PlanController::class, 'google'], ['perm' => $u, 'throttle' => [20, 300]]);
     $r->post('/meetings/event/{id}', [PlanController::class, 'update'], $u);
     $r->post('/meetings/event/{id}/cancel', [PlanController::class, 'cancel'], $u);
     $r->post('/meetings/event/{id}/notes', [PlanController::class, 'notes'], ['perm' => $u, 'throttle' => [30, 300]]);
@@ -41,6 +50,9 @@ return [
     $r->post('/meetings/{id}/delete', [MeetingController::class, 'destroy'], $u);
   },
   'widgets' => [
+    /* the next meeting above everything else; without one a quiet line further down */
+    ['zone' => 'top', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string => Upcoming::widget($u, true)],
+    ['zone' => 'main', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string => Upcoming::widget($u, false)],
     ['zone' => 'side', 'order' => 22, 'perm' => 'meetings.use', 'feature' => 'meetings', 'render' => static function (array $u): string {
       [$w, $p] = MeetingAccess::scope($u, 'mt');
       $n = (int) Core\DB::value("SELECT COUNT(*) FROM meeting_transcripts mt WHERE mt.status='to_sort' AND $w", $p);
@@ -55,6 +67,8 @@ return [
   'cron' => [
     'inbox' => ['feature' => 'meetings', 'every' => 5, 'run' => static fn (): string => Inbox::configured() ? Inbox::run() : 'inbox not configured'],
     'notetakers' => ['feature' => 'meetings', 'every' => 5, 'run' => static fn (): string => Notetakers::syncAll()],
+    'reminders' => ['feature' => 'meetings', 'every' => 5, 'run' => static fn (): string => Schedule::remind()],
+    'google' => ['feature' => 'meetings', 'every' => 5, 'run' => static fn (): string => GoogleCalendar::run()],
     'summaries' => ['feature' => 'meetings', 'every' => 1, 'run' => static fn (): string => Summarizer::runQueue()],
     'retention' => ['feature' => 'meetings', 'daily' => '03:40', 'run' => static fn (): string => MeetingService::retention()],
   ],
