@@ -164,11 +164,12 @@ addEventListener("popstate",()=>{const m=location.pathname.match(/\/notes\/(\d+)
 /* leaving the page: the copy in this browser is written first, then the last change is sent without waiting for an answer */
 const unsent=()=>{if(cur)capture();return[...all].filter(n=>n.dirty&&(n.id||!blank(n)))},
 bye=()=>unsent().forEach(n=>{if(n.tok&&!n.prev.includes(n.tok))n.prev=[...n.prev,n.tok];if(n.stop||n.clash)return keep(n,"",1);const tok=rnd().slice(0,20),b=new FormData(),o={_token:N.csrf,uid,title:n.t,body:n.h,tok,bye:1,...(n.id?{rev:n.rev,prev:n.prev.join(",")}:{ckey:n.key,color:n.color||""})};if(n.id)n.prev=[...n.prev,tok].slice(-8);keep(n,tok,1);for(const k in o)b.append(k,o[k]);try{navigator.sendBeacon(N.url(n.id?"notes/"+n.id:"notes"),b)}catch(e){}});
-addEventListener("pagehide",bye);d.addEventListener("visibilitychange",()=>{if(!d.hidden)return look();unsent().forEach(n=>{keep(n);push(n)})});
+/* browsers report "hidden" after pagehide as well: by then everything is done */
+let left=false;addEventListener("pagehide",()=>{left=true;bye()});d.addEventListener("visibilitychange",()=>{if(!d.hidden)return look();if(left)return;unsent().forEach(n=>{keep(n);push(n)})});
 /* back from the browser's page cache: the page is alive again */
-addEventListener("pageshow",e=>{if(!e.persisted)return;all.forEach(n=>{if(n.dirty){keep(n);push(n)}});looked=0;look()});
+addEventListener("pageshow",e=>{if(!e.persisted)return;left=false;all.forEach(n=>{if(n.dirty){keep(n);push(n)}});looked=0;look()});
 /* only ask when leaving could really cost something: no copy possible, no connection, or too long for the last-moment save */
-addEventListener("beforeunload",e=>{if(!unsent().filter(n=>{const k=keep(n);if(n.stop||n.clash)return!k;push(n);return!k||n.tries||n.h.length>3e4}).length)return;e.preventDefault();e.returnValue=""});
+addEventListener("beforeunload",e=>{if(!unsent().filter(n=>{const k=keep(n);if(n.stop||n.clash)return!k;if(k&&!n.tries&&n.h.length<3e4)return false;push(n);return true}).length)return;e.preventDefault();e.returnValue=""});
 /* copies left from an earlier visit (offline, closed too early): send them now, a changed note asks when it is opened */
 let flushing=false;const flush=async()=>{if(flushing)return;flushing=true;try{const live=await alive(),save=(l,id,rev,tok)=>N.req("notes/"+id,{body:{uid,title:l.t,body:l.h,rev,tok,last:l.last||"",prev:(l.prev||[]).join(",")}}),make=(l,ckey)=>N.req("notes",{body:{uid,title:l.t,body:l.h,ckey,color:l.c||""}});
 for(const l of copies(live)){const{k,...c}=l,tok=rnd().slice(0,20);if(l.id&&cur&&cur.id===l.id){rest(cur);continue}if(l.id&&[...all].some(n=>n.id===l.id))continue;

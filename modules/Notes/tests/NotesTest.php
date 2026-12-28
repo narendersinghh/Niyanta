@@ -135,6 +135,7 @@ return [
     $f = nt_fx(); $n = nt_new($f['a'], 'Bye'); $u = '/notes/'.$n['id'];
     nt_ok($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>last words</p>', 'rev' => 1, 'tok' => 'byetoken1', 'bye' => 1]); nt_ok($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>from the phone</p>', 'rev' => 2, 'tok' => 'phone0001']);
     assert_eq(['byetoken1'], nt_ok($f['a'], 'GET', $u)['note']['toks']); assert_eq(3, nt_ok($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>last words</p>', 'rev' => 1, 'last' => 'byetoken1'])['rev']);
+    nt_ok($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>from the phone</p>', 'rev' => 2, 'tok' => 'byetoken2', 'bye' => 1]); assert_eq(['byetoken1', 'byetoken2'], nt_ok($f['a'], 'GET', $u)['note']['toks'], 'same text again: remembered, no new revision');
     assert_eq('<p>from the phone</p>', DB::value('SELECT body_html FROM notes WHERE id=?', [$n['id']])); assert_eq(409, nt_req($f['a'], 'POST', $u, ['title' => 'Bye', 'body' => '<p>last words</p>', 'rev' => 1, 'last' => 'neverseen'])[0]); },
 
   'notifications never store a title, text or message; the bell shows them to the person only' => function () {

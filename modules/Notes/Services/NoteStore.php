@@ -38,6 +38,8 @@ final class NoteStore {
 
   private static function tok(string $t): ?string { return preg_match('/^[a-z0-9]{6,24}$/', $t) ? $t : null; }
 
+  private static function left(array $n, string $tok): string { return implode(',', array_slice([...array_filter(explode(',', $n['left_toks'])), $tok], -8)); }
+
   /**
    * Autosave. $base = the revision the editor started from; $tok marks this save, $prev lists the editor's saves whose answer never arrived.
    * Returns ['ok' => true, rev, ...] or ['ok' => false] when somebody else (or another tab) changed the note meanwhile: nothing is overwritten.
@@ -52,7 +54,7 @@ final class NoteStore {
     if (!$same) {
       $now = self::now(); $age = time() - strtotime($n['versioned_at']);
       $keep = trim($n['title'].$n['body_html']) !== '' && ($snap || $age >= self::SNAP || ($age >= 60 && $n['edited_by'] !== null && (int) $n['edited_by'] !== $uid) || self::wiped($n, $d));
-      $tok = self::tok($tok); if ($bye && $tok) { $d['left_toks'] = implode(',', array_slice([...array_filter(explode(',', $n['left_toks'])), $tok], -8)); }
+      $tok = self::tok($tok); if ($bye && $tok) { $d['left_toks'] = self::left($n, $tok); }
       $done = DB::transaction(static function () use ($n, $id, $rev, $uid, $d, $now, $keep, $tok): bool {
         if (!DB::update('notes', $d + ['rev' => $rev + 1, 'save_tok' => $tok, 'edited_by' => $uid, 'updated_at' => $now] + ($n['mine'] ? ['seen_rev' => $rev + 1] : []) + ($keep ? ['versioned_at' => $now] : []), 'id=? AND rev=?', [$id, $rev])) { return false; }
         if (!$n['mine']) { DB::update('note_shares', ['seen_rev' => $rev + 1, 'seen_at' => $now], 'note_id=? AND user_id=?', [$id, $uid]); }
@@ -60,6 +62,8 @@ final class NoteStore {
         return true; });
       if (!$done) { return ['ok' => false]; }
       $rev++; }
+    /* the same text came just before (a save already on its way when the page closed): only remember this one arrived */
+    elseif ($bye && self::tok($tok)) { DB::update('notes', ['left_toks' => self::left($n, $tok)], 'id=?', [$id]); }
     [$h, $x] = Notes::heading($d['title'], $d['excerpt']);
     return ['ok' => true, 'id' => $id, 'rev' => $rev, 'heading' => $h, 'excerpt' => $x, 'checks' => $d['checks_total'] ? $d['checks_done'].'/'.$d['checks_total'] : '', 'ago' => 'just now']; }
 
