@@ -6,7 +6,7 @@ use Core\{Audit, DB, Notify, ValidationException, Validator};
 final class Clients {
   /** Active users who may be account managers: manager / super admin roles or anyone holding crm.clients.manage. */
   public static function managerCandidates(): array {
-    return DB::pairs("SELECT u.id, u.name FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN role_permissions rp ON rp.role_id=r.id AND rp.permission='crm.clients.manage' WHERE u.status='active' AND (r.slug IN ('super_admin','manager') OR rp.permission IS NOT NULL) GROUP BY u.id, u.name ORDER BY u.name"); }
+    return DB::pairs("SELECT u.id, u.name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.status='active' AND (r.slug='manager' OR ".\Core\Gate::holdsSql().') ORDER BY u.name', ['crm.clients.manage']); }
 
   /** Validated [client columns, tag names, manager ids] from form input ($in['tags'] comma separated, $in['managers'] user ids). */
   public static function input(array $u, array $in): array {

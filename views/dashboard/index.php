@@ -14,6 +14,7 @@ $quick = array_filter([
   </div>
   <?= illus('dashboard-hero') ?>
 </section>
+<?php foreach ($widgets['top'] ?? [] as $w): ?><div class="mb"><?= $w['html'] ?></div><?php endforeach ?>
 <?php if ($widgets['kpis']): ?><div class="grid g4 mb kpi-row"><?php foreach ($widgets['kpis'] as $w): ?><?= $w['html'] ?><?php endforeach ?></div><?php endif ?>
 <div class="grid g-side">
   <div class="stack"><?php foreach ($widgets['main'] as $w): ?><?= $w['html'] ?><?php endforeach ?>

@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Admin\Controllers;
-use Core\{Storage, Audit, Auth, Controller, DB, Mailer, Modules, Response};
+use Core\{Storage, Audit, Auth, Controller, DB, Gate, Mailer, Modules, Response};
 
 /** User management. HR may manage non-admin users; only a Super Admin can create or edit Super Admins. */
 final class UserController extends Controller {
@@ -9,18 +9,18 @@ final class UserController extends Controller {
     $sql = 'SELECT u.id, u.name, u.email, u.phone, u.status, u.failed_logins, u.locked_until, u.avatar, u.designation, u.department, u.last_login_at, r.name AS role_name, r.slug AS role_slug, m.name AS manager_name FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN users m ON m.id=u.manager_id WHERE 1=1';
     $p = [];
     if ($q !== '') { $sql .= ' AND (u.name LIKE ? OR u.email LIKE ? OR u.employee_code LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q)); }
-    if ($role) { $sql .= ' AND u.role_id=?'; $p[] = $role; }
+    if ($role) { $sql .= ' AND '.Gate::roleSql('u', '?'); array_push($p, $role, $role); }
     if (in_array($status, ['active', 'inactive', 'invited'], true)) { $sql .= ' AND u.status=?'; $p[] = $status; }
     $page = DB::paginate($sql.' ORDER BY u.status=\'active\' DESC, u.name', $p, 20);
-    $roleStats = DB::all("SELECT r.id, r.name, r.slug, COUNT(u.id) AS n FROM roles r LEFT JOIN users u ON u.role_id=r.id AND u.status<>'inactive' GROUP BY r.id, r.name, r.slug ORDER BY r.id");
-    return $this->view('admin::users/index', ['title' => 'Users', 'p' => $page, 'roles' => array_column($roleStats, 'name', 'id'), 'roleStats' => $roleStats, 'f' => ['q' => $q, 'role' => $role, 'status' => $status], 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js']]); }
+    $roleStats = DB::all("SELECT r.id, r.name, r.slug, COUNT(u.id) AS n FROM roles r LEFT JOIN users u ON u.status<>'inactive' AND ".Gate::roleSql()." GROUP BY r.id, r.name, r.slug ORDER BY r.id");
+    return $this->view('admin::users/index', ['title' => 'Users', 'p' => $page, 'roles' => array_column($roleStats, 'name', 'id'), 'roleStats' => $roleStats, 'total' => (int) DB::value("SELECT COUNT(*) FROM users WHERE status<>'inactive'"), 'f' => ['q' => $q, 'role' => $role, 'status' => $status], 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js']]); }
 
-  public function create(): Response { return $this->view('admin::users/form', ['title' => 'Add user', 'u' => ['id' => null, 'status' => 'active', 'role_id' => null, 'manager_id' => null], 'styles' => ['css/admin.css']] + $this->lookups()); }
+  public function create(): Response { return $this->view('admin::users/form', ['title' => 'Add user', 'u' => ['id' => null, 'status' => 'active', 'role_id' => null, 'manager_id' => null], 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'extra' => []] + $this->lookups()); }
 
   public function edit(int $id): Response {
     $u = $this->findOr404('users', $id);
     $this->guardTarget($u);
-    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'hrLinks' => $this->hrLinks($id)] + $this->lookups()); }
+    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'extra' => array_keys(Gate::extraRoles($id)), 'hrLinks' => $this->hrLinks($id)] + $this->lookups()); }
 
   /** Account | HR profile | Work & pay tab bar: only the pages the viewer can open. */
   private function hrLinks(int $id): array {
@@ -32,7 +32,7 @@ final class UserController extends Controller {
 
   private function lookups(): array {
     $roles = Auth::isSuperAdmin() ? DB::pairs('SELECT id, name FROM roles ORDER BY id') : DB::pairs("SELECT id, name FROM roles WHERE slug<>'super_admin' ORDER BY id");
-    return ['roles' => $roles, 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name")]; }
+    return ['roles' => $roles, 'saRole' => (int) DB::value("SELECT id FROM roles WHERE slug='super_admin'"), 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name")]; }
 
   private function guardTarget(?array $u, ?int $roleId = null): void {
     if (Auth::isSuperAdmin()) { return; }
@@ -43,6 +43,9 @@ final class UserController extends Controller {
     return ['name' => 'required|max:150', 'email' => 'required|email|max:190|unique:users,email'.($id ? ",$id" : ''), 'phone' => 'nullable|phone', 'whatsapp' => 'nullable|phone', 'role_id' => 'required|integer|exists:roles,id', 'status' => 'required|in:active,inactive',
       'designation' => 'nullable|max:120', 'department' => 'nullable|max:120', 'manager_id' => 'nullable|integer|exists:users,id', 'employee_code' => 'nullable|max:40|unique:users,employee_code'.($id ? ",$id" : ''), 'joined_on' => 'nullable|date']; }
 
+  /** Ticked extra roles, or null when the form did not send them. */
+  private function extra(): ?array { return $this->request->input('extra_roles') === null ? null : array_map('intval', $this->request->arr('extra_roles')); }
+
   public function store(): Response {
     $d = $this->validate($this->rules(null), ['role_id' => 'Role', 'manager_id' => 'Reporting manager', 'whatsapp' => 'WhatsApp number']);
     $this->guardTarget(null, (int) $d['role_id']);
@@ -51,8 +54,9 @@ final class UserController extends Controller {
     if (!$invite && ($e = Auth::validatePassword($pass))) { throw new \Core\ValidationException(['password' => $e]); }
     $now = date('Y-m-d H:i:s');
     $id = DB::insert('users', $d + ['password_hash' => Auth::hash($invite ? bin2hex(random_bytes(24)) : $pass), 'created_at' => $now, 'updated_at' => $now]);
+    Gate::setExtraRoles($id, (int) $d['role_id'], $this->extra() ?? []);
     if ($invite) { $this->sendInvite($id); }
-    Audit::log('user.create', 'user', $id, ['role_id' => $d['role_id'], 'invited' => $invite]);
+    Audit::log('user.create', 'user', $id, ['role_id' => $d['role_id'], 'extra_roles' => array_keys(Gate::extraRoles($id)), 'invited' => $invite]);
     $this->flash($invite ? 'User created and invitation email queued.' : 'User created.');
     return $this->redirect('/admin/users'); }
 
@@ -61,6 +65,8 @@ final class UserController extends Controller {
     $d = $this->validate($this->rules($id), ['role_id' => 'Role', 'manager_id' => 'Reporting manager', 'whatsapp' => 'WhatsApp number']);
     $this->guardTarget($u, (int) $d['role_id']);
     if ($id === Auth::id() && ((int) $d['role_id'] !== (int) $u['role_id'] || $d['status'] !== 'active')) { $this->abort(422, 'You cannot change your own role or deactivate yourself.'); }
+    $extra = $this->extra();
+    if ($id === Auth::id() && $extra !== null && !Auth::isSuperAdmin() && array_values(array_diff($extra, [0, (int) $u['role_id']])) != array_keys(Gate::extraRoles($id))) { $this->abort(422, 'You cannot change your own roles.'); }
     if ((int) $d['manager_id'] === $id) { $d['manager_id'] = null; }
     $pass = (string) $this->request->input('password', '');
     if ($pass !== '') {
@@ -69,7 +75,8 @@ final class UserController extends Controller {
     DB::update('users', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     if ($pass !== '' || $d['status'] !== 'active' || (int) $d['role_id'] !== (int) $u['role_id']) { Auth::bumpSessions($id); }
     if ($pass !== '') { Auth::revokeDevices($id); }
-    Audit::log('user.update', 'user', $id, ['changed' => array_keys(array_diff_assoc(array_map('strval', array_intersect_key($d, $u)), array_map('strval', array_intersect_key($u, $d))))]);
+    $roles = $extra === null && (int) $d['role_id'] === (int) $u['role_id'] ? false : Gate::setExtraRoles($id, (int) $d['role_id'], $extra ?? array_keys(Gate::extraRoles($id)));
+    Audit::log('user.update', 'user', $id, ($roles ? ['extra_roles' => array_keys(Gate::extraRoles($id))] : []) + ['changed' => array_keys(array_diff_assoc(array_map('strval', array_intersect_key($d, $u)), array_map('strval', array_intersect_key($u, $d))))]);
     $this->flash('User updated.');
     return $this->redirect('/admin/users'); }
 

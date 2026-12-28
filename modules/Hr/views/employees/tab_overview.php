@@ -9,7 +9,7 @@ $oh = current(array_filter($balances, static fn ($b) => $b['code'] === LS::OPTIO
       <dl class="kv">
         <dt>Work email</dt><dd><?= e($emp['email']) ?></dd>
         <dt>Phone</dt><dd><?= $kv($emp['phone']) ?></dd>
-        <dt>Role</dt><dd><?= e($emp['role_name']) ?></dd>
+        <dt>Role</dt><dd><?= e(\Core\Gate::roleNames($emp)) ?></dd>
         <dt>Department</dt><dd><?= $kv($emp['department']) ?></dd>
         <dt>Designation</dt><dd><?= $kv($emp['designation']) ?></dd>
         <dt>Employment type</dt><dd><?= e($types[$prof['employment_type'] ?? 'full_time'] ?? '-') ?></dd>
