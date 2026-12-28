@@ -70,7 +70,7 @@ return [
     $fid = DB::insert('files', ['module' => 'hr', 'entity_type' => 'company_doc', 'entity_id' => $id, 'category' => 'doc_image', 'disk_path' => 'x/none.png', 'original_name' => 'none.png', 'mime' => 'image/png', 'size' => 1, 'uploaded_by' => $hr, 'created_at' => date('Y-m-d H:i:s')]);
     $cb = Modules::get('hr')['file_access']['company_doc']; $f = DB::find('files', $fid);
     assert_true(!$cb(cdoc_user($emp), $id, $f, 'view') && $cb(cdoc_user($hr), $id, $f, 'view'), 'images of a draft');
-    CompanyDocs::saveDraft(CompanyDocs::find($id, true), ['title' => 'Quokka secret plan', 'category' => 'policy'], '<p>Wombat inside <img src="/files/'.$fid.'/view" alt="pic"></p>', 1, true, $hr); CompanyDocs::publish(CompanyDocs::find($id, true), [], $hr);
+    CompanyDocs::saveDraft(CompanyDocs::find($id, true), ['title' => 'Quokka secret plan', 'category' => 'policy'], '<p>Wombat inside <img src="'.url('/files/'.$fid.'/view').'" alt="pic"></p>', 1, true, $hr); CompanyDocs::publish(CompanyDocs::find($id, true), [], $hr);
     assert_true($cb(cdoc_user($emp), $id, $f, 'view') && !$cb(cdoc_user($emp), $id, $f, 'delete'), 'images of the published text');
     assert_eq(200, http('GET', "/hr/documents/$id")->status(), 'readable once published');
     assert_true(str_contains(json_encode($search('Wombat', cdoc_user($emp))), 'secret plan'), 'found by its text'); assert_true(str_contains($tool('Wombat'), 'Wombat inside'), 'the assistant can read it'); },

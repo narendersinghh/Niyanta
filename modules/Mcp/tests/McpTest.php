@@ -101,8 +101,10 @@ return [
     $as = json_decode(http('GET', '/.well-known/oauth-authorization-server')->body(), true);
     assert_eq(['S256'], $as['code_challenge_methods_supported']); },
 
-  'tokens: hashed, revoked and expired tokens stop working' => function () {
+  'tokens: hashed, revoked and expired tokens stop working; only Super Admins connect' => function () {
     $f = mcp_fx();
+    [$no] = Tokens::createPat($f['out'], 'Employee', 30); assert_eq(null, Tokens::user($no, '1.2.3.4'), 'an employee cannot connect');
+    $role = DB::value('SELECT role_id FROM users WHERE id=?', [$f['out']]); DB::query("UPDATE users SET role_id=(SELECT id FROM roles WHERE slug='super_admin') WHERE id=?", [$f['out']]);
     [$plain, $id] = Tokens::createPat($f['out'], 'Laptop', 30);
     assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM mcp_tokens WHERE token_hash=? OR name=?', [$plain, $plain]), 'plain value never stored');
     assert_true(Tokens::user($plain, '1.2.3.4') !== null, 'works');
@@ -114,7 +116,7 @@ return [
     DB::update('users', ['status' => 'inactive'], 'id=?', [$f['out']]);
     [$p3] = Tokens::createPat($f['out'], 'Again', 30);
     assert_eq(null, Tokens::user($p3, '1.2.3.4'), 'inactive user');
-    DB::update('users', ['status' => 'active'], 'id=?', [$f['out']]); },
+    DB::update('users', ['status' => 'active', 'role_id' => $role], 'id=?', [$f['out']]); },
 
   'tools/list follows permissions; read tool works' => function () {
     $f = mcp_fx();

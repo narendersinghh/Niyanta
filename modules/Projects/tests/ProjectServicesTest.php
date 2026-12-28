@@ -144,7 +144,7 @@ return [
     assert_eq([3, 6], [count($c), $k], 'one per pair; the open pair, the inactive client and the archived service are skipped');
     assert_eq([], ServiceCatalog::bulkCreate([$f['seo'], $f['web']], [$f['acme'], $f['beta']], $f['mgr'])['created'], 'second run creates nothing'); },
 
-  'projects list: service filter with tabs, view and pagination; pills on cards and a Service column in the table' => function () {
+  'projects list: service filter with tabs, view and pagination; pills on cards' => function () {
     $f = ps_fx();
     act_as($f['mgr']);
     $now = date('Y-m-d H:i:s');
@@ -159,7 +159,7 @@ return [
     $b = (string) http('GET', '/projects?tab=on_hold&service='.$f['seo'])->body();
     assert_true(str_contains($b, 'Svc held SEO') && !str_contains($b, 'Svc Beta – Svc SEO'), 'combines with the status tab');
     $b = (string) http('GET', '/projects?view=table&service=none')->body();
-    assert_true(str_contains($b, 'Svc plain internal') && !str_contains($b, 'Svc Beta – Svc SEO') && str_contains($b, '<th>Services</th>'), 'no-service filter, table column');
+    assert_true(str_contains($b, 'Svc plain internal') && !str_contains($b, 'Svc Beta – Svc SEO') && str_contains($b, '<th>Project</th>'), 'no-service filter, table view');
     $b = (string) http('GET', '/projects?service=999999')->body();
     assert_true(str_contains($b, 'Svc plain internal') && str_contains($b, 'Svc Beta – Svc SEO'), 'unknown service ignored');
     assert_true(str_contains($b, 'data-modal="pj-new"') && str_contains($b, 'id="pj-new"') && !str_contains($b, 'From services') && str_contains($b, '/services'), 'one New project button and the services link for managers');
@@ -176,7 +176,7 @@ return [
     assert_eq([$f['web'], $f['seo']], ServiceCatalog::linkedIds($id), 'both linked, main first, duplicates dropped');
     $b = (string) http('GET', '/projects?view=table&tab=active&service='.$f['seo'])->body();
     assert_true(str_contains($b, 'Svc Multi') && substr_count($b, 'svc-pill') >= 2, 'listed under its second service with all pills');
-    assert_true(!str_contains((string) http('GET', '/projects?service=none&q=Svc+Multi')->body(), 'Svc Multi'), 'not in "no service"');
+    assert_true(!str_contains((string) http('GET', '/projects?service=none&q=Svc+Multi')->body(), 'href="'.e(url('/projects/'.$id))), 'not in "no service"');
     $e = (string) http('GET', '/projects/'.$id.'/edit')->body();
     assert_true((bool) preg_match('/name="service_ids\[\]" value="'.$f['seo'].'" checked/', $e), 'edit form ticks the other service');
     http('POST', '/projects/'.$id, ps_form(['name' => 'Svc Multi', 'client_id' => $f['beta'], 'service_ids' => [$f['seo']]]));

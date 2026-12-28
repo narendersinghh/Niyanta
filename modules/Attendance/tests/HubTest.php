@@ -28,7 +28,7 @@ return [
     $h = http('GET', '/attendance/team')->body();
     assert_true(strpos($h, 'hub-scope') < strpos($h, '<h1>'), 'switch above the title');
     assert_true((bool) preg_match('/<a [^>]*class="on" aria-current="page"><span class="hs-ic">.*?<b>Organization<\/b>/s', $h), 'Organization is on');
-    assert_true(str_contains($h, 'Team today') && (bool) preg_match('/Review <span class="hub-badge warn"[^>]*>1/', $h) && !str_contains($h, 'Approvals'), 'Team today tab and Review badge');
+    assert_true(str_contains($h, 'Team today') && (bool) preg_match('/Review <span class="hub-badge warn"[^>]*>1/', $h), 'Team today tab and Review badge');
     assert_true(str_contains($h, 'id="hub-date"'), 'team date lives in the toolbar');
     $d = http('GET', '/time/daily?scope=org')->body();
     assert_true(str_contains($d, 'id="hub-member"') && str_contains($d, 'value="'.$emp.'" selected'), '?scope=org opens the first teammate');

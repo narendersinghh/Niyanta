@@ -14,8 +14,8 @@ return [
     $hr = make_user('hr', 'hr@featsw.test');
     $emp = make_user('employee', 'emp@featsw.test', ['joined_on' => '2030-01-01']);
     DB::insert('compensations', ['user_id' => $emp, 'pay_type' => 'monthly', 'amount' => 30000, 'effective_from' => '2030-01-01', 'created_at' => date('Y-m-d H:i:s')]);
-    $claim = DB::insert('reimbursements', ['user_id' => $emp, 'title' => 'Taxi to client', 'amount' => 750, 'expense_date' => '2034-03-05', 'status' => 'approved', 'created_at' => date('Y-m-d H:i:s')]);
-    DB::insert('reimbursements', ['user_id' => $emp, 'title' => 'Pending lunch claim', 'amount' => 300, 'expense_date' => '2034-03-06', 'status' => 'pending', 'created_at' => date('Y-m-d H:i:s')]);
+    $claim = DB::insert('reimbursements', ['user_id' => $emp, 'title' => 'Taxi to client', 'amount' => 750, 'expense_date' => '2036-05-05', 'status' => 'approved', 'created_at' => date('Y-m-d H:i:s')]);
+    DB::insert('reimbursements', ['user_id' => $emp, 'title' => 'Pending lunch claim', 'amount' => 300, 'expense_date' => '2036-05-06', 'status' => 'pending', 'created_at' => date('Y-m-d H:i:s')]);
     act_as($hr);
     assert_true(str_contains(http('GET', '/')->body(), 'Pending reimbursements'), 'widget shown while on');
     assert_eq('Payroll & reimbursements', SettingsSchema::tabs()['payroll'][0]);
@@ -25,7 +25,7 @@ return [
       assert_true(!str_contains($dash, 'Pending reimbursements') && !str_contains($dash, '/reimbursements'), 'widget and links hidden');
       assert_true(!str_contains(http('GET', '/payroll')->body(), '/reimbursements'), 'payroll runs page has no claim tile');
       assert_eq('Payroll', SettingsSchema::tabs()['payroll'][0]);
-      $run = DB::insert('payroll_runs', ['period_month' => '2034-03-01', 'status' => 'draft', 'created_at' => date('Y-m-d H:i:s')]);
+      $run = DB::insert('payroll_runs', ['period_month' => '2036-05-01', 'status' => 'draft', 'created_at' => date('Y-m-d H:i:s')]);
       PayrollService::generate($run);
       $slip = DB::first('SELECT id, reimbursement_total FROM payslips WHERE run_id=? AND user_id=?', [$run, $emp]);
       assert_eq(0.0, (float) $slip['reimbursement_total'], 'approved claim not paid while the feature is off');
@@ -40,7 +40,7 @@ return [
     with_off(['feature:payroll'], function () {
       assert_eq('Reimbursements', SettingsSchema::tabs()['payroll'][0]);
       assert_eq([], SettingsSchema::fields('payroll'), 'payslip footer hidden without payroll'); });
-    $run = DB::insert('payroll_runs', ['period_month' => '2034-03-01', 'status' => 'draft', 'created_at' => date('Y-m-d H:i:s')]);
+    $run = DB::insert('payroll_runs', ['period_month' => '2036-05-01', 'status' => 'draft', 'created_at' => date('Y-m-d H:i:s')]);
     PayrollService::generate($run);
     assert_eq(750.0, (float) DB::value('SELECT reimbursement_total FROM payslips WHERE run_id=? AND user_id=?', [$run, $emp]), 'included again once switched back on');
     DB::delete('payroll_runs', 'id=?', [$run]); },

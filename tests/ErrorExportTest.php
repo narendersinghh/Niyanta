@@ -4,7 +4,7 @@ use Core\{DB, ErrorLog};
 /** Error logs download as a text file, with the page's filters; employees' Reimbursements page renders without warnings. */
 return [
   'error logs: Download .txt exports the filtered errors with their details, audit-logged; employees cannot' => function () {
-    ErrorLog::record('desktop', 'warning', 'updater: net::ERR_TEST_EXPORT', 'updater.js', 12, ['feed' => 'https://x.test/'], 'desktop:updater', '1.4.10');
+    ErrorLog::record('desktop', 'error', 'updater: TEST_EXPORT', 'updater.js', 12, ['feed' => 'https://x.test/'], 'desktop:updater', '1.4.10');
     ErrorLog::record('server', 'error', 'Other server failure for export', 'x.php', 3);
     $admin = (int) DB::value("SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.slug='super_admin' LIMIT 1");
     act_as($admin);
@@ -12,7 +12,7 @@ return [
     assert_true(str_contains($page, '/admin/audit/errors/export') && str_contains($page, 'Download .txt'), 'button on the page');
     $r = http('GET', '/admin/audit/errors/export?source=desktop&state=all');
     $t = $r->body();
-    assert_true(str_contains($t, 'updater: net::ERR_TEST_EXPORT') && str_contains($t, '"feed": "https://x.test/"') && str_contains($t, 'Version:') && !str_contains($t, 'Other server failure for export'), 'desktop errors only, with details');
+    assert_true(str_contains($t, 'updater: TEST_EXPORT') && str_contains($t, '"feed": "https://x.test/"') && str_contains($t, 'Version:') && !str_contains($t, 'Other server failure for export'), 'desktop errors only, with details');
     assert_true(str_contains((string) ($r->headers()['Content-Type'] ?? ''), 'text/plain') && str_contains((string) ($r->headers()['Content-Disposition'] ?? ''), '.txt'), 'a .txt download');
     assert_true((bool) DB::value("SELECT 1 FROM audit_logs WHERE action='error_log.export' LIMIT 1"), 'audit');
     $emp = make_user('employee', 'zz-export@unit.test', ['name' => 'Zz Export']);

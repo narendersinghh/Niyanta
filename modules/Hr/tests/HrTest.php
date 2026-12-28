@@ -6,6 +6,8 @@ use Modules\Hr\Services\{HrAccess, LeaveService};
 function hr_fixture(): array {
   static $f = null;
   if ($f) { return $f; }
+  /* managers do not approve leave by default; these tests cover a company that gives them the right (direct reports only) */
+  DB::query("INSERT IGNORE INTO role_permissions (role_id, permission) SELECT id, 'hr.leave.approve' FROM roles WHERE slug='manager'"); \Core\Gate::flush();
   $hr = make_user('hr', 'hr@hrunit.test'); $mgr = make_user('manager', 'mgr@hrunit.test');
   $emp = make_user('employee', 'emp@hrunit.test', ['manager_id' => $mgr]); $other = make_user('employee', 'other@hrunit.test');
   DB::insert('holidays', ['holiday_date' => '2031-03-03', 'name' => 'Unit Holiday', 'optional' => 0]);
@@ -48,6 +50,8 @@ return [
     $lop = (int) DB::value("SELECT id FROM leave_types WHERE paid=0 LIMIT 1");
     http('POST', '/hr/leave', ['leave_type_id' => $lop, 'start_date' => '2031-04-01', 'end_date' => '2031-04-30']);
     assert_eq(2, (int) DB::value('SELECT COUNT(*) FROM leave_requests WHERE user_id=?', [$emp]), 'unpaid allowed without balance'); },
+  'leave approval belongs to HR and Super Admins by default, not to managers' => function () { assert_eq(['hr'], Modules::get('hr')['permissions']['hr.leave.approve']['roles']); },
+
   'approval is scoped to direct reports and never self' => function () {
     ['emp' => $emp, 'mgr' => $mgr, 'other' => $other, 'hr' => $hr] = hr_fixture();
     $id = (int) DB::value("SELECT id FROM leave_requests WHERE user_id=? AND leave_type_id=? AND status='pending'", [$emp, hr_oh()]);

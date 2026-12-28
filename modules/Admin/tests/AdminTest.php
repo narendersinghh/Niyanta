@@ -47,7 +47,7 @@ return [
     $old = static fn (int $d) => date('Y-m-d H:i:s', strtotime("-$d days"));
     DB::query('DELETE FROM audit_logs'); DB::query('DELETE FROM cron_logs'); DB::query('DELETE FROM mail_queue');
     $uid = $GLOBALS['ADMIN_ID'];
-    DB::insertMany('audit_logs', [['user_id' => $uid, 'action' => 'unit.old', 'created_at' => $old(400)], ['user_id' => $uid, 'action' => 'unit.mid', 'created_at' => $old(40)], ['user_id' => $uid, 'action' => 'unit.new', 'created_at' => $old(1)]]);
+    DB::insertMany('audit_logs', [['user_id' => $uid, 'action' => 'unit.old', 'important' => 1, 'created_at' => $old(400)], ['user_id' => $uid, 'action' => 'unit.mid', 'important' => 1, 'created_at' => $old(40)], ['user_id' => $uid, 'action' => 'unit.new', 'important' => 1, 'created_at' => $old(1)]]);
     DB::insertMany('notifications', [['user_id' => $uid, 'title' => 'old read', 'read_at' => $old(100), 'created_at' => $old(100)], ['user_id' => $uid, 'title' => 'old unread', 'read_at' => null, 'created_at' => $old(100)]]);
     DB::insertMany('cron_logs', [['job' => 'x', 'status' => 'success', 'ran_at' => $old(45)], ['job' => 'x', 'status' => 'success', 'ran_at' => $old(2)]]);
     DB::insertMany('mail_queue', [['to_email' => 'a@b.c', 'subject' => 's', 'body_html' => 'b', 'status' => 'sent', 'created_at' => $old(50), 'sent_at' => $old(50)], ['to_email' => 'a@b.c', 'subject' => 's', 'body_html' => 'b', 'status' => 'failed', 'created_at' => $old(50), 'sent_at' => null], ['to_email' => 'a@b.c', 'subject' => 's', 'body_html' => 'b', 'status' => 'pending', 'created_at' => $old(50), 'sent_at' => null]]);
@@ -58,7 +58,7 @@ return [
     Settings::setMany(['retention.audit_days' => null, 'security.audit_retention_days' => '30']);
     assert_eq(1, Cron::prune()['audit'], 'legacy security.audit_retention_days still honoured');
     Settings::set('retention.audit_days', '0');
-    DB::insert('audit_logs', ['user_id' => $uid, 'action' => 'unit.ancient', 'created_at' => $old(5000)]);
+    DB::insert('audit_logs', ['user_id' => $uid, 'action' => 'unit.ancient', 'important' => 1, 'created_at' => $old(5000)]);
     assert_true(!isset(Cron::prune()['audit']), '0 keeps forever');
     assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM audit_logs WHERE action='unit.ancient'"));
     assert_true(str_starts_with(Cron::cleanup(), 'removed '), 'cleanup summary');

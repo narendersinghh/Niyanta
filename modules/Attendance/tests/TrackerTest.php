@@ -119,6 +119,7 @@ return [
   'a project picked in the first minute moves the young entry; a broken screenshot upload is asked for again' => function () {
     ['a' => $a, 't1' => $t1, 'emp' => $emp] = trk_fixture();
     $tok = trk_login();
+    DB::query('DELETE FROM attendance WHERE user_id=?', [$emp]); DB::query('DELETE FROM time_entries WHERE user_id=?', [$emp]);
     trk_api('POST', '/api/agent/day/start', ['project_id' => 0], $tok);
     trk_api('POST', '/api/agent/switch', ['project_id' => $a], $tok);
     [$code, $j] = trk_api('POST', '/api/agent/switch', ['project_id' => $a, 'task_id' => $t1], $tok);
@@ -379,6 +380,7 @@ return [
     assert_eq('in', AttendanceService::state(AttendanceService::today($emp))); },
 
   'heartbeats: a gap (app not running) stops the entry at its last heartbeat; a continuous offline stretch is kept' => function () {
+    \Core\Settings::set('attendance.offline_minutes', '1440');
     ['a' => $a, 'emp' => $emp] = trk_fixture();
     $tok = trk_login();
     DB::query('DELETE FROM attendance WHERE user_id=?', [$emp]); DB::query('DELETE FROM time_entries WHERE user_id=?', [$emp]);
@@ -396,7 +398,8 @@ return [
     assert_true($j['running'] === true, 'merged offline beats are one continuous stretch: '.json_encode($j));
     $hb = strtotime((string) DB::value('SELECT last_heartbeat_at FROM time_entries WHERE user_id=? AND is_running=1', [$emp]));
     assert_true(abs($hb - (time() - 60)) <= 2, 'last heartbeat = time of the beat, not of the upload');
-    assert_eq(100, (int) DB::value('SELECT idle_seconds FROM time_entries WHERE user_id=? AND is_running=1', [$emp])); },
+    assert_eq(100, (int) DB::value('SELECT idle_seconds FROM time_entries WHERE user_id=? AND is_running=1', [$emp]));
+    \Core\Settings::set('attendance.offline_minutes', null); },
 
   'idle is saved automatically: heartbeat idle_spans are recorded as auto, the legacy idle answer never discards' => function () {
     ['a' => $a, 'emp' => $emp] = trk_fixture();
@@ -568,6 +571,7 @@ return [
     assert_eq(date('Y-m-d H:i:s', $now - 2 * 3600), DB::value('SELECT ab.start_at FROM attendance_breaks ab JOIN attendance a ON a.id=ab.attendance_id WHERE a.user_id=?', [$emp]), 'the break starts at the real pause time'); },
 
   'tracker off: replaying an offline queue (resume with its old time, then the heartbeats) is not cut short by reads in between' => function () {
+    \Core\Settings::set('attendance.offline_minutes', '1440');
     ['a' => $a, 'emp' => $emp] = trk_fixture();
     $tok = trk_login();
     DB::query('DELETE FROM attendance WHERE user_id=?', [$emp]); DB::query('DELETE FROM attendance_breaks'); DB::query('DELETE FROM time_entries WHERE user_id=?', [$emp]);
@@ -584,9 +588,11 @@ return [
     TimeService::staleTimers();
     assert_eq(1, (int) DB::value('SELECT COUNT(*) FROM time_entries WHERE user_id=? AND is_running=1', [$emp]), 'nor does the cron');
     [, $j] = trk_api('POST', '/api/agent/heartbeat', ['active_seconds' => 1790, 'idle_seconds' => 0, 'at' => date('c', $now - 5)], $tok);
-    assert_true($j['running'] === true && abs($j['state']['running']['elapsed'] - 1800) <= 3, 'the queued heartbeat continues it: '.json_encode($j['state']['running'])); },
+    assert_true($j['running'] === true && abs($j['state']['running']['elapsed'] - 1800) <= 3, 'the queued heartbeat continues it: '.json_encode($j['state']['running']));
+    \Core\Settings::set('attendance.offline_minutes', null); },
 
   'tracker off: a merged offline heartbeat across midnight continues in the new day instead of stopping the entry' => function () {
+    \Core\Settings::set('attendance.offline_minutes', '1440');
     ['a' => $a, 'emp' => $emp] = trk_fixture();
     DB::query('DELETE FROM attendance WHERE user_id=?', [$emp]); DB::query('DELETE FROM time_entries WHERE user_id=?', [$emp]);
     $y = date('Y-m-d', strtotime('-1 day')); $now = time(); $hb = strtotime($y.' 23:50:00');
@@ -595,7 +601,8 @@ return [
     $r = TimeService::heartbeat($emp, $now - $hb - 30, 0, date('Y-m-d H:i:s', $now));
     assert_true($r !== null, 'still running');
     $rows = DB::all('SELECT started_at, ended_at, is_running FROM time_entries WHERE user_id=? ORDER BY started_at', [$emp]);
-    assert_true(count($rows) === 2 && $rows[0]['ended_at'] === date('Y-m-d 00:00:00') && $rows[1]['is_running'] == 1, 'split at midnight: '.json_encode($rows)); },
+    assert_true(count($rows) === 2 && $rows[0]['ended_at'] === date('Y-m-d 00:00:00') && $rows[1]['is_running'] == 1, 'split at midnight: '.json_encode($rows));
+    \Core\Settings::set('attendance.offline_minutes', null); },
 
   'tracker off: signing out (app or web) stops the entry of that device at the sign-out time' => function () {
     ['a' => $a, 'emp' => $emp] = trk_fixture();

@@ -7,6 +7,8 @@ use Modules\Hr\Services\{LeaveChanges, LeaveService};
 function lc_fx(): array {
   static $f = null;
   if ($f) { return $f; }
+  /* managers do not approve leave by default; these tests cover a company that gives them the right (direct reports only) */
+  DB::query("INSERT IGNORE INTO role_permissions (role_id, permission) SELECT id, 'hr.leave.approve' FROM roles WHERE slug='manager'"); \Core\Gate::flush();
   $hr = make_user('hr', 'hr@lc.test', ['name' => 'Hema LcHR']);
   $mgr = make_user('manager', 'mgr@lc.test', ['name' => 'Manu LcMgr']);
   $other = make_user('manager', 'other@lc.test', ['name' => 'Omar LcOther']);

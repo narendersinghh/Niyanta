@@ -24,11 +24,12 @@ function at_names(array $u): array { [, $b] = Server::handle(['jsonrpc' => '2.0'
 return [
   'listing: action tools for a super admin, hidden in read-only mode and when a feature is off' => function () {
     $u = at_as(at_fx()['adm']);
+    Core\Features::set('feature:meetings', true);
     $names = at_names($u);
     foreach (['create_project', 'create_client', 'update_client', 'create_milestone', 'create_quotation', 'send_invoice', 'create_todo', 'complete_todo', 'add_meeting', 'apply_leave', 'decide_leave'] as $t) { assert_true(in_array($t, $names, true), $t.' listed'); }
-    Core\Features::set('quotations', false);
+    Core\Features::set('feature:quotations', false);
     assert_true(!in_array('create_quotation', at_names($u), true), 'quotations off hides the tool');
-    Core\Features::set('quotations', true);
+    Core\Features::set('feature:quotations', true);
     Settings::set('mcp.mode', 'read');
     assert_true(!in_array('create_client', at_names($u), true), 'read-only hides writes');
     [$r, $err] = at_call($u, 'create_client', ['company' => 'Nope Ltd']);
