@@ -1,0 +1,86 @@
+/* Meetings: Join button, invitations, Google Calendar bar and the dashboard card. Loaded by Upcoming::assets() wherever these pieces are used, so it does not rely on meetings.css. */
+.mp-ic{width:34px;height:34px;border-radius:11px;flex:none;display:grid;place-items:center;background:var(--lav-s);color:var(--lav-d)}
+.mp-ic .ic{width:16px;height:16px}
+.mp-join{white-space:nowrap;flex:none}
+.mp-join.live{background:#0B8A6F;border-color:#0B8A6F;color:#fff;animation:mp-pulse 2s infinite}
+.mp-join.live:hover{background:#08765F;color:#fff}
+@keyframes mp-pulse{0%{box-shadow:0 0 0 0 rgba(20,170,135,.5)}70%{box-shadow:0 0 0 9px rgba(20,170,135,0)}100%{box-shadow:0 0 0 0 rgba(20,170,135,0)}}
+@media (prefers-reduced-motion:reduce){.mp-join.live{animation:none}}
+/* Going / Maybe / Can't */
+.mp-rsvp{display:inline-flex;margin:0;padding:3px;gap:2px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);flex:none}
+.mp-rsvp button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--muted);font:inherit;font-size:.82rem;font-weight:650;padding:7px 12px;border-radius:99px;cursor:pointer;white-space:nowrap}
+.mp-rsvp.sm button{font-size:.77rem;padding:5px 9px}
+.mp-rsvp .ic{width:12px;height:12px}
+.mp-rsvp button:hover{color:var(--text);background:var(--surface)}
+.mp-rsvp button.on.yes{background:var(--mint-s);color:var(--mint-d)}
+.mp-rsvp button.on.maybe{background:var(--lemon-s);color:var(--lemon-d)}
+.mp-rsvp button.on.no{background:var(--red-s);color:var(--red-d)}
+.mp-invite{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mp-invite .grow{flex:1 1 180px}
+.mp-sum{margin:0 0 8px;font-weight:600}
+.mp-url{display:flex;align-items:center;gap:4px}
+/* dashboard card */
+.mp-quiet{display:flex;align-items:center;gap:12px;padding:12px 16px;flex-wrap:wrap}
+.mp-quiet .grow{flex:1 1 180px;min-width:0}
+.mp-w .card-head{margin-bottom:12px}
+.mp-w-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+.mp-w-grid.one{grid-template-columns:minmax(0,1fr)}
+.mp-hero{border-radius:18px;padding:16px 18px;display:grid;gap:8px;min-width:0}
+.mp-hero.live{outline:2px solid #14AA87;outline-offset:2px}
+.mp-hero-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mp-rel{display:inline-flex;padding:4px 11px;border-radius:99px;background:var(--lemon-s);color:var(--lemon-d);font-size:.8rem;font-weight:750;font-variant-numeric:tabular-nums}
+.mp-hero.live .mp-rel{background:var(--mint-s);color:var(--mint-d)}
+.mp-tag{font-size:.78rem;color:var(--muted);font-weight:600}
+.mp-hero-t{margin:0;font-size:1.15rem;line-height:1.3;overflow-wrap:anywhere}
+.mp-hero-t a{color:inherit}
+.mp-hero-m{margin:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.83rem;color:var(--muted)}
+.mp-hero-m span{display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
+.mp-hero-m .ic{width:13px;height:13px;flex:none}
+.mp-faces{display:flex;align-items:center;gap:4px}
+.mp-faces small{color:var(--muted);font-weight:650;margin-left:2px}
+.mp-hero-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}
+.mp-list{list-style:none;margin:0;padding:0;display:grid}
+.mp-list li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--border);min-width:0}
+.mp-list li:first-child{border-top:0;padding-top:2px}
+.mp-list .grow{min-width:0;display:grid;gap:1px}
+.mp-list small{font-size:.75rem}
+.mp-when{width:84px;flex:none;display:grid;gap:1px}
+.mp-when b{font-size:.8rem}
+.mp-when small{color:var(--muted)}
+.mp-t{color:var(--text);font-weight:650;font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+a.mp-t[href]:hover{color:var(--primary)}
+.mp-list .mp-jx,.mp-row .mp-jx{display:none}
+/* upcoming list rows */
+.mp-row{flex-wrap:wrap}
+.mp-row>.grow{flex:1 1 200px}
+.mp-row.live{border-color:#14AA87}
+.mp-from{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;color:var(--muted)}
+.mp-from .ic{width:12px;height:12px;flex:none}
+.mp-from.inv{color:var(--lav-d);font-weight:650}
+/* Google Calendar connection */
+.mp-gbar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);margin-bottom:12px;flex-wrap:wrap}
+.mp-gbar .grow{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.mp-gbar.on .mp-ic{background:var(--mint-s);color:var(--mint-d)}
+.mp-gbar.bad{background:var(--red-s);border-color:transparent}
+.mp-gbar.bad .mp-ic{background:var(--surface);color:var(--red-d)}
+.mp-gbar-a{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mp-gbar-a form{margin:0}
+.mp-gcard .mp-gbar{margin:0 0 10px;padding:10px 12px}
+.mp-gcard>.mp-gbar-a+p{margin-top:10px}
+/* New meeting dialog */
+.mp-online{display:grid;gap:8px}
+.mp-online .field{margin:0}
+.mp-opt{align-items:flex-start;margin:0}
+.mp-opt input{margin-top:3px;accent-color:var(--primary);flex:none}
+.mp-opt span{display:grid;gap:1px;font-size:.84rem}
+.mp-opt b{font-weight:650}
+.mp-opt small{font-size:.74rem;font-weight:500}
+.mp-sub{display:grid;gap:8px;padding-left:24px}
+.mp-sub.off{opacity:.5}
+.mp-there{display:flex;align-items:center;gap:6px;margin:0}
+.mp-there .ic{flex:none}
+.mp-int{margin:-4px 0 0}
+.mp-int[hidden]{display:none}
+.mt-people-grid.mp-one{grid-template-columns:1fr}
+@media (max-width:900px){.mp-w-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.mp-row{gap:8px 10px}.mp-row .mp-rsvp{order:9;flex:1 1 100%}.mp-row .mp-rsvp button,.mp-invite .mp-rsvp button{flex:1;justify-content:center}.mp-invite .mp-rsvp{flex:1 1 100%}.mp-hero{padding:14px}.mp-hero-a .mp-join{flex:1 1 100%;justify-content:center}.mp-hero-a .mp-rsvp{flex:1 1 100%}.mp-hero-a .mp-rsvp button{flex:1;justify-content:center}}

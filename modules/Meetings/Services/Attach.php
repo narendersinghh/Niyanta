@@ -47,4 +47,5 @@ final class Attach {
   /** activity id => transcript id. */
   public static function forActivities(array $ids): array { return $ids ? array_map('intval', DB::pairs('SELECT activity_id, MIN(id) FROM meeting_transcripts WHERE activity_id IN '.DB::in($ids).' GROUP BY activity_id', $ids)) : []; }
 
-  public static function logUrl(array $a): string { return $a['client_id'] ? '/clients/'.(int) $a['client_id'].'#journey' : '/projects/'.(int) $a['project_id'].'?tab=log'; } }
+  /** Page showing a log entry; an internal meeting (no client, no project) has only its own page. */
+  public static function logUrl(array $a): string { return $a['client_id'] ? '/clients/'.(int) $a['client_id'].'#journey' : ($a['project_id'] ? '/projects/'.(int) $a['project_id'].'?tab=log' : (!empty($a['id']) ? '/meetings/event/'.(int) $a['id'] : '/meetings?tab=upcoming')); } }
