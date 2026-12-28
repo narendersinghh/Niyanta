@@ -26,11 +26,11 @@ final class Gate {
   /** "Manager, HR": main role name plus the extra ones. */
   public static function roleNames(array $user): string { return implode(', ', array_filter([$user['role_name'] ?? '', ...array_column(self::extraRoles((int) ($user['id'] ?? 0)), 1)])); }
 
-  /** Set the extra roles (the main role and Super Admin are ignored); true when something changed. */
+  /** Set the extra roles (the main role is skipped, Super Admin is never one); true when something changed. */
   public static function setExtraRoles(int $uid, int $main, array $ids): bool {
     $ids = array_values(array_diff(array_unique(array_map('intval', $ids)), [$main]));
     $sa = (int) DB::value("SELECT id FROM roles WHERE slug='super_admin'");
-    $new = $ids && $main !== $sa ? array_map('intval', DB::column('SELECT id FROM roles WHERE id<>? AND id IN '.DB::in($ids).' ORDER BY id', [$sa, ...$ids])) : [];
+    $new = $ids ? array_map('intval', DB::column('SELECT id FROM roles WHERE id<>? AND id IN '.DB::in($ids).' ORDER BY id', [$sa, ...$ids])) : [];
     $old = array_map('intval', DB::column('SELECT role_id FROM user_roles WHERE user_id=? ORDER BY role_id', [$uid]));
     if ($new === $old) { return false; }
     DB::transaction(static function () use ($uid, $new): void { DB::delete('user_roles', 'user_id=?', [$uid]); if ($new) { DB::insertMany('user_roles', array_map(static fn ($r) => ['user_id' => $uid, 'role_id' => $r], $new)); } });
