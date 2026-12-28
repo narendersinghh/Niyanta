@@ -71,7 +71,7 @@ final class MeetingController extends Controller {
     return $this->view('meetings::show', ['title' => $t['title'], 't' => $t, 'summary' => json_decode((string) $t['summary'], true), 'people' => json_decode((string) $t['participants'], true) ?: [], 'reasons' => json_decode((string) $t['reasons'], true) ?: [],
       'actions' => json_decode((string) $t['actions'], true) ?: [], 'canEdit' => MA::canEdit($u, $t), 'canDelete' => MA::canDelete($u, $t), 'ai' => Summarizer::available(),
       'taskOk' => $taskOk, 'team' => $taskOk ? PS::team($pid) : [], 'todoOk' => $todoOk, 'assignable' => $todoOk ? \Modules\Todos\Services\Todos::assignable($u) : [],
-      'logUrl' => $t['activity_id'] ? Attach::logUrl(['client_id' => $t['log_client'], 'project_id' => $t['log_project']]) : null, 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']] + ($t['status'] === 'to_sort' ? $this->targets() : [])); }
+      'logUrl' => $t['activity_id'] ? Attach::logUrl(['id' => $t['activity_id'], 'client_id' => $t['log_client'], 'project_id' => $t['log_project']]) : null, 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']] + ($t['status'] === 'to_sort' ? $this->targets() : [])); }
 
   /** AJAX preview of an upload / paste / Fireflies pick: parsed details and the detected client + project with reasons (JSON). */
   public function preview(): Response {

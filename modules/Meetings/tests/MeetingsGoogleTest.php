@@ -214,6 +214,9 @@ return [
     act_as($f['mgr']); assert_true(!str_contains((string) http('GET', '/clients/'.$f['c'])->body(), 'Internal secret sync'), 'not on the client page');
     $pid = DB::insert('projects', ['name' => 'Gcal Handbook', 'client_id' => null, 'status' => 'active', 'manager_id' => $f['mate'], 'created_by' => $f['mate'], 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')]);
     assert_eq(null, Schedule::match(null, $pid, $a['occurred_at']), 'notes of an internal project never land on an internal meeting');
+    mg_post('/meetings/event/'.$id.'/notes', ['mt_text' => "Gina Gcal: we agreed on the internal roadmap for spring.\nElif Gcal: I will write it down."]); $tid = (int) Schedule::find($id)['transcript_id']; assert_true($tid > 0, 'notes on an internal meeting: '.mg_toast());
+    $b = http('GET', '/meetings/'.$tid); assert_eq(200, $b->status()); assert_true(!str_contains((string) $b->body(), '/projects/0'), 'no link to a missing project'); foreach ([$f['mate'], $f['emp']] as $u) { act_as($u); assert_true(http('GET', '/meetings/'.$tid)->status() !== 200, 'transcript stays with its owner'); }
+    act_as($f['mgr']); assert_true(str_contains((string) http('GET', '/meetings/event/'.$id)->body(), '/meetings/'.$tid), 'the organiser gets to the notes');
     mg_post('/meetings/event/'.$id.'/cancel', ['note' => 'moved']); assert_eq('cancelled', Schedule::find($id)['meeting_status'], 'the organiser manages it');
     /* a member with meetings.use but no client rights */
     $rid = DB::insert('roles', ['name' => 'Planner', 'slug' => 'planner-gcal']); DB::insert('role_permissions', ['role_id' => $rid, 'permission' => 'meetings.use']);

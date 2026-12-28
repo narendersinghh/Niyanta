@@ -72,4 +72,4 @@ final class Upcoming {
   /** "Connect Google Calendar" / connected card (My account, Meetings, My meetings). $slim: one line. */
   public static function googleCard(array $u, bool $slim = false): string {
     if (!feature_on('meetings')) { return ''; }
-    return View::partial('meetings::partials/google_card', ['c' => Google::personal() ? Google::status((int) $u['id']) : null, 'own' => Google::personal(), 'name' => (string) $u['name'], 'ready' => Google::configured(), 'slim' => $slim, 'admin' => ($u['role_slug'] ?? '') === 'super_admin']); } }
+    return View::partial('meetings::partials/google_card', ['c' => Google::personal() ? Google::status((int) $u['id']) : null, 'own' => Google::personal(), 'member' => (string) $u['name'], 'ready' => Google::configured(), 'slim' => $slim, 'admin' => ($u['role_slug'] ?? '') === 'super_admin']); } }

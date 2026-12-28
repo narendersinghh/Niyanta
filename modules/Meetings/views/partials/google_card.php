@@ -1,5 +1,5 @@
 <?php
-/* The signed-in member's own Google Calendar connection. $c (Google::status) or null, $ready (company set up), $slim (one line bar), $own (false while a Super Admin is logged in as $name: nothing about the connection), $admin (Super Admin: link to the setup) */
+/* The signed-in member's own Google Calendar connection. $c (Google::status) or null, $ready (company set up), $slim (one line bar), $own (false while a Super Admin is logged in as $member: nothing about the connection), $admin (Super Admin: link to the setup) */
 use Modules\Meetings\Services\Upcoming;
 if (!$own) { $c = null; $ready = $admin = false; }
 $to = $slim ? (can('meetings.use') ? '/meetings?tab=upcoming' : '/meetings/my') : '/account';
@@ -11,7 +11,7 @@ $title = $on ? 'Google Calendar connected' : ($lost ? 'Google Calendar needs to 
 $text = $on ? ($c['email'] ?: 'Your account').($c['last_error'] ? ' · '.$c['last_error'] : ($c['last_sync_at'] ? ' · updated '.ago($c['last_sync_at']) : ''))
   : ($lost ? 'Google ended the connection'.($c['email'] ? ' for '.$c['email'] : '').'. Your meetings in '.app_name().' are safe.'
   : ($ready ? (can('meetings.use') ? 'Meetings you schedule here get a Google Meet link and go to your calendar. ' : '').'Your own Google events show here next to your meetings, only to you.'
-  : ($admin ? 'A one-time setup for the company. After that everyone can connect their own calendar.' : ($own ? 'Your company has not switched it on yet. Scheduling, invitations and Join links work without it.' : 'Only '.$name.' can connect it and see their own events.'))));
+  : ($admin ? 'A one-time setup for the company. After that everyone can connect their own calendar.' : ($own ? 'Your company has not switched it on yet. Scheduling, invitations and Join links work without it.' : 'Only '.$member.' can connect it and see their own events.'))));
 ?>
 <?= Upcoming::assets() ?>
 <?php if ($slim): ?>
