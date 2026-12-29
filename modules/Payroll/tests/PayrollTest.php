@@ -36,4 +36,17 @@ return [
     $run = PayrollService::createRun('2035-05');
     assert_eq([$ids['now']], array_map('intval', DB::column('SELECT user_id FROM payslips WHERE run_id=? AND user_id IN (?,?,?)', [$run, ...array_values($ids)])));
     \Core\Settings::set('payroll.salary_from_tracked_time', '1'); },
+  'regenerating a run keeps the payslip ids, claims stay attached' => function () {
+    $u = make_user('employee', 'same@payunit.test', ['joined_on' => '2030-01-01']); $v = make_user('employee', 'same2@payunit.test', ['joined_on' => '2030-01-01']); $now = date('Y-m-d H:i:s');
+    foreach ([$u, $v] as $x) { DB::insert('compensations', ['user_id' => $x, 'pay_type' => 'monthly', 'amount' => 30000, 'effective_from' => '2030-01-01', 'created_at' => $now]); }
+    $claim = DB::insert('reimbursements', ['user_id' => $u, 'title' => 'Taxi', 'amount' => 120, 'expense_date' => '2035-06-10', 'status' => 'approved', 'created_at' => $now]);
+    $run = PayrollService::createRun('2035-06');
+    $ids = fn () => DB::pairs('SELECT user_id, id FROM payslips WHERE run_id=? ORDER BY user_id', [$run]); $was = $ids();
+    assert_eq((int) $was[$u], (int) DB::value('SELECT payslip_id FROM reimbursements WHERE id=?', [$claim]));
+    DB::delete('payslips', 'run_id=? AND user_id=?', [$run, $v]);
+    PayrollService::generate($run);
+    unset($was[$v]);
+    assert_eq($was, array_diff_key($ids(), [$v => 1]), 'same ids');
+    assert_true(isset($ids()[$v]), 'a missing payslip is added');
+    assert_eq((int) $was[$u], (int) DB::value('SELECT payslip_id FROM reimbursements WHERE id=?', [$claim])); },
 ];

@@ -392,7 +392,7 @@ final class PayrollService {
       if (!$run || $run['status'] !== 'draft') { throw new \DomainException('Payslips can only be generated while the run is a draft.'); }
       [$from, $to] = self::monthRange($run['period_month']);
       $prev = [];
-      foreach (DB::all('SELECT user_id, edits, shortage_cover, edited_by, edited_at FROM payslips WHERE run_id=?', [$runId]) as $r) { $prev[(int) $r['user_id']] = ['edits' => json_decode((string) $r['edits'], true) ?: [], 'cover' => json_decode((string) $r['shortage_cover'], true) ?: null, 'by' => $r['edited_by'], 'at' => $r['edited_at']]; }
+      foreach (DB::all('SELECT id, user_id, edits, shortage_cover, edited_by, edited_at FROM payslips WHERE run_id=?', [$runId]) as $r) { $prev[(int) $r['user_id']] = ['id' => (int) $r['id'], 'edits' => json_decode((string) $r['edits'], true) ?: [], 'cover' => json_decode((string) $r['shortage_cover'], true) ?: null, 'by' => $r['edited_by'], 'at' => $r['edited_at']]; }
       DB::query("UPDATE reimbursements SET payslip_id=NULL WHERE status='approved' AND payslip_id IN (SELECT id FROM payslips WHERE run_id=?)", [$runId]);
       DB::delete('payslips', 'run_id=?', [$runId]);
       $comps = self::effectiveCompensations($from, $to);
@@ -427,8 +427,10 @@ final class PayrollService {
         $edits = $discardEdits ? [] : ($prev[$u]['edits'] ?? []);
         $s = self::computeSlip($calc, $edits, self::coverFor($calc, $u, $run['period_month'], true, !empty($prev[$u]['cover']['hours'])));
         $flagged += (int) $s['flagged']; $kept += (int) $s['edited']; $covered += (int) ($s['shortage_cover'] !== null);
-        $sid = DB::insert('payslips', ['run_id' => $runId, 'user_id' => $u] + self::slipRow($s) + ['calc' => json_encode($calc, JSON_UNESCAPED_UNICODE), 'edits' => $s['edited'] ? json_encode($edits, JSON_UNESCAPED_UNICODE) : null,
-          'edited_by' => $s['edited'] ? ($prev[$u]['by'] ?? null) : null, 'edited_at' => $s['edited'] ? ($prev[$u]['at'] ?? null) : null, 'created_at' => $now]);
+        /* the payslip of a person keeps its id: links in notifications and its history stay valid */
+        $keep = $prev[$u]['id'] ?? null;
+        $sid = DB::insert('payslips', ($keep ? ['id' => $keep] : []) + ['run_id' => $runId, 'user_id' => $u] + self::slipRow($s) + ['calc' => json_encode($calc, JSON_UNESCAPED_UNICODE), 'edits' => $s['edited'] ? json_encode($edits, JSON_UNESCAPED_UNICODE) : null,
+          'edited_by' => $s['edited'] ? ($prev[$u]['by'] ?? null) : null, 'edited_at' => $s['edited'] ? ($prev[$u]['at'] ?? null) : null, 'created_at' => $now]); $sid = $keep ?? $sid;
         if ($mine) { $cid = array_map(static fn ($r) => (int) $r['id'], $mine); DB::query('UPDATE reimbursements SET payslip_id=? WHERE id IN '.DB::in($cid), [$sid, ...$cid]); }
         $total += $s['net']; }
       /* Employees who left the run release the leave that covered their shortage. */
