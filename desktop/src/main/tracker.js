@@ -55,11 +55,16 @@ const SAVE_MS = 15000;
 const UPDATE_EVERY_MS = 5 * 60 * 60000;
 const UPDATE_FIRST_MS = 8000;
 const UPDATE_WAKE_GAP_MS = 15 * 60000;
+const UPDATE_RETRY_MS = 30 * 60000;
 const STATE_EVERY_MS = 60000;
 const STATE_FULL_MS = 5 * 60000;
 const STATE_OFFLINE_MAX_MS = 5 * 60000;
 const BOOT_EVERY_MS = 15 * 60000;
 const QUIT_SYNC_MS = 60000;
+const SIGNOUT_SYNC_MS = 8000;
+const BEAT_WAIT_MS = 3000;
+/** 403 from the agent API: time tracking is off for the workspace, or the person's role may not track. */
+const noAccess = e => !!e && e.status === 403 && ['disabled', 'forbidden'].includes(e.code);
 const iso = ms => new Date(ms).toISOString();
 /* Intl formatters are costly to build; one per time zone is kept (the tracker asks every second). */
 const fmtCache = new Map();
@@ -237,7 +242,11 @@ class Tracker extends EventEmitter {
    * pause could not be sent. Offline: the server stops the entry at its last heartbeat (the app is gone).
    */
   async signOut() {
+    this.closeSlot(false);
     if (this.state === 'tracking') await this.action('pause', {}, { quiet: true, durable: 8000 });
+    else this.flushHeartbeat(Date.now(), true);
+    /* everything else that still waits (heartbeats, activity, screenshots) goes out before the queue is emptied */
+    if (this.queue.size && !this.offline) await this.queue.flush(SIGNOUT_SYNC_MS);
     try { await this.api.post('logout', { at: this.srv() }, { timeout: 5000 }); } catch (e) { /* token is dropped locally anyway */ }
     this.signOutLocal(null); }
 
@@ -428,7 +437,7 @@ class Tracker extends EventEmitter {
     if (name === 'pause' && this.idleFrom) this.closeIdle(Math.max(this.idleFrom, atMs));
     if (name === 'pause') this.endMeeting('pause');
     if (name === 'pause') this.flushHeartbeat(atMs, !!durable);
-    const before = this.snap;
+    const before = [this.snap, this.snapAt, this.snapCap];
     this.project(name, body);
     this.actionSeq++;
     this.localTracking = this.state === 'tracking';
@@ -439,7 +448,14 @@ class Tracker extends EventEmitter {
     if (durable) { const j = this.queue.add(job); const sent = await this.queue.sent(j.id, durable); return { ok: true, queued: !sent }; }
     if (this.queue.size) { this.queue.add(job); return { ok: true, queued: true }; }
     this.inflight++;
+    /* one after another: a Resume pressed right after Pause, and the Pause itself after the heartbeat sent just before it (its
+       seconds would be ignored once the entry is stopped), at most BEAT_WAIT_MS */
+    const turn = this.sending || Promise.resolve(); let done; this.sending = new Promise(r => { done = r; });
     try {
+      await turn;
+      if (this.beating) { let w; await Promise.race([this.beating, new Promise(r => { w = setTimeout(r, BEAT_WAIT_MS); })]); clearTimeout(w); }
+      if (!this.signedIn) return { ok: false };
+      if (this.queue.size) { this.queue.add(job); return { ok: true, queued: true }; }
       const res = await this.api.post(job.path, job.json);
       this.reached(); this.actionSeq++;
       if (res.state) { this.quietMove = name !== 'pause'; try { this.setSnap(res.state); } finally { this.quietMove = false; } }
@@ -449,12 +465,12 @@ class Tracker extends EventEmitter {
     catch (e) {
       if (e.retryable) { this.queue.add(job); this.failed(e); this.changed(); return { ok: true, queued: true }; }
       if (e.status === 401) { this.signedOutRemotely(); return { ok: false }; }
-      this.snap = before; this.changed();
-      if (!quiet) this.flash(e.message, 'error');
+      [this.snap, this.snapAt, this.snapCap] = before; this.changed();
+      if (!this.denied(e) && !quiet) this.flash(e.message, 'error');
       this.localTracking = this.state === 'tracking';
       this.refreshState();
       return { ok: false, error: e.message }; }
-    finally { this.inflight--; } }
+    finally { this.inflight--; done(); } }
 
   /** May a state answer to a request sent at action sequence `seq` be applied? Not while a tracking action is on its way, nor when one started or finished after it was sent. */
   fresh(seq) { return !this.inflight && seq === this.actionSeq; }
@@ -489,8 +505,21 @@ class Tracker extends EventEmitter {
       this.changed(); }
     catch (e) {
       if (e.status === 401) return this.signedOutRemotely();
-      this.failed(e); }
+      this.failed(e); this.denied(e); }
     finally { this.refreshing = false; } }
+
+  /**
+   * 403 while signed in: time tracking was switched off for the workspace or this person's role may not track any more. The
+   * server takes nothing from now on, so the app stops here and says why (the sign-in stays: Start works again once allowed).
+   */
+  denied(e) {
+    if (!noAccess(e)) return false;
+    if (this.signedIn && this.state === 'tracking') {
+      this.meeting = null; this.autoPaused = false; this.hb = { a: 0, i: 0 }; this.spans = []; this.localTracking = false; this.slot = null;
+      const v = this.view(); this.idleFrom = 0;
+      this.setSnap(Object.assign(v, { state: 'stopped', label: 'Not tracking', last: v.running || v.last, running: null, server_time: iso(Date.now()) }));
+      this.flash(`${e.message} Tracking has stopped.`, 'error'); }
+    return true; }
 
   async refreshBoot() {
     if (!this.signedIn) return;
@@ -596,8 +625,10 @@ class Tracker extends EventEmitter {
     const up = this.netUp; try { this.netUp = net.isOnline(); } catch (e) { this.netUp = true; }
     if (this.netUp && !up) { this.queue.nudge(); if (this.offline) this.nextState = 0; }
     if (this.stateDue(now)) this.refreshState();
-    if (now >= this.nextBoot) { this.nextBoot = now + BOOT_EVERY_MS; if (!this.offline) this.refreshBoot(); }
-    if (now >= this.nextUpdate) { this.nextUpdate = now + UPDATE_EVERY_MS; if (!this.offline) this.checkUpdates(); }  /* checkUpdates() moves nextUpdate too */
+    /* due while offline: looked at again every 30 to 90 s, so both run soon after the connection is back (not everybody in the same second) */
+    const later = () => now + 30000 + Math.random() * 60000;
+    if (now >= this.nextBoot) { this.nextBoot = this.offline ? later() : now + BOOT_EVERY_MS; if (!this.offline) this.refreshBoot(); }
+    if (now >= this.nextUpdate) { this.nextUpdate = this.offline ? later() : now + UPDATE_EVERY_MS; if (!this.offline) this.checkUpdates(); }  /* checkUpdates() moves nextUpdate too */
     const day = this.dayKey(now);
     if (this.day && day !== this.day) { this.day = day; this.newDay(day); }
     this.day = day;
@@ -686,12 +717,12 @@ class Tracker extends EventEmitter {
     if (this.offline) json.offline = this.netUp ? 'server' : 'network';
     if (this.queue.size || queued) { this.queue.add({ type: 'heartbeat', path: 'heartbeat', json }); return; }
     const sentAt = this.actionSeq;
-    this.api.post('heartbeat', json, { timeout: 15000 }).then(r => {
+    this.beating = this.api.post('heartbeat', json, { timeout: 15000 }).then(r => {
       this.reached(); this.lastBeatAt = Date.now();
-      if (r.state && this.fresh(sentAt) && !this.queue.jobs.some(j => j.type === 'action')) { this.setSnap(r.state); this.reconcile(); } }).catch(e => {
+      if (r.state && this.signedIn && this.fresh(sentAt) && !this.queue.jobs.some(j => j.type === 'action')) { this.setSnap(r.state); this.reconcile(); } }).catch(e => {
       if (e.status === 401) return this.signedOutRemotely();
-      this.failed(e);
-      if (e.retryable) { json.offline = e.offline && !this.netUp ? 'network' : 'server'; this.queue.add({ type: 'heartbeat', path: 'heartbeat', json }); }
+      this.failed(e); this.denied(e);
+      if (e.retryable && this.signedIn) { json.offline = e.offline && !this.netUp ? 'network' : 'server'; this.queue.add({ type: 'heartbeat', path: 'heartbeat', json }); }
       this.changed(); }); }
 
   /* ---------- idle: saved automatically, automatic pause after the maximum ---------- */
@@ -812,6 +843,7 @@ class Tracker extends EventEmitter {
   onRejected(job, err) {
     if (job.type === 'activity' && (err.status === 404 || err.status === 405)) { this.activityApi = false; return; }
     if (job.type === 'screenshot' && /consent|turned off/i.test(err.message)) { this.queue.dropScreenshots(); this.refreshState(); return; }
+    if (this.denied(err)) return;
     if (job.type === 'action') { this.flash(err.message, 'error'); this.refreshState(); return; }
     if (job.type !== 'error' && !/too quickly|only accepted while/i.test(err.message)) this.report('sync', err, { path: job.path, status: err.status }, 'warning'); }
 
@@ -1004,7 +1036,7 @@ class Tracker extends EventEmitter {
       this.update = { available: !!r.update_available, latest: r.latest, url: r.download_page, checkedAt: new Date().toISOString() };
       if (r.update_available) { this.updater.configure(this.api.base, this.api.token); await this.updater.check({ latest: r.latest, files: r.files || {} }); this.emit('update-available', this.updater.state.version || r.latest); }
       if (manual) this.flash(!r.update_available ? (r.latest ? 'You have the latest version.' : 'No version is available from your workspace yet.') : `Niyanta Tracker ${r.latest} is available. Click Update now to install it.`, 'info'); }
-    catch (e) { if (manual) this.flash('Could not check for updates: ' + e.message, 'error'); }
+    catch (e) { if (e.retryable) this.nextUpdate = Date.now() + UPDATE_RETRY_MS; if (manual) this.flash('Could not check for updates: ' + e.message, 'error'); }
     this.changed(); }
 
   /** "Update now": download and verify; the updater then asks main.js to restart (pause first, resume after). */
