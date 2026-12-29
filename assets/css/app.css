@@ -354,7 +354,7 @@ a.chip.on:hover{background:var(--primary-2);border-color:var(--primary-2);color:
 .pw-toggle:hover{color:var(--link);background:var(--surface-3)}
 .pw-toggle .ic{width:18px;height:18px}
 .feature-bundles{display:grid;gap:18px}
-.bundle-card{padding:0;overflow:hidden;border-top:4px solid var(--bc)}
+.bundle-card{padding:0;overflow:hidden}
 .bundle-head{display:flex;gap:.9rem;align-items:flex-start;padding:20px 20px 16px;background:linear-gradient(180deg,color-mix(in srgb,var(--bc) var(--bm,9%),transparent),transparent)}[data-theme=dark] .bundle-head{--bm:0%}
 .bundle-head h3{margin:0 0 4px}
 .bundle-ic{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--bc);color:#fff;box-shadow:0 10px 20px -10px var(--bc)}

@@ -1,7 +1,7 @@
 <?php
-/* Schema form: $tab, $fields, optional $sections (title => helper), $before/$inner (html inside the form), $multipart, $submit, $bar (false = inline actions instead of the sticky save bar), $title (single-card title) */
+/* Schema form: $tab, $fields, optional $sections (title => helper), $before/$inner (html inside the form), $multipart, $submit, $fold (true = closed card with that title), $bar (false = inline actions instead of the sticky save bar), $title (single-card title) */
 use Modules\Admin\Services\{MailPresets, SettingsSchema};
-$oldS = old('s', []); $oldS = is_array($oldS) ? $oldS : []; $errs = errors(); $sections ??= []; $bar ??= true;
+$oldS = old('s', []); $oldS = is_array($oldS) ? $oldS : []; $errs = errors(); $sections ??= []; $bar ??= true; $fold ??= false;
 $val = static fn (array $f) => array_key_exists($f['key'], $oldS) && (is_array($oldS[$f['key']]) === ($f['type'] === 'days')) ? $oldS[$f['key']] : SettingsSchema::value($f);
 $id = static fn (string $k) => 'f-'.str_replace('.', '-', $k);
 $groups = []; $cur = $title ?? ''; $hidden = [];
@@ -12,10 +12,10 @@ $more = static function (string $t): string { [$a, $b] = SettingsSchema::short($
 ?>
 <form class="set-form" method="post" action="<?= e(url('/admin/settings/'.$tab)) ?>"<?= !empty($multipart) ? ' enctype="multipart/form-data"' : '' ?> data-dirty-watch><?= csrf_field() ?>
 <?= $before ?? '' ?>
-<?php foreach ($groups as $section => $list): $show = $list[0]['show'] ?? null; $adv = $list === $rare; ?>
-<?php if ($adv): ?><details class="card fold set-card"<?= array_intersect_key($errs, array_flip(array_column($rare, 'key'))) ? ' open' : '' ?>><summary><h3>Advanced</h3><span class="small muted">Rarely needed</span></summary>
+<?php foreach ($groups as $section => $list): $show = $list[0]['show'] ?? null; $adv = $list === $rare || $fold; ?>
+<?php if ($adv): ?><details class="card fold set-card"<?= array_intersect_key($errs, array_flip(array_column($list, 'key'))) ? ' open' : '' ?>><summary><h3><?= e($section) ?></h3><span class="small muted"><?= e($foldNote ?? 'Rarely needed') ?></span><?= icon('chevron-down', 'sm') ?></summary>
 <?php else: ?><section class="card set-card"<?= $show ? ' data-show-when="'.e($show).'"' : '' ?>><?php endif ?>
-  <?php if ($section !== '' && !$adv): ?><header class="set-card-head"><h3><?= e($section) ?></h3><?php if (!empty($sections[$section])): ?><p><?= $more($sections[$section]) ?></p><?php endif ?></header><?php endif ?>
+  <?php if ($section !== '' && !$adv): ?><header class="set-card-head"><h3><?= e($section) ?></h3><?php if (!empty($sections[$section])): ?><div class="set-sub"><?= $more($sections[$section]) ?></div><?php endif ?></header><?php endif ?>
   <div class="form-grid">
   <?php foreach ($list as $f): $k = $f['key']; $v = $val($f); $name = 's['.$k.']';
     /* 'when' => 'other.key' (shown while that toggle is on) or 'other.key=value'; assets/js/admin.js keeps it in sync while editing */
@@ -51,7 +51,7 @@ $more = static function (string $t): string { [$a, $b] = SettingsSchema::short($
 <?php endforeach ?>
 <?= $inner ?? '' ?>
 <?php if ($bar): ?>
-<div class="save-bar"><span class="sb-note"><span class="sb-dot"></span><span data-dirty-text>All changes saved</span></span><span class="xs muted sb-sub">Applies to everyone · audit-logged</span><button type="submit" class="btn primary"><?= icon('check', 'sm') ?> <?= e($submit ?? 'Save changes') ?></button></div>
+<div class="save-bar"><span class="sb-note"><span class="sb-dot"></span><span data-dirty-text>All changes saved</span></span><span class="xs muted sb-sub">Applies to everyone</span><button type="submit" class="btn primary"><?= icon('check', 'sm') ?> <?= e($submit ?? 'Save changes') ?></button></div>
 <?php else: ?>
 <div class="form-actions"><button type="submit" class="btn primary sm"><?= icon('check', 'sm') ?> <?= e($submit ?? 'Save') ?></button></div>
 <?php endif ?>

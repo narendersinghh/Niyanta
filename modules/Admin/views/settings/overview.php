@@ -21,7 +21,7 @@ $reqFail = array_filter($h['requirements'], static fn ($r) => !$r[1]);
   <a class="tile bg-lav" href="<?= e(url('/admin/backups')) ?>"><span class="tile-ic"><?= icon('cloud') ?></span><div><div class="num" style="font-size:1.6rem"><?= $h['last_backup'] ? e(ago($h['last_backup']['created_at'])) : 'None' ?></div><div class="lbl">Last backup<?= $h['last_backup'] ? ' · '.e(BackupService::size((int) $h['last_backup']['size'])) : '' ?></div></div></a>
   <a class="tile bg-<?= $h['pending'] ? 'lemon' : 'sky' ?>" href="<?= e(url('/admin/updates')) ?>"><span class="tile-ic"><?= icon('layers') ?></span><div><div class="num"><?= count($h['pending']) ?></div><div class="lbl">Pending migrations</div></div></a>
 </div>
-<div class="grid g2">
+<div class="grid g2 masonry">
   <div class="card"><div class="card-head"><h3>Health checks</h3><span class="pill pill-gray"><?= $pct ?>%</span></div>
     <div class="checks"><?php foreach ($h['checks'] as [$label, $pass, $hint]): ?><div class="chk <?= $pass ? 'ok' : 'bad' ?>"><span class="dotic"><?= icon($pass ? 'check' : 'alert', 'sm') ?></span><div><b class="small"><?= e($label) ?></b><?php if (!$pass): ?><div class="h"><?= e($hint) ?></div><?php endif ?></div></div><?php endforeach ?></div></div>
   <div class="card"><div class="card-head"><h3>System information</h3></div>
@@ -32,13 +32,11 @@ $reqFail = array_filter($h['requirements'], static fn ($r) => !$r[1]);
       <dt>Debug mode</dt><dd><?= $h['debug'] ? badge('failed', 'On, disable in production') : badge('success', 'Off') ?></dd>
       <dt>Mail driver</dt><dd><?= e($h['mail_driver'] === 'smtp' ? 'SMTP ('.setting('email.smtp_host', 'not set').')' : 'PHP mail()') ?></dd>
       <dt>Users</dt><dd><?= (int) ($counts['active'] ?? 0) ?> active<?= !empty($counts['inactive']) ? ', '.(int) $counts['inactive'].' inactive' : '' ?></dd>
-      <dt>Bundles</dt><dd><?= count(array_filter(array_keys(\Core\Features::bundles()), [\Core\Features::class, 'bundleEnabled'])) ?> of <?= count(\Core\Features::bundles()) ?> on</dd>
+      <dt>Feature groups</dt><dd><?= count(array_filter(array_keys(\Core\Features::bundles()), [\Core\Features::class, 'bundleEnabled'])) ?> of <?= count(\Core\Features::bundles()) ?> on</dd>
       <dt>Disk free</dt><dd><?= $h['disk_free'] !== null ? e(BackupService::size($h['disk_free'])).($h['disk_total'] ? ' of '.e(BackupService::size($h['disk_total'])) : '') : '-' ?></dd>
       <dt>PHP limits</dt><dd class="small">memory <?= e($h['limits']['memory_limit']) ?> · upload <?= e($h['limits']['upload_max_filesize']) ?> · post <?= e($h['limits']['post_max_size']) ?> · time <?= e($h['limits']['max_execution_time']) ?>s</dd>
       <dt>Update check</dt><dd><?= !empty($lastCheck['checked_at']) ? e(ago($lastCheck['checked_at'])).(!empty($lastCheck['error']) ? ', failed' : '') : 'Never' ?></dd>
     </dl></div>
-</div>
-<div class="grid g2">
   <div class="card"><div class="card-head"><h3>Server requirements</h3><?= $reqFail ? badge('pending', count($reqFail).' missing') : badge('success', 'All met') ?></div>
     <div class="checks compact"><?php foreach ($h['requirements'] as [$label, $pass, $required]): ?><div class="chk <?= $pass ? 'ok' : ($required ? 'req' : 'bad') ?>"><span class="dotic"><?= icon($pass ? 'check' : 'x', 'sm') ?></span><div class="grow small"><?= e($label) ?></div><?php if (!$pass): ?><span class="pill pill-<?= $required ? 'red' : 'lemon' ?>"><?= $required ? 'Required' : 'Optional' ?></span><?php endif ?></div><?php endforeach ?></div></div>
   <div class="card"><div class="card-head"><h3>Writable folders</h3></div>

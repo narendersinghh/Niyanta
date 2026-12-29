@@ -12,6 +12,11 @@ final class Notify {
   /** Email kinds (Settings, Emails & notifications: email.notify.<kind>, all off until switched on). The in-app notification is always sent. */
   public const KINDS = ['leave' => ['Leave', 'Requests, approvals, rejections, cancellations and reminders to HR.'], 'tasks' => ['Tasks & to-dos', 'Assigned, due, reviews and comments.'], 'projects' => ['Projects', 'Added to a project, change requests and status changes.'], 'time' => ['Time & attendance', 'Manual time approvals and rejected entries.'], 'work_reports' => ['Work reports', 'Submitted and reviewed reports.'], 'reimbursements' => ['Reimbursements', 'Claims submitted and reviewed.'], 'payroll' => ['Payroll & payslips', 'Draft runs and published payslips.'], 'hr' => ['HR processes & documents', 'Onboarding, exit, uploads and deletion requests.'], 'notices' => ['Team notes', 'New and changed team notes.'], 'meetings' => ['Meetings', 'Scheduled, rescheduled and cancelled meetings, notes.'], 'crm' => ['Clients & follow-ups', 'Follow-ups, overdue client actions.'], 'billing' => ['Invoices & quotations', 'Internal alerts about invoices and quotations.'], 'other' => ['Everything else', 'Any other notification.']];
 
+  /** The kinds of switched-on features (settings page). */
+  public static function kinds(): array {
+    $f = ['leave' => 'leave', 'projects' => 'projects', 'time' => 'attendance', 'work_reports' => 'work_reports', 'reimbursements' => 'reimbursements', 'payroll' => 'payroll', 'hr' => 'employees', 'notices' => 'notices', 'meetings' => 'meetings', 'crm' => 'clients'];
+    return array_filter(self::KINDS, static fn ($k) => match ($k) { 'tasks' => feature_on('todos') || feature_on('projects'), 'billing' => feature_on('invoices') || feature_on('quotations'), default => !isset($f[$k]) || feature_on($f[$k]) }, ARRAY_FILTER_USE_KEY); }
+
   /** The email kind of a notification, from the page it points to. */
   public static function kind(?string $url): string {
     $p = strtok((string) $url, '?#') ?: ''; $s = explode('/', trim($p, '/'));

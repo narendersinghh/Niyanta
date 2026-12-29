@@ -74,7 +74,7 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
   <div class="form-grid"><div class="field full"><label class="switch-row" for="ai-redact"><span class="switch"><input type="checkbox" id="ai-redact" name="redact_pii" value="1"<?= checked(Usage::redact()) ?>><span></span></span><span class="t">Mask emails, phone numbers and account numbers before sending to cloud providers</span></label>
   <div class="hint">Local models (Ollama, LM Studio on your network) always receive unmasked text.</div></div></div>
 </section>
-<div class="save-bar"><span class="sb-note"><span class="sb-dot"></span><span data-dirty-text>All changes saved</span></span><span class="xs muted sb-sub">Applies to everyone · audit-logged</span><button type="submit" class="btn primary"><?= icon('check', 'sm') ?> Save changes</button></div>
+<div class="save-bar"><span class="sb-note"><span class="sb-dot"></span><span data-dirty-text>All changes saved</span></span><span class="xs muted sb-sub">Applies to everyone</span><button type="submit" class="btn primary"><?= icon('check', 'sm') ?> Save changes</button></div>
 </form>
 
 <div class="grid g2 mt">

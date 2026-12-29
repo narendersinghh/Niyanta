@@ -26,11 +26,11 @@
 .set-card{padding:22px 24px}
 .set-card-head{margin-bottom:16px}
 .set-card-head h3{margin:0 0 3px;font-size:1.02rem}
-.set-card-head p{margin:0;color:var(--muted);font-size:.84rem}
+.set-card-head p,.set-sub{margin:0;color:var(--muted);font-size:.84rem}
 .save-bar{position:sticky;bottom:14px;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 18px;border-radius:18px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);border:1px solid var(--border);box-shadow:0 18px 40px -18px rgba(25,25,28,.35)}
 .form-split+.save-bar{margin-top:18px}@media (max-width:480px){.save-bar{flex-wrap:wrap;justify-content:flex-end}}
 .save-bar .sb-note{display:flex;align-items:center;gap:.5rem;font-weight:650;font-size:.88rem}
-.save-bar .sb-sub{margin-right:auto}
+.save-bar>.btn{margin-left:auto}.set-main>.mb,.set-main>.mt,.set-main>.mt2,.set-main>div>.save-bar{margin-block:0}
 .sb-dot{width:9px;height:9px;border-radius:50%;background:var(--mint)}
 .save-bar.dirty{border-color:color-mix(in srgb,var(--primary) 45%,var(--border))}
 .save-bar.dirty .sb-dot{background:var(--lemon);box-shadow:0 0 0 4px var(--lemon-s)}
@@ -70,8 +70,8 @@
 .prov input{position:absolute;opacity:0;pointer-events:none}
 .prov-mark{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none;font-weight:800;background:var(--surface-3);color:var(--muted)}
 .prov-txt{display:flex;flex-direction:column;min-width:0;line-height:1.25}
-.prov-txt b{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.prov-txt small{font-size:.79rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prov-txt b{font-size:.86rem;overflow-wrap:anywhere}
+.prov-txt small{font-size:.79rem;color:var(--muted)}
 .prov>.ic{margin-left:auto;color:var(--link);opacity:0}
 .prov:has(input:checked){border-color:var(--primary);background:var(--tint);box-shadow:0 0 0 1px var(--primary) inset}
 .prov:has(input:checked) .prov-mark{background:var(--primary);color:#fff}
@@ -96,7 +96,6 @@
 .demo-facts li{display:flex;align-items:center;gap:.35rem;font-weight:600}
 .demo-pass code{background:var(--surface);border-radius:6px;padding:1px 6px}
 .feat-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.feat-card{border-top:4px solid var(--bc)}
 .feat-card header{display:flex;align-items:center;gap:.8rem;margin-bottom:12px}
 .feat-card header h3{margin:0;font-size:.98rem}
 .feat-card .bundle-ic{width:40px;height:40px;border-radius:12px}

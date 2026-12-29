@@ -4,7 +4,7 @@ $colorFor = static fn (string $a) => match (true) { str_starts_with($a, 'auth.fa
 $hasFilter = (bool) array_filter(array_diff_key($f, ['kind' => 1]));
 $kt = static fn (string $k, string $label, string $hint) => '<a class="'.($f['kind'] === $k ? 'active' : '').'" href="'.e(url('/admin/audit').query_merge(['kind' => $k === 'important' ? null : $k, 'page' => null])).'" title="'.e($hint).'">'.e($label).'</a>';
 ?>
-<?= partial('partials/page_head', ['title' => 'Audit log', 'subtitle' => 'Who did what, when and from where. '.(($ad = (int) (setting('retention.audit_days') ?? setting('security.audit_retention_days', 365))) ? 'Entries older than '.$ad.' days are pruned nightly (Settings › Data retention).' : 'Entries are kept forever (Settings › Data retention).'), 'crumbs' => [['System'], ['Audit log']],
+<?= partial('partials/page_head', ['title' => 'Audit log', 'subtitle' => 'Who did what, when and from where. '.(($ad = (int) (setting('retention.audit_days') ?? setting('security.audit_retention_days', 365))) ? 'Entries older than '.$ad.' days are pruned nightly (Settings › Storage & clean-up).' : 'Entries are kept forever (Settings › Storage & clean-up).'), 'crumbs' => [['System'], ['Audit log']],
   'actions' => '<a class="btn ghost" href="'.e(url('/admin/audit').query_merge(['export' => 'csv', 'page' => null])).'">'.icon('download', 'sm').' Export CSV</a>']) ?>
 <?= partial('admin::audit/_tabs', ['active' => 'activity']) ?>
 <div class="grid g4 mb">

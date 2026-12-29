@@ -25,25 +25,20 @@ $channelLabel = ['release' => 'Stable releases', 'commit' => 'Latest commit'][se
     <div class="notes"><?= e(trim((string) ($c['notes'] ?? '')) ?: 'No changelog provided.') ?></div>
     <p class="xs muted mt mb0"><?= icon('shield', 'sm') ?> Integrity: <?= !empty($c['digest']) ? 'published SHA-256 digest' : (!empty($c['checksum_url']) ? 'checksums file in the release' : (!empty($c['size']) ? 'GitHub-reported size + package structure' : 'package structure (niyanta.json, core/version.php)')) ?>.</p></div>
   <?php endif ?>
-  <div class="grid g-side upd-cols">
-    <div class="stack">
-    <?= partial('admin::settings/_form', ['tab' => 'updates', 'fields' => $fields, 'title' => 'Update source', 'bar' => false]) ?>
-    <div class="card"><div class="card-head"><h3>Database migrations</h3><?= $pending ? badge('pending', count($pending).' pending') : badge('success', 'Up to date') ?></div>
-      <?php if ($pending): ?><div class="list"><?php foreach (array_slice($pending, 0, 12) as $m): ?><div class="list-item"><span class="pill pill-lav"><?= e($m['module']) ?></span><span class="mono xs grow truncate"><?= e($m['name']) ?></span></div><?php endforeach ?></div>
+  <?php if ($pending): ?>
+    <div class="card"><div class="card-head"><h3>Database migrations</h3><?= badge('pending', count($pending).' pending') ?></div>
+      <div class="list"><?php foreach (array_slice($pending, 0, 12) as $m): ?><div class="list-item"><span class="pill pill-lav"><?= e($m['module']) ?></span><span class="mono xs grow truncate"><?= e($m['name']) ?></span></div><?php endforeach ?></div>
         <?php if (count($pending) > 12): ?><p class="xs muted">…and <?= count($pending) - 12 ?> more</p><?php endif ?>
-        <form method="post" action="<?= e(url('/admin/updates/migrate')) ?>" data-confirm="Run <?= plural(count($pending), 'pending migration') ?> now? Take a backup first if unsure." class="mt"><?= csrf_field() ?><button class="btn primary"><?= icon('play', 'sm') ?> Run pending migrations</button></form>
-      <?php else: ?><p class="small muted mb0">The database schema matches the installed code. Migrations run automatically after each update; you can also run them from the CLI with <code class="mono">php cron.php --migrate</code>.</p><?php endif ?></div>
-      </div>
-    <div class="stack">
+        <form method="post" action="<?= e(url('/admin/updates/migrate')) ?>" data-confirm="Run <?= plural(count($pending), 'pending migration') ?> now? Take a backup first if unsure." class="mt"><?= csrf_field() ?><button class="btn primary"><?= icon('play', 'sm') ?> Run pending migrations</button></form></div>
+  <?php endif ?>
   <?= $desktop ? partial('attendance::partials/desktop_mirror', $desktop) : '' ?>
-    </div>
-  </div>
+  <?= partial('admin::settings/_form', ['tab' => 'updates', 'fields' => $fields, 'title' => 'Update source', 'fold' => true, 'foldNote' => 'Where new versions come from', 'bar' => false]) ?>
   <details class="card fold"><summary><h3>Update history</h3><span class="muted small"><?= $history ? 'Last '.count($history) : 'None yet' ?></span><?= icon('chevron-down', 'sm') ?></summary>
     <?php if (!$history): ?><?= empty_state('No updates yet', 'Installed updates and their step-by-step logs appear here.', 'rocket') ?><?php else: ?>
     <div class="table-wrap"><table class="table"><thead><tr><th>Update</th><th>Started</th><th>Status</th><th><span class="sr">Log</span></th></tr></thead><tbody>
     <?php foreach ($history as $h): ?><tr><td class="wrap"><b><?= e($h['from_version']) ?> <?= icon('arrow-right', 'sm') ?> <?= e($h['to_version'] ?? '?') ?></b><span class="t-sub">#<?= (int) $h['id'] ?> · <span class="pill pill-gray"><?= e($h['channel']) ?></span><?php if ($h['ref'] ?? ''): ?> · <span class="mono"><?= e($h['ref'] ?? '') ?></span><?php endif ?></span></td><td class="small nowrap"><?= e(fdatetime($h['started_at'])) ?><span class="t-sub">By <?= e($h['by_name'] ?? '-') ?></span></td><td><?= badge(['rolled_back' => 'overdue'][$h['status']] ?? $h['status'], ucwords(str_replace('_', ' ', $h['status']))) ?></td><td class="actions"><a class="btn sm ghost" href="<?= e(url('/admin/updates/'.$h['id'])) ?>"><?= icon('file-text', 'sm') ?> Log</a></td></tr><?php endforeach ?>
     </tbody></table></div><?php endif ?></details>
-  <div class="card"><div class="card-head"><h3><?= icon('alert') ?> Recovery procedures</h3><span class="xs muted">Full guide: docs/UPDATES.md</span></div>
+  <details class="card fold"><summary><h3>If an update goes wrong</h3><span class="small muted">Steps to get back</span><?= icon('chevron-down', 'sm') ?></summary>
     <div class="grid g2"><ol class="steps-list prose">
       <li><b>Automatic rollback:</b> if anything fails after files start changing, the previous code is restored from <code>storage/updates/code-backup-&lt;id&gt;.zip</code> and maintenance mode is switched off.</li>
       <li><b>Database:</b> every update takes a full backup first (listed in Backups). Restore it from the Backups page if a migration misbehaved.</li>
@@ -51,7 +46,7 @@ $channelLabel = ['release' => 'Stable releases', 'commit' => 'Latest commit'][se
       <ol class="steps-list prose" start="4">
       <li><b>Manual code rollback:</b> unzip the code backup over the app folder, keeping <code>config/</code>, <code>storage/</code> and <code>assets/uploads/</code>.</li>
       <li><b>Pending migrations:</b> run them here or with <code>php cron.php --migrate</code>.</li>
-      <li><b>Preserved on update:</b> <code><?= e(implode(', ', (array) ($manifest['preserve'] ?? []))) ?></code>.</li></ol></div></div>
+      <li><b>Preserved on update:</b> <code><?= e(implode(', ', (array) ($manifest['preserve'] ?? []))) ?></code>.</li></ol></div></details>
 </div>
 </div>
 <?php foreach ([['apply-update', '/admin/updates/apply', 'Install update '.($c['version'] ?? ''), false], ['upload-update', '/admin/updates/upload', 'Upload update package', true]] as [$mid, $action, $heading, $file]): ?>
