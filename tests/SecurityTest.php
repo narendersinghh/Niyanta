@@ -37,6 +37,9 @@ return [
     $new = password_get_info((string) DB::value('SELECT password_hash FROM users WHERE id=?', [$id]));
     assert_true(!($new['algoName'] === 'bcrypt' && $new['options']['cost'] === 4), 'weak hash was upgraded');
     assert_true(Auth::validatePassword('Password123') !== null, 'common password refused'); assert_true(Auth::validatePassword(str_repeat('a1', 600)) !== null, 'overlong refused'); },
+  'sign-in takes as long for an unknown address as for a wrong password (same algorithm and cost)' => function () {
+    $i = password_get_info(Auth::decoy()); $r = password_get_info(Auth::hash('Longer12345'));
+    assert_eq([$r['algoName'], $r['options']], [$i['algoName'], $i['options']]); assert_true(!password_verify('', Auth::decoy())); },
   'log in as: Super Admin only, no password needed, named in the activity log, personal actions refused, and back again' => function () {
     $sa = (int) $GLOBALS['ADMIN_ID']; $emp = make_user('employee', 'as-emp@unit.test'); $hr = make_user('hr', 'as-hr@unit.test'); $off = make_user('employee', 'as-off@unit.test', ['status' => 'inactive']);
     act_as($hr); assert_eq(403, http('POST', "/login-as/$emp")->status(), 'HR may not'); assert_eq($hr, Auth::id());
