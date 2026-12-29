@@ -20,7 +20,7 @@ final class UserController extends Controller {
   public function edit(int $id): Response {
     $u = $this->findOr404('users', $id);
     $this->guardTarget($u);
-    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'has' => [(int) $u['role_id'], ...array_keys(Gate::extraRoles($id))], 'hrLinks' => $this->hrLinks($id)] + $this->lookups()); }
+    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'has' => [(int) $u['role_id'], ...array_keys(Gate::extraRoles($id))], 'hrLinks' => $this->hrLinks($id)] + $this->lookups((int) $u['manager_id'])); }
 
   /** Account | HR profile | Work & pay tab bar: only the pages the viewer can open. */
   private function hrLinks(int $id): array {
@@ -30,9 +30,10 @@ final class UserController extends Controller {
     if ($this->can('hr.employees.view')) { $l['view'] = '/hr/employees/'.$id; }
     return $l; }
 
-  private function lookups(): array {
+  /** $manager: the current reporting manager stays selectable after leaving (saving must not clear it). */
+  private function lookups(?int $manager = null): array {
     $roles = Auth::isSuperAdmin() ? DB::pairs('SELECT id, name FROM roles ORDER BY id') : DB::pairs("SELECT id, name FROM roles WHERE slug<>'super_admin' ORDER BY id");
-    return ['roles' => $roles, 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name")]; }
+    return ['roles' => $roles, 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' OR id=? ORDER BY name", [(int) $manager])]; }
 
   private function guardTarget(?array $u, ?int $roleId = null): void {
     if (Auth::isSuperAdmin()) { return; }
