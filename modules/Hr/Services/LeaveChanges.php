@@ -54,6 +54,7 @@ final class LeaveChanges {
   /** Days still free on an approved booking: allocated - used of the type/year (paid types only). */
   private static function chargeable(int $userId, array $type, int $year, float $days): void {
     if ((int) $type['paid'] !== 1) { return; }
+    $year = LeaveService::chargeYear($userId, (int) $type['id'], $year);
     $b = DB::first('SELECT allocated, used FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=? FOR UPDATE', [$userId, $type['id'], $year]);
     $left = $b ? round((float) $b['allocated'] - (float) $b['used'], 2) : 0.0;
     if ($left < $days) { throw new ValidationException(['leave_type_id' => 'Insufficient '.$type['name'].' balance for '.$year.': '.LeaveService::days($left).' left, '.LeaveService::num($days).' needed. Adjust the balance first or choose another leave type.']); } }
@@ -63,7 +64,7 @@ final class LeaveChanges {
     if (!empty($lr['flex'])) { return; } /* flexible leave was never charged */
     $year = (int) substr($lr['start_date'], 0, 4);
     /* the year was already carried forward: the days go to the next year's balance */
-    if (LeaveService::yearClosed((int) $lr['user_id'], (int) $lr['leave_type_id'], $year)) { $year++; DB::query('UPDATE leave_balances SET allocated=allocated+? WHERE user_id=? AND leave_type_id=? AND year=?', [$lr['days'], $lr['user_id'], $lr['leave_type_id'], $year]); }
+    if (LeaveService::yearClosed((int) $lr['user_id'], (int) $lr['leave_type_id'], $year)) { $year++; LeaveService::ensureRow((int) $lr['user_id'], (int) $lr['leave_type_id'], $year); DB::query('UPDATE leave_balances SET allocated=allocated+? WHERE user_id=? AND leave_type_id=? AND year=?', [$lr['days'], $lr['user_id'], $lr['leave_type_id'], $year]); }
     else { DB::query('UPDATE leave_balances SET used=GREATEST(0, used-?) WHERE user_id=? AND leave_type_id=? AND year=?', [$lr['days'], $lr['user_id'], $lr['leave_type_id'], $year]); }
     LeaveService::ledger((int) $lr['user_id'], (int) $lr['leave_type_id'], $year, 'reversal', (float) $lr['days'], null, (int) $lr['id'], $note, $by); }
 
@@ -186,6 +187,7 @@ final class LeaveChanges {
       else {
         $avail = null;
         if ((int) $type['paid'] === 1 && !$flex) {
+          $year = LeaveService::chargeYear($uid, (int) $type['id'], $year);
           $bal = array_column(LeaveService::balances($uid, $year), null, 'id')[(int) $type['id']] ?? null;
           $avail = $bal && $bal['allocated_row'] ? (float) $bal['available'] + ((int) $lr['leave_type_id'] === (int) $type['id'] && (int) substr($lr['start_date'], 0, 4) === $year ? (float) $lr['days'] : 0.0) : 0.0;
           if ($avail < $days) { throw new ValidationException(['leave_type_id' => 'Insufficient '.$type['name'].' balance for '.$year.': '.LeaveService::days($avail).' available, '.LeaveService::num($days).' needed.']); } } }
@@ -358,7 +360,7 @@ final class LeaveChanges {
       if ($lr['status'] !== 'pending') { throw \Core\AlreadyDone::by('leave request', $lr['status'], $lr['reviewed_by'], $lr['reviewed_at']); }
       if (!self::canManage($lr)) { Audit::logLimited('access.denied', 'leave_request', $id, ['action' => 'review']); throw new \Core\HttpException(403, (int) $lr['user_id'] === $by ? 'You cannot approve your own leave.' : 'You can only review leave of your direct reports.'); }
       if ($approve) {
-        $year = (int) substr($lr['start_date'], 0, 4); $flex = LeaveService::flexible();
+        $year = LeaveService::chargeYear((int) $lr['user_id'], (int) $lr['leave_type_id'], (int) substr($lr['start_date'], 0, 4)); $flex = LeaveService::flexible();
         /* requests made under the other setting are counted again */
         if ($flex !== (bool) $lr['flex']) { $lr['days'] = LeaveService::requestDaysFor((int) $lr['user_id'], $lr['start_date'], $lr['end_date'], (bool) $lr['half_day'], $flex); $lr['flex'] = $flex ? 1 : 0; }
         if ($lr['days'] <= 0) { throw new ValidationException(['review_note' => 'These dates are weekly off days or fixed holidays, there are no working days to approve.']); }

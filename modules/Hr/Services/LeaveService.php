@@ -158,6 +158,9 @@ final class LeaveService {
   public static function yearClosed(int $userId, int $typeId, int $year): bool {
     return (bool) DB::value("SELECT 1 FROM leave_ledger l JOIN leave_types t ON t.id=l.leave_type_id WHERE l.user_id=? AND l.leave_type_id=? AND l.year=? AND l.kind IN ('carry_forward','expiry') AND l.period=? AND t.carry_forward<>'none' LIMIT 1", [$userId, $typeId, $year, (string) ($year + 1)]); }
 
+  /** The balance year leave of $year is charged to and returned to: the next one when $year is closed for this person and type. */
+  public static function chargeYear(int $userId, int $typeId, int $year): int { return $year < (int) date('Y') && self::yearClosed($userId, $typeId, $year) ? $year + 1 : $year; }
+
   /** Leave days of [$a, $b] inside a flexible request [$from, $to]: every working day counts 1 (Saturday too); a request only on off days or holidays counts its dates. */
   private static function flexDays(int $userId, string $from, string $to, string $a, string $b): float {
     $work = 0; $in = 0; $all = 0;
@@ -232,7 +235,7 @@ final class LeaveService {
     return DB::query('INSERT IGNORE INTO leave_ledger (user_id, leave_type_id, year, kind, days, period, ref_id, note, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
       [$userId, $typeId, $year, $kind, round($days, 2), $period, $ref, $note === null ? null : mb_substr($note, 0, 255), $by, date('Y-m-d H:i:s')])->rowCount() > 0; }
 
-  private static function ensureRow(int $userId, int $typeId, int $year): void { DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,0)', [$userId, $typeId, $year]); }
+  public static function ensureRow(int $userId, int $typeId, int $year): void { DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,0)', [$userId, $typeId, $year]); }
 
   /** Allocate yearly balances for every active, eligible user: yearly types from their personal quota override, else annual_quota; other types start at 0. Idempotent: existing rows are kept. */
   public static function allocateYear(int $year): int {
@@ -405,7 +408,7 @@ final class LeaveService {
   /** Book an approved request against the balance (used += days) with a ledger entry; flexible leave (flex=1) is not charged. Call inside the approval transaction. */
   public static function recordUsage(array $lr, ?int $by = null): void {
     if (!empty($lr['flex'])) { return; }
-    $year = (int) substr($lr['start_date'], 0, 4);
+    $year = self::chargeYear((int) $lr['user_id'], (int) $lr['leave_type_id'], (int) substr($lr['start_date'], 0, 4));
     DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,?) ON DUPLICATE KEY UPDATE used=used+VALUES(used)', [$lr['user_id'], $lr['leave_type_id'], $year, $lr['days']]);
     self::ledger((int) $lr['user_id'], (int) $lr['leave_type_id'], $year, 'usage', -(float) $lr['days'], null, (int) $lr['id'], date('d M', strtotime($lr['start_date'])).($lr['end_date'] !== $lr['start_date'] ? ' - '.date('d M', strtotime($lr['end_date'])) : '').((int) ($lr['half_day'] ?? 0) ? ' (half day)' : ''), $by); }
 
@@ -429,6 +432,7 @@ final class LeaveService {
   /** Balance problem for a paid request, or null when it fits (available = allocated - used - pending). */
   public static function balanceError(int $userId, array $t, int $year, float $days): ?string {
     if ((int) $t['paid'] !== 1 || self::flexible()) { return null; }
+    $year = self::chargeYear($userId, (int) $t['id'], $year);
     $bal = array_column(self::balances($userId, $year), null, 'id')[(int) $t['id']] ?? null;
     if (!$bal || !$bal['allocated_row']) { return $t['allowance'] === 'monthly' ? 'You have no '.$t['name'].' balance for '.$year.' yet. It builds up by '.self::days($t['monthly_accrual']).' every month.' : 'No '.$t['name'].' balance has been allocated to you for '.$year.'. Contact HR.'; }
     if ($days > (float) $bal['available']) { return 'Insufficient '.$t['name'].' balance: '.self::days($bal['available']).' available (incl. pending requests), '.self::num($days).' requested.'; }

@@ -41,6 +41,7 @@ final class LeaveController extends Controller {
       if ($flex && (int) $t['paid']) { $bal = LeaveService::FLEX_NOTE; }
       elseif (!(int) $t['paid']) { $bal = $t['name'].' is unpaid: no balance needed, these days are not paid.'; }
       else {
+        $year = LeaveService::chargeYear($uid, $tid, $year);
         $b = array_column(LeaveService::balances($uid, $year), null, 'id')[$tid] ?? null;
         $mine = ($ex = $this->request->int('except')) ? (float) DB::value("SELECT days FROM leave_requests WHERE id=? AND user_id=? AND leave_type_id=? AND status='pending' AND YEAR(start_date)=?", [$ex, $uid, $tid, $year]) : 0.0;
         $avail = $b && $b['allocated_row'] ? (float) $b['available'] + $mine : null;
@@ -132,7 +133,10 @@ final class LeaveController extends Controller {
     $bal = [];
     if ($page['items']) {
       $uids = array_values(array_unique(array_map('intval', array_column($page['items'], 'user_id'))));
-      foreach (DB::all("SELECT b.user_id, b.leave_type_id, b.year, b.allocated-b.used AS left_days, (SELECT COALESCE(SUM(p.days),0) FROM leave_requests p WHERE p.user_id=b.user_id AND p.leave_type_id=b.leave_type_id AND p.status='pending' AND YEAR(p.start_date)=b.year) AS pending FROM leave_balances b WHERE b.user_id IN ".DB::in($uids), $uids) as $b) { $bal[$b['user_id'].'-'.$b['leave_type_id'].'-'.$b['year']] = ['left' => (float) $b['left_days'], 'pending' => (float) $b['pending']]; } }
+      foreach (DB::all("SELECT b.user_id, b.leave_type_id, b.year, b.allocated-b.used AS left_days, (SELECT COALESCE(SUM(p.days),0) FROM leave_requests p WHERE p.user_id=b.user_id AND p.leave_type_id=b.leave_type_id AND p.status='pending' AND YEAR(p.start_date)=b.year) AS pending FROM leave_balances b WHERE b.user_id IN ".DB::in($uids), $uids) as $b) { $bal[$b['user_id'].'-'.$b['leave_type_id'].'-'.$b['year']] = ['left' => (float) $b['left_days'], 'pending' => (float) $b['pending']]; }
+      foreach ($page['items'] as $r) { /* last year's leave after the year was closed */
+        $y = (int) substr($r['start_date'], 0, 4); $k = $r['user_id'].'-'.$r['leave_type_id'].'-';
+        if ($r['status'] === 'pending' && ($c = LeaveService::chargeYear((int) $r['user_id'], (int) $r['leave_type_id'], $y)) !== $y && isset($bal[$k.$c])) { $bal[$k.$y] = $bal[$k.$c]; } } }
     [$w2, $p2] = HrAccess::reviewScope();
     $stats = DB::first("SELECT SUM(lr.status='approved' AND lr.reviewed_at>=?) AS approved, SUM(lr.status='rejected' AND lr.reviewed_at>=?) AS rejected, SUM(lr.status='approved' AND lr.start_date<=? AND lr.end_date>=?) AS out_today, SUM(lr.status='approved' AND lr.cancel_requested_at IS NOT NULL) AS cancel_req FROM leave_requests lr JOIN users u ON u.id=lr.user_id WHERE $w2", [date('Y-m-01'), date('Y-m-01'), date('Y-m-d'), date('Y-m-d'), ...$p2]);
     $all = HrAccess::seesAllLeave();
@@ -172,7 +176,7 @@ final class LeaveController extends Controller {
     $own = (int) $lr['user_id'] === $this->uid();
     $approver = HrAccess::canReview($lr);
     if (!$own && !$approver) { Audit::logLimited('access.denied', 'leave_request', $id, ['action' => 'view']); $this->abort(403, 'Only HR and Super Admins can open other people\'s leave requests. Ask HR if you need to know about this one.'); }
-    $year = (int) substr($lr['start_date'], 0, 4);
+    $year = LeaveService::chargeYear((int) $lr['user_id'], (int) $lr['leave_type_id'], (int) substr($lr['start_date'], 0, 4));
     $all = LeaveService::balances((int) $lr['user_id'], $year);
     $bal = array_column($all, null, 'id')[(int) $lr['leave_type_id']] ?? null;
     $events = LeaveChanges::history([$id])[$id] ?? [];
