@@ -70,7 +70,9 @@ final class EmployeeController extends Controller {
       'documents' => ['docs' => DB::all("SELECT f.*, u.name AS uploader FROM files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.module='hr' AND f.entity_type='employee' AND f.entity_id=? ORDER BY f.category, f.id DESC", [$id]), 'cats' => self::DOC_CATS],
       'checklists' => $this->processData($id) + ['checklists' => $this->oldChecklists($id)],
       'login' => [],
+      'notices' => ['notices' => \Modules\Notices\Services\Notices::ofPerson($id, $this->user()), 'canAdd' => $emp['status'] === 'active' && isset(\Modules\Notices\Services\Notices::people($this->user())[$id])],
       default => ['masked' => self::masked($prof), 'procs' => PS::forEmployee($id), 'checklists' => $this->oldChecklists($id), 'reports' => DB::all("SELECT id, name, avatar, designation FROM users WHERE manager_id=? AND status='active' ORDER BY name LIMIT 12", [$id]), 'balances' => feature_on('leave') ? LeaveService::balances($id, $year) : []] };
+    if ($tab === 'notices') { $data['styles'][] = 'css/notices.css'; }
     if ($tab === 'salary') { $data['styles'][] = 'css/payroll.css'; $data['scripts'][] = 'js/payroll.js'; }
     return $this->view('hr::employees/show', $data); }
 

@@ -1,0 +1,4 @@
+<?php $first = explode(' ', $emp['name'])[0]; $id = (int) $emp['id']; ?>
+<div class="nc-head"><p class="small muted mb0"><?= $self ? 'Everything you were given for reference: notices, work SOPs and guidelines.' : 'What '.e($first).' was given for reference. Notices for everyone are listed too.' ?></p><?php if ($canAdd && !$self): ?><a class="btn sm primary" href="<?= e(url('/notices/create?person='.$id)) ?>"><?= icon('plus', 'sm') ?> Add for <?= e($first) ?></a><?php endif ?></div>
+<?php if (!$notices): ?><div class="card"><?= empty_state('Nothing here yet', $self ? 'New notices, SOPs and guidelines for you appear here.' : $first.' has no notices, SOPs or guidelines yet.', 'company-docs') ?></div><?php else: ?>
+<?= partial('notices::partials/cards', ['rows' => $notices, 'me' => (int) user()['id'], 'who' => $id]) ?><?php endif ?>

@@ -1,0 +1,8 @@
+<?php
+/* Notices, SOPs and guidelines (modules/Notices). audience: all = everyone, team = the author's team (also people who join it later), people = the rows of notice_people.
+   notice_reads: when a person opened it; removed again when a change is announced, so it shows as new. */
+$t = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+return ['up' => [
+"CREATE TABLE IF NOT EXISTS notices (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, kind ENUM('notice','sop','guide') NOT NULL DEFAULT 'notice', title VARCHAR(190) NOT NULL, body_html MEDIUMTEXT NOT NULL, body_text MEDIUMTEXT NOT NULL, audience ENUM('all','team','people') NOT NULL DEFAULT 'people', pinned TINYINT(1) NOT NULL DEFAULT 0, created_by INT UNSIGNED NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, KEY idx_notice_audience (audience, created_by), CONSTRAINT fk_notice_author FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL)".$t,
+"CREATE TABLE IF NOT EXISTS notice_people (notice_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, PRIMARY KEY (notice_id, user_id), KEY idx_np_user (user_id), CONSTRAINT fk_np_notice FOREIGN KEY (notice_id) REFERENCES notices(id) ON DELETE CASCADE, CONSTRAINT fk_np_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)".$t,
+"CREATE TABLE IF NOT EXISTS notice_reads (notice_id INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, read_at DATETIME NOT NULL, PRIMARY KEY (notice_id, user_id), KEY idx_nr_user (user_id), CONSTRAINT fk_nr_notice FOREIGN KEY (notice_id) REFERENCES notices(id) ON DELETE CASCADE, CONSTRAINT fk_nr_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE)".$t]];

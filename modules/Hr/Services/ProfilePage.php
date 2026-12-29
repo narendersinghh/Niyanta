@@ -23,6 +23,7 @@ final class ProfilePage {
     $t = ['overview' => ['Details', 'user', $base], 'schedule' => [feature_on('leave') ? 'Work & leave' : 'Work hours', 'clock', $base.'?tab=schedule']];
     if (self::seesPay($id)) { $t['salary'] = ['Salary', 'wallet', $base.'?tab=salary']; }
     if (HrAccess::canViewDocuments($id)) { $t['documents'] = ['Documents', 'shield', $base.'?tab=documents']; }
+    if (feature_on('notices') && (Gate::allows('notices.view') || Gate::allows('notices.manage'))) { $t['notices'] = ['Notices & guides', 'megaphone', $base.'?tab=notices']; }
     $t['checklists'] = ['Onboarding & exit', 'clipboard', $base.'?tab=checklists'];
     if ($self) { $t['account'] = ['Login & security', 'lock', '/account']; }
     elseif (Accounts::canEdit($emp)) { $t['login'] = ['Login & security', 'lock', $base.'?tab=login']; }

@@ -1,5 +1,5 @@
 <?php
-/* Editor toolbar for company documents (the commands of assets/js/editor.js plus a page break). [command, label, glyph or svg path, shortcut]; '|' separates groups */
+/* $skip (optional): commands to leave out. Editor toolbar for company documents (the commands of assets/js/editor.js plus a page break). [command, label, glyph or svg path, shortcut]; '|' separates groups */
 $svg = static fn (string $d) => '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="'.$d.'"/></svg>';
 $tools = [
   ['block:p', 'Paragraph', '<span class="rte-g">P</span>', ''], ['block:h2', 'Heading', '<span class="rte-g">H2</span>', ''], ['block:h3', 'Smaller heading', '<span class="rte-g">H3</span>', ''], '|',
@@ -11,6 +11,6 @@ $tools = [
 $plain = ['image', 'hr', 'break', 'table', 'clear', 'undo', 'redo', 'link'];
 ?>
 <div class="rte-bar" role="toolbar" aria-label="Formatting" aria-controls="rte-area">
-  <?php foreach ($tools as $t): ?><?php if ($t === '|'): ?><span class="rte-sep" aria-hidden="true"></span><?php else: [$cmd, $label, $glyph, $kbd] = $t; ?><button type="button" class="rte-b" data-cmd="<?= e($cmd) ?>" aria-label="<?= e($label) ?>" title="<?= e($label.($kbd ? ' ('.$kbd.')' : '')) ?>"<?= in_array($cmd, $plain, true) ? '' : ' aria-pressed="false"' ?> tabindex="-1"><?= $glyph ?></button><?php endif ?><?php endforeach ?>
+  <?php foreach ($tools as $t): ?><?php if ($t === '|'): ?><span class="rte-sep" aria-hidden="true"></span><?php elseif (!in_array($t[0], $skip ?? [], true)): [$cmd, $label, $glyph, $kbd] = $t; ?><button type="button" class="rte-b" data-cmd="<?= e($cmd) ?>" aria-label="<?= e($label) ?>" title="<?= e($label.($kbd ? ' ('.$kbd.')' : '')) ?>"<?= in_array($cmd, $plain, true) ? '' : ' aria-pressed="false"' ?> tabindex="-1"><?= $glyph ?></button><?php endif ?><?php endforeach ?>
   <span class="rte-tbl" data-rte-table hidden><span class="rte-sep" aria-hidden="true"></span><?php foreach (['row+' => ['Add row below', '+ Row'], 'col+' => ['Add column right', '+ Col'], 'row-' => ['Delete row', '− Row'], 'col-' => ['Delete column', '− Col']] as $c => [$l, $g]): ?><button type="button" class="rte-b rte-t" data-cmd="<?= $c ?>" aria-label="<?= $l ?>" title="<?= $l ?>" tabindex="-1"><?= $g ?></button><?php endforeach ?></span>
 </div>

@@ -10,8 +10,10 @@ final class Team {
 
   /** User ids in this user's team (excluding self), or null when unrestricted. */
   public static function memberIds(array $u): ?array {
-    if (self::seesAll($u)) { return null; }
-    $uid = (int) $u['id'];
+    return self::seesAll($u) ? null : self::ids((int) $u['id']); }
+
+  /** The own team of a person whatever else they may see: direct reports and members of the open projects they manage. */
+  public static function ids(int $uid): array {
     if (isset(self::$cache[$uid])) { return self::$cache[$uid]; }
     $sql = "SELECT id FROM users WHERE manager_id=? AND status='active'";
     $p = [$uid];

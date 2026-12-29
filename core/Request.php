@@ -34,6 +34,12 @@ final class Request {
   public function file(string $k): ?array {
     $f = $this->files[$k] ?? null;
     return is_array($f) && ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE && !is_array($f['name']) ? $f : null; }
+  /** Uploads of a multiple file input (name="k[]"), empty slots left out. */
+  public function files(string $k): array {
+    $f = $this->files[$k] ?? null; $out = [];
+    if (!is_array($f) || !is_array($f['name'] ?? null)) { return []; }
+    foreach ($f['name'] as $i => $n) { if (is_string($n) && ($f['error'][$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) { $out[] = ['name' => $n, 'type' => $f['type'][$i] ?? '', 'tmp_name' => $f['tmp_name'][$i], 'error' => $f['error'][$i], 'size' => $f['size'][$i]]; } }
+    return $out; }
   public function header(string $k): ?string { return $this->server['HTTP_'.strtoupper(str_replace('-', '_', $k))] ?? null; }
   public function isAjax(): bool { return $this->header('X-Requested-With') === 'XMLHttpRequest'; }
   public function wantsJson(): bool { return $this->isAjax() || str_contains((string) $this->header('Accept'), 'application/json'); }
