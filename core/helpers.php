@@ -81,8 +81,8 @@ function pager(array $p): string {
   if (($p['pages'] ?? 1) <= 1) { return ''; }
   $q = $_GET;
   $link = static function (int $n, string $label, bool $active = false, bool $disabled = false) use ($q): string {
-    $q['page'] = $n;
-    return $disabled ? '<span class="pg disabled">'.$label.'</span>' : '<a class="pg'.($active ? ' active' : '').'" href="?'.e(http_build_query($q)).'">'.$label.'</a>'; };
+    $q['page'] = $n; $al = $label === '&lsaquo;' ? ' aria-label="Previous page"' : ($label === '&rsaquo;' ? ' aria-label="Next page"' : '');
+    return $disabled ? '<span class="pg disabled">'.$label.'</span>' : '<a class="pg'.($active ? ' active" aria-current="page' : '').'"'.$al.' href="?'.e(http_build_query($q)).'">'.$label.'</a>'; };
   $h = '<nav class="pager"><span class="muted">'.(int) $p['total'].' records</span><div>'.$link($p['page'] - 1, '&lsaquo;', false, $p['page'] <= 1);
   for ($i = max(1, $p['page'] - 2); $i <= min($p['pages'], $p['page'] + 2); $i++) { $h .= $link($i, (string) $i, $i === $p['page']); }
   return $h.$link($p['page'] + 1, '&rsaquo;', false, $p['page'] >= $p['pages']).'</div></nav>'; }

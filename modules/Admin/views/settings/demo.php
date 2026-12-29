@@ -14,7 +14,7 @@ if ($on('clients')) { $cards[] = ['peach', 'briefcase', 'Client Management', ucf
 ?>
 <?= partial('admin::settings/_head', ['tabs' => $tabs, 'tab' => 'demo', 'actions' => $total ? '<button class="btn danger" data-modal="demo-delete">'.icon('trash', 'sm').' Delete demo data</button>' : '<form method="post" action="'.e(url('/admin/settings/demo/import')).'" data-no-lock="1" data-busy="Importing…" data-confirm="Import the demo agency (8 people, 6 clients, 5 projects and more) into this workspace?">'.csrf_field().'<button class="btn primary">'.icon('download', 'sm').' Import demo data</button></form>']) ?>
 <?php if ($password): ?><div class="alert ok demo-pass"><?= icon('key', 'sm') ?><div><b>Demo data is ready.</b> Every demo user signs in with the password <code class="mono"><?= e($password) ?></code>, e.g. <code>aarav@<?= e(DemoData::DOMAIN) ?></code> (manager), <code>priya@<?= e(DemoData::DOMAIN) ?></code> (HR), <code>vikram@<?= e(DemoData::DOMAIN) ?></code> (employee). This password is shown only once.</div></div><?php endif ?>
-<div class="card set-hero<?= $total ? ' is-loaded' : '' ?>">
+<div class="card set-hero">
   <div class="grow">
     <span class="pill pill-<?= $total ? 'lemon' : 'gray' ?>"><?= $total ? number_format($total).' demo records loaded' : 'No demo data' ?></span>
     <h2><?= $total ? 'Exploring with the demo agency' : 'Try Niyanta with a realistic sample agency' ?></h2>

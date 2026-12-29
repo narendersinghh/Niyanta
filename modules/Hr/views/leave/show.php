@@ -7,7 +7,7 @@ if ($flex && (int) $r['paid']) { $balText = 'Not used on approval. Hours still m
 elseif ((int) $r['paid']) {
   if (!$bal || !$bal['allocated_row']) { $balText = 'No '.$r['type_name'].' balance for '.$year; }
   else { $left = (float) $bal['allocated'] - (float) $bal['used']; $after = $left - (float) $r['days']; $morePending = (float) $bal['pending'] - ($st === 'pending' ? (float) $r['days'] : 0);
-    $balText = $st === 'pending' ? LS::days($left).' left, '.($after < 0 ? 'not enough to approve' : LS::num($after).' after approval').($morePending > 0 ? ', '.LS::num($morePending).' more pending' : '') : LS::days($left).' of '.$r['type_name'].' left in '.$year; } }
+    $balText = $st === 'pending' ? LS::days($left).' left, '.($after < 0 ? 'not enough to approve' : LS::num($after).' after approval').($morePending > 0 ? ', '.LS::num($morePending).' more pending' : '') : ($left < 0 ? LS::days(-$left).' of '.$r['type_name'].' over the balance of '.$year : LS::days($left).' of '.$r['type_name'].' left in '.$year); } }
 $data = LC::dialogData($r, $st === 'pending' ? $balText : '');
 $icons = ['apply' => 'send', 'approve' => 'check', 'reject' => 'x', 'edit' => 'edit', 'revoke' => 'trash', 'cancel' => 'x', 'withdraw' => 'x', 'cancel_request' => 'message', 'cancel_approve' => 'check', 'cancel_decline' => 'x', 'on_behalf' => 'plus'];
 $back = $own ? ['/hr/leave', 'My leave'] : ['/hr/leave/approvals', 'Leave approvals'];

@@ -21,7 +21,7 @@
     <tbody><?php foreach ($p['items'] as $u): ?><tr>
       <td><a class="hr-who" href="<?= e(url('/hr/leave/ledger?user='.$u['id'].'&year='.$year)) ?>" title="Ledger of <?= e($u['name']) ?>"><?= avatar($u['name'], $u['avatar'], 'sm') ?><div><b class="small"><?= e($u['name']) ?></b><div class="xs muted"><?= e($u['department'] ?: ($u['employee_code'] ?: '')) ?></div></div></a></td>
       <?php foreach ($types as $t): $b = $map[$u['id']][$t['id']] ?? null; ?>
-      <td class="c nowrap"><?php if (!$b): ?><span class="muted">-</span><?php elseif ((int) $t['paid']): $left = (float) $b['allocated'] - (float) $b['used']; ?><a class="lv-cell" href="<?= e(url('/hr/leave/ledger?user='.$u['id'].'&year='.$year.'&type='.$t['id'])) ?>" title="Ledger"><b class="<?= $left <= 0 ? 'hr-neg' : '' ?>"><?= e(LS::num($left)) ?></b><span class="muted small"> / <?= e(LS::num($b['allocated'])) ?></span></a><?php else: ?><b><?= e(LS::num($b['used'])) ?></b><?php endif ?></td>
+      <td class="c nowrap"><?php if (!$b): ?><span class="muted">-</span><?php elseif ((int) $t['paid']): $left = (float) $b['allocated'] - (float) $b['used']; ?><a class="lv-cell" href="<?= e(url('/hr/leave/ledger?user='.$u['id'].'&year='.$year.'&type='.$t['id'])) ?>" title="Ledger"><b class="<?= $left < 0 ? 'hr-neg' : '' ?>"><?= e(LS::num($left)) ?></b><span class="muted small"> / <?= e(LS::num($b['allocated'])) ?></span></a><?php else: ?><b><?= e(LS::num($b['used'])) ?></b><?php endif ?></td>
       <?php endforeach ?>
     </tr><?php endforeach ?></tbody>
   </table></div>

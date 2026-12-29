@@ -9,7 +9,7 @@
 /* Going / Maybe / Can't */
 .mp-rsvp{display:inline-flex;margin:0;padding:3px;gap:2px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);flex:none}
 .mp-rsvp button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--muted);font:inherit;font-size:.82rem;font-weight:650;padding:7px 12px;border-radius:99px;cursor:pointer;white-space:nowrap}
-.mp-rsvp.sm button{font-size:.77rem;padding:5px 9px}
+.mp-rsvp.sm button{font-size:.79rem;padding:5px 9px}
 .mp-rsvp .ic{width:12px;height:12px}
 .mp-rsvp button:hover{color:var(--text);background:var(--surface)}
 .mp-rsvp button.on.yes{background:var(--mint-s);color:var(--mint-d)}
@@ -30,7 +30,7 @@
 .mp-hero-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .mp-rel{display:inline-flex;padding:4px 11px;border-radius:99px;background:#14141C;color:#fff;font-size:.8rem;font-weight:750;font-variant-numeric:tabular-nums}
 .mp-hero.live .mp-rel{background:#0A7F70;color:#fff}
-.mp-tag{font-size:.78rem;color:var(--muted);font-weight:600}
+.mp-tag{font-size:.79rem;color:var(--muted);font-weight:600}
 .mp-hero-t{margin:0;font-size:1.15rem;line-height:1.3;overflow-wrap:anywhere}
 .mp-hero-t a{color:inherit}
 .mp-hero-m{margin:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.83rem;color:var(--muted)}
@@ -43,7 +43,7 @@
 .mp-list li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--border);min-width:0}
 .mp-list li:first-child{border-top:0;padding-top:2px}
 .mp-list .grow{min-width:0;display:grid;gap:1px}
-.mp-list small{font-size:.75rem}
+.mp-list small{font-size:.79rem}
 .mp-list small b{font-weight:650;color:var(--text)}
 .mp-t{color:var(--text);font-weight:650;font-size:.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
 a.mp-t[href]:hover{color:var(--link)}
@@ -52,7 +52,7 @@ a.mp-t[href]:hover{color:var(--link)}
 .mp-row{flex-wrap:wrap}
 .mp-row>.grow{flex:1 1 200px}.mp-row>.btn{margin-left:auto}
 .mp-row.live{border-color:#14AA87}
-.mp-from{display:inline-flex;align-items:center;gap:4px;font-size:.75rem;color:var(--muted)}
+.mp-from{display:inline-flex;align-items:center;gap:4px;font-size:.79rem;color:var(--muted)}
 .mp-from .ic{width:12px;height:12px;flex:none}
 .mp-from.inv{color:var(--lav-d);font-weight:650}
 /* Google Calendar connection */
@@ -72,7 +72,7 @@ a.mp-t[href]:hover{color:var(--link)}
 .mp-opt input{margin-top:3px;accent-color:var(--primary);flex:none}
 .mp-opt span{display:grid;gap:1px;font-size:.84rem}
 .mp-opt b{font-weight:650}
-.mp-opt small{font-size:.74rem;font-weight:500}
+.mp-opt small{font-size:.79rem;font-weight:500}
 .mp-sub{display:grid;gap:8px;padding-left:24px}
 .mp-sub.off{opacity:.5}
 .mp-there{display:flex;align-items:center;gap:6px;margin:0}

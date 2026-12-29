@@ -2,9 +2,9 @@
 use Modules\Admin\Services\SettingsSchema;
 [$label, $ic, $desc, $group, $c] = $tabs[$tab]; ?>
 <?= partial('partials/page_head', ['title' => $label, 'subtitle' => $desc, 'crumbs' => [['Settings', '/admin/settings'], [$group]], 'actions' => $actions ?? '']) ?>
-<?php if ($sw = SettingsSchema::tabSwitches($tab)): ?>
+<?php if ($sw = array_filter(SettingsSchema::tabSwitches($tab), static fn ($k) => \Core\Features::find($k))): ?>
 <div class="card feat-strip" aria-label="Feature switches">
-<?php foreach ($sw as $fk): $f = \Core\Features::find($fk); if (!$f) { continue; } $on = feature_on($fk); $page = SettingsSchema::featureUrl($fk); ?>
+<?php foreach ($sw as $fk): $f = \Core\Features::find($fk); $on = feature_on($fk); $page = SettingsSchema::featureUrl($fk); ?>
   <form method="post" action="<?= e(url('/admin/modules/feature:'.$fk)) ?>" class="feat-switch<?= $on ? '' : ' is-off' ?>"><?= csrf_field() ?><input type="hidden" name="return" value="<?= e('/admin/settings/'.$tab) ?>">
     <span class="feature-ic"><?= icon($f['icon'], 'sm') ?></span>
     <span class="grow"><b><?= $on ? (count($sw) > 1 ? e($f['name']).' is on' : 'This feature is on') : e($f['name']).' is off' ?></b><span class="xs muted"><?= count($sw) > 1 || !$on ? '' : e($f['name']).' · ' ?><?= $on ? 'Turning it off hides it for everyone; data is kept.' : 'Its settings below apply again when you turn it on.' ?></span></span>

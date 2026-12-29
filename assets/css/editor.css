@@ -23,7 +23,7 @@
 .rte-doc hr{border:0;border-top:2px solid var(--border);margin:1.3em 0}
 .rte-doc hr[data-break]{border:0;height:0;margin:.4em 0;visibility:hidden}
 .rte-area hr[data-break]{visibility:visible;border-top:2px dashed color-mix(in srgb,var(--primary) 45%,transparent);margin:1.6em 0;overflow:visible;text-align:center}
-.rte-area hr[data-break]::after{content:"Page break";position:relative;top:-.85em;padding:0 .7em;background:var(--surface);color:var(--lav-d);font-size:.74rem;font-weight:650}
+.rte-area hr[data-break]::after{content:"Page break";position:relative;top:-.85em;padding:0 .7em;background:var(--surface);color:var(--lav-d);font-size:.79rem;font-weight:650}
 .rte-doc img{max-width:100%;height:auto;border-radius:var(--r-sm);border:1px solid var(--border);margin:.25em 0;vertical-align:middle}
 .rte-doc table{border-collapse:collapse;width:100%;margin:0 0 1em;font-size:.9rem}
 .rte-doc th,.rte-doc td{border:1px solid var(--border);padding:.45em .7em;text-align:left;vertical-align:top;min-width:70px}
@@ -39,13 +39,13 @@
 .rte-g{font-size:.92rem;letter-spacing:-.02em}
 .rte-g b{font-weight:800}
 .rte-g i{font-family:Georgia,serif;font-size:1.02rem}
-.rte-t{font-size:.78rem;color:var(--lav-d)}
+.rte-t{font-size:.79rem;color:var(--lav-d)}
 .rte-sep{width:1px;height:22px;background:var(--border);margin:0 4px;flex:none}
 .rte-tbl{display:inline-flex;align-items:center;gap:2px}
 .rte-tbl[hidden]{display:none}
 .rte-area{position:relative;min-height:380px;padding:18px 22px;outline:none;caret-color:var(--primary)}
 .rte-area.is-empty::before{content:attr(data-placeholder);position:absolute;left:22px;right:22px;top:18px;color:var(--muted);pointer-events:none}
-.rte-area.drop{background:color-mix(in srgb,var(--lav-s) 70%,var(--surface));outline:2px dashed var(--primary);outline-offset:-8px}
+.rte-area.drop{background:color-mix(in srgb,var(--tint) 70%,var(--surface));outline:2px dashed var(--primary);outline-offset:-8px}
 .rte-area ul[data-checklist]>li::before{cursor:pointer}
 .rte-area img{cursor:default}
 .rte-area table{outline:1px dashed transparent}
@@ -58,7 +58,7 @@
 .rte-status.error{color:var(--red-d)}
 .rte-draft{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:9px 12px;background:var(--lemon-s);color:var(--lemon-d);font-size:.86rem;border-radius:var(--r-sm) var(--r-sm) 0 0}
 .rte-draft[hidden]{display:none}
-.rte-note{display:flex;align-items:center;gap:.45rem;padding:8px 12px;background:var(--lav-s);color:var(--lav-d);font-size:.84rem;font-weight:550}
+.rte-note{display:flex;align-items:center;gap:.45rem;padding:8px 12px;background:var(--tint);color:var(--lav-d);font-size:.84rem;font-weight:550}
 .brief>*,.rte{min-width:0}
 .brief-head{align-items:flex-start}
 .brief-head h3{margin:0}
@@ -77,7 +77,7 @@
 .brief-hist a{display:flex;align-items:center;gap:.6rem;padding:7px 8px;border-radius:10px;color:var(--text);min-width:0}
 .brief-hist a:hover{background:var(--surface-2)}
 .brief-hist .grow{min-width:0}
-.brief-hist li.on a{background:var(--lav-s)}
+.brief-hist li.on a{background:var(--tint)}
 .brief-hist a:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,transparent);outline-offset:1px}
-@media (max-width:700px){.rte-bar{top:62px}.rte-bar .rte-sep{display:none}.rte-bar .rte-b{flex:1 0 calc(10% - 2px);min-width:0;padding:0}.rte-tbl{flex:1 0 100%}.rte-area{padding:14px;min-height:300px}.rte-area.is-empty::before{left:14px;right:14px;top:14px}.rte-doc table{font-size:.76rem}.rte-doc :is(th,td){padding:.4em .45em;min-width:0;overflow-wrap:break-word}.rte-hint{display:none}.rte-foot .btn{flex:1}}
+@media (max-width:700px){.rte-bar{top:62px}.rte-bar .rte-sep{display:none}.rte-bar .rte-b{flex:1 0 calc(10% - 2px);min-width:0;padding:0}.rte-tbl{flex:1 0 100%}.rte-area{padding:14px;min-height:300px}.rte-area.is-empty::before{left:14px;right:14px;top:14px}.rte-doc table{font-size:.79rem}.rte-doc :is(th,td){padding:.4em .45em;min-width:0;overflow-wrap:break-word}.rte-hint{display:none}.rte-foot .btn{flex:1}}
 @media print{.rte-bar,.rte-foot,.brief-side-acts{display:none}.rte-doc hr[data-break]{break-after:page}}
