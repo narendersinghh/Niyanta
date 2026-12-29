@@ -52,7 +52,8 @@ final class Auth {
     if (!$me || $me['role_slug'] !== 'super_admin') { throw new HttpException(403, 'Only a Super Admin can log in as a team member.'); }
     if (self::$by) { throw new \DomainException('You are already logged in as '.$me['name'].'. Go back to your account first.'); }
     if ($id === (int) $me['id']) { throw new \DomainException('This is your own account.'); }
-    $u = DB::first('SELECT id, name, status, session_version FROM users WHERE id=?', [$id]) ?? throw new HttpException(404, 'User not found.');
+    $u = DB::first('SELECT u.id, u.name, u.status, u.session_version, r.slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$id]) ?? throw new HttpException(404, 'User not found.');
+    if ($u['slug'] === 'super_admin') { throw new \DomainException($u['name'].' is a Super Admin. Nobody can log in as another Super Admin.'); }
     if ($u['status'] !== 'active') { throw new \DomainException($u['name'].' is not active, so nobody can log in to this account.'); }
     Audit::log('user.login_as', 'user', $id, ['name' => $u['name']], (int) $me['id']);
     Session::regenerate();

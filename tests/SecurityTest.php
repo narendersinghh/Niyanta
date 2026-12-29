@@ -43,6 +43,9 @@ return [
     act_as($sa); assert_true(http('POST', "/login-as/$emp", [], false)->status() === 419, 'needs a valid form');
     http('POST', "/login-as/$off"); assert_eq($sa, Auth::id(), 'inactive accounts stay closed');
     http('POST', "/login-as/$sa"); assert_true(Auth::impersonator() === null, 'not yourself');
+    $sa2 = make_user('super_admin', 'as-sa2@unit.test'); http('POST', "/login-as/$sa2"); assert_eq($sa, Auth::id(), 'never another Super Admin');
+    foreach (['/admin/users?q=as-', '/hr/employees?q=as-'] as $p) { $b = http('GET', $p)->body(); assert_true(str_contains($b, "/login-as/$emp\"") && !str_contains($b, "/login-as/$sa2\""), "$p offers it for team members only"); }
+    DB::delete('users', 'id=?', [$sa2]);
     $last = DB::value('SELECT last_login_at FROM users WHERE id=?', [$emp]);
     assert_eq(302, http('POST', "/login-as/$emp", ['from' => 'hr'])->status()); Auth::forget(); \Core\Gate::flush();
     assert_true(Auth::id() === $emp && Auth::role() === 'employee' && Auth::impersonator()['id'] === $sa, 'now the employee');
