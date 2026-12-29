@@ -32,6 +32,8 @@ return [
     assert_true(str_contains($wk, 'Attendance record') && str_contains($wk, 'mk added'), 'week grid row tagged');
     $mo = http('GET', '/time/monthly?month='.substr($d, 0, 7))->body();
     assert_true(str_contains($mo, 'class="mcal-add"'), 'month marks the added time');
+    $wk = Timesheets::summary($emp, TimeService::weekStart());
+    assert_true(str_contains(\Modules\Attendance\Services\Widgets::kpi(['id' => $emp]), sprintf('%.1f', $wk['total'] / 3600).'<small'), 'dashboard tile shows the hours of the timesheet');
     $rec = DB::value('SELECT id FROM attendance WHERE user_id=? AND work_date=?', [$emp, $d]);
     DB::update('attendance', ['edited_by' => null], 'id=?', [$rec]);
     assert_eq([], AttendanceService::addedTime($emp, $d, $d), 'a tracked day (not edited by HR) adds nothing');

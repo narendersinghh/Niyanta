@@ -33,7 +33,12 @@ return [
     assert_eq(5400, $s['days'][$d], 'and leaves it out of the day total');
     foreach ([$mgr, $hr, $pm] as $u) { assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'Manual time to approve%'", [$u]), "approver $u asked"); }
     assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM notifications WHERE user_id IN (?,?) AND title LIKE 'Manual time to approve%'", [$emp, $other]), 'not the owner or outsiders');
-    assert_true(str_contains((string) http('GET', '/time/daily?date='.$d)->body(), 'Awaiting approval'), 'the owner sees it waiting');
+    $day = (string) http('GET', '/time/daily?date='.$d)->body();
+    assert_true(str_contains($day, 'Awaiting approval'), 'the owner sees it waiting');
+    assert_true(str_contains($day, 'class="ds-total"><b>'.hours(5400).'<'), 'the day leaves it out of its total too');
+    assert_eq(5400, TimeService::secondsForUser($emp, $d, $d), 'and the dashboard');
+    $mo = (string) http('GET', '/time/monthly?month='.substr($d, 0, 7))->body();
+    assert_true(str_contains($mo, hours(5400)) && !str_contains($mo, hours(9000)), 'and the month');
     assert_true(ManualTime::canDecide(mt_user($pm), $b) && ManualTime::canDecide(mt_user($mgr), $b) && ManualTime::canDecide(mt_user($hr), $b), 'PM, reviewer and HR may decide');
     assert_true(!ManualTime::canDecide(mt_user($emp), $b) && !ManualTime::canDecide(mt_user($other), $b), 'never the owner or an outsider');
     assert_eq(1, ManualTime::count(mt_user($pm)), 'PM badge');

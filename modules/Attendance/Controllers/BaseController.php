@@ -70,7 +70,7 @@ abstract class BaseController extends Controller {
       $r['dur'] = \Modules\Attendance\Services\TimeService::elapsed($r);
       $r['idle'] = min($r['dur'], max(0, (int) $r['idle_seconds'] - (int) $r['discarded_seconds']));
       $r['end'] = $r['is_running'] || !$r['ended_at'] ? date('Y-m-d H:i:s') : $r['ended_at'];
-      $total += $r['dur']; $idle += $r['idle'];
+      if ($r['status'] !== 'pending') { $total += $r['dur']; $idle += $r['idle']; } /* manual time waiting for approval is shown, not counted */
       $first ??= $r['started_at']; $last = max((string) $last, $r['end']); }
     unset($r);
     $active = $total - $idle;

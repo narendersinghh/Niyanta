@@ -27,11 +27,11 @@ final class TimeService {
     $hb = "COALESCE({$t}last_heartbeat_at, {$t}started_at)"; $s = self::STALE_SECONDS;
     return "CASE WHEN {$t}is_running=1 THEN GREATEST(0, TIMESTAMPDIFF(SECOND, {$t}started_at, IF($hb < NOW() - INTERVAL $s SECOND AND NOT ({$t}last_heartbeat_at <=> {$t}started_at AND {$t}created_at >= NOW() - INTERVAL $s SECOND), $hb, NOW())) - CAST({$t}discarded_seconds AS SIGNED)) ELSE {$t}duration_seconds END"; }
 
-  /** Seconds tracked by a user between two dates (inclusive), optionally by entry status. Running entries count up to now. */
+  /** Seconds tracked by a user between two dates (inclusive), optionally by entry status (without one: everything but manual time still waiting for approval). Running entries count up to now. */
   public static function secondsForUser(int $userId, string $from, string $to, ?string $status = null): int {
     $sql = 'SELECT COALESCE(SUM('.self::secondsSql().'),0) FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<?';
     $p = [$userId, $from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00'];
-    if ($status !== null) { $sql .= ' AND status=?'; $p[] = $status; }
+    if ($status !== null) { $sql .= ' AND status=?'; $p[] = $status; } else { $sql .= " AND status<>'pending'"; }
     return (int) DB::value($sql, $p); }
 
   /** Approved hours (for hourly payroll). */
