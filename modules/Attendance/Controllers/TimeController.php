@@ -44,11 +44,11 @@ final class TimeController extends BaseController {
     return $this->act(static fn (): string => T::addManual($u, $owner, $d)['message']); }
 
   /** Whose time is logged: yourself, or a team member HR may manage (Timesheets::canManage). */
-  private function owner(int $uid): array {
+  private function owner(int $uid, bool $edit = false): array {
     $u = $this->user();
     if (!$uid || $uid === (int) $u['id']) { return $u; }
     if (!Timesheets::canManage($u, $uid)) { Audit::logLimited('access.denied', 'user', $uid, ['area' => 'time.manual']); $this->abort(403, 'You cannot add time for this person.'); }
-    return DB::first("SELECT * FROM users WHERE id=? AND status='active' LIMIT 1", [$uid]) ?? $this->abort(404, 'Person not found.'); }
+    return DB::first('SELECT * FROM users WHERE id=?'.($edit ? '' : " AND status='active'").' LIMIT 1', [$uid]) ?? $this->abort(404, 'Person not found.'); }
 
   /** Time can be added to or moved into a week only while it is open for the owner; HR ($other) only outside a finalized payroll month. */
   private static function checkOpen(int $uid, string $startedAt, bool $other = false): void { T::checkOpen($uid, $startedAt, $other); }
@@ -63,7 +63,7 @@ final class TimeController extends BaseController {
     $u = $this->user();
     $e = $this->ownEditable($id);
     $d = $this->validate($this->entryRules());
-    $owner = $this->owner((int) $e['user_id']);
+    $owner = $this->owner((int) $e['user_id'], true); /* also someone who has left */
     return $this->act(static function () use ($u, $owner, $d, $e, $id): string {
       $uid = (int) $owner['id']; $other = $uid !== (int) $u['id'];
       [$row, $status] = DB::transaction(static function () use ($uid, $other, $owner, $d, $e, $id): array {

@@ -99,4 +99,14 @@ return [
     assert_eq(['manual', "$d 10:15:41", "$d 11:00:00", 2659], [$e['source'], $e['started_at'], $e['ended_at'], (int) $e['duration_seconds']], 'a changed end');
     http('POST', '/time/entries/'.$id, ['date' => $d, 'start_time' => '10:00', 'end_time' => '11:00', 'project_id' => $pid, 'billable' => 1]);
     assert_eq("$d 10:15:41", DB::value('SELECT started_at FROM time_entries WHERE id=?', [$id]), 'overlaps are still refused'); },
+  'HR can still correct the time of someone who has left, but not add new time' => function () {
+    ['hr' => $hr] = mt_fixture();
+    $emp = make_user('employee', 'left@mtunit.test', ['name' => 'Zz Manual Left']); $d = date('Y-m-d', strtotime('-1 day'));
+    act_as($emp);
+    $e = mt_add($d, '09:00', '10:00');
+    DB::update('users', ['status' => 'inactive'], 'id=?', [$emp]);
+    act_as($hr);
+    http('POST', '/time/entries/'.$e['id'], ['date' => $d, 'start_time' => '09:00', 'end_time' => '09:30', 'billable' => 1]);
+    assert_eq(1800, (int) DB::value('SELECT duration_seconds FROM time_entries WHERE id=?', [$e['id']]), 'corrected');
+    assert_eq(404, http('POST', '/time/entries', ['date' => $d, 'start_time' => '11:00', 'end_time' => '12:00', 'billable' => 1, 'user_id' => $emp])->status()); },
 ];
