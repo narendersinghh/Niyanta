@@ -593,7 +593,9 @@ class Tracker extends EventEmitter {
     if (this.remote) { this.idleFrom = 0; this.pomo.tick(now, 0); return; }
     const thr = this.idleThreshold();
     const input = this.activity.sample(now);
-    this.locked = !!input.locked;
+    const wasLocked = this.locked; this.locked = !!input.locked;
+    /* Linux has no lock and unlock events: the change is seen here */
+    if (process.platform === 'linux' && !!wasLocked !== this.locked) this.onPower(this.locked ? 'lock-screen' : 'unlock-screen');
     /* a locked screen means nobody is at the computer, even where the system idle time stays 0 (some Linux desktops) */
     if (this.locked && !this.lockedSince) this.lockedSince = now; else if (!this.locked) this.lockedSince = 0;
     if (this.lockedSince) input.idle = Math.max(input.idle, Math.floor((now - this.lockedSince) / 1000));
@@ -911,7 +913,6 @@ class Tracker extends EventEmitter {
     if (kind === 'unlock-screen') this.away = false;
     if (kind === 'resume') { this.away = false; }
     if (kind === 'resume' || kind === 'unlock-screen') { this.queue.nudge(); if (this.offline) this.nextState = 0; }
-    if ((kind === 'suspend' || kind === 'lock-screen') && this.idleFrom) this.closeIdle(Math.min(Date.now(), this.idleFrom + this.maxIdle() * 1000));
     if ((kind === 'suspend' || kind === 'lock-screen') && this.settings.auto_pause_on_lock && this.state === 'tracking') {
       this.autoPaused = true;
       /* durable: written to disk before the system suspends, replayed with this time if the request did not get out */

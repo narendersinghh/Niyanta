@@ -400,6 +400,31 @@ async function main() {
   eq(pauses().length, 0, 'tracking was not interrupted');
   const secs22 = server.log.filter(r => r.path === 'heartbeat').reduce((a, r) => a + r.json.active_seconds + r.json.idle_seconds, 0);
   ok(secs22 >= 100 && secs22 <= 156, 'seconds sent once: ' + secs22);
+  t.stop();
+
+  /* 23. the screen is locked during an idle stretch (no pause on lock): those idle seconds are sent once */
+  t = make({ idle_minutes: 5, idle_auto_pause_minutes: 60 }); run(t, 30);
+  run(t, 400, false); sys.locked = true; t.onPower('lock-screen'); run(t, 300, false);
+  sys.locked = false; t.onPower('unlock-screen'); sys.idle = 0; run(t, 61); await flush();
+  const hb23 = server.log.filter(r => r.path === 'heartbeat').map(r => r.json), idle23 = hb23.reduce((a, j) => a + j.idle_seconds, 0);
+  ok(Math.abs(idle23 - 700) <= 5, 'idle then locked: 700 idle seconds sent once: ' + idle23);
+  eq(hb23.filter(j => j.idle_spans).flatMap(j => j.idle_spans).length, 1, 'one idle span');
+  t.stop();
+  /* idle, then locked with pause on lock: the pause closes the idle stretch */
+  t = make({ idle_minutes: 5, idle_auto_pause_minutes: 60, auto_pause_on_lock: true }); run(t, 30); run(t, 400, false);
+  sys.locked = true; t.onPower('lock-screen'); await flush();
+  const hb23b = server.log.filter(r => r.path === 'heartbeat').map(r => r.json);
+  eq([t.state, Math.abs(hb23b.reduce((a, j) => a + j.idle_seconds, 0) - 400) <= 5, hb23b.filter(j => j.idle_spans).length], ['paused', true, 1], 'paused on lock: the idle time before it is sent once');
+  t.stop();
+
+  /* 24. Linux tells nothing about lock and unlock: seen from the idle state, pauses and continues like the others */
+  if (process.platform === 'linux') {
+    t = make({ auto_pause_on_lock: true }); run(t, 10);
+    sys.locked = true; run(t, 2); await flush();
+    eq([t.state, pauses().length], ['paused', 1], 'Linux: paused when the screen locks');
+    clock += 3600000; t.tick(); await flush(); eq(t.state, 'paused', 'still paused behind the lock screen');
+    sys.locked = false; run(t, 2); await wait(700); await flush();
+    eq(t.state, 'tracking', 'Linux: continues after the unlock'); }
   t.stop(); }
 
 main().catch(e => { bad++; console.error('FAIL ' + (e && e.stack || e)); }).then(() => {
