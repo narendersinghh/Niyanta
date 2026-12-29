@@ -98,6 +98,7 @@ final class DesktopApp {
     if ($saveTo) { $fp = fopen($saveTo, 'wb'); if (!$fp) { throw new \RuntimeException('Cannot write '.basename($saveTo)); } $opts[CURLOPT_FILE] = $fp; }
     else { $opts[CURLOPT_RETURNTRANSFER] = true; }
     curl_setopt_array($c, $opts);
+    App::releaseDb(); /* no connection held while waiting on GitHub */
     $body = curl_exec($c); $code = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE); $err = curl_error($c); curl_close($c);
     if ($fp) { fclose($fp); }
     if ($body === false) { throw new \RuntimeException('network error: '.$err); }
