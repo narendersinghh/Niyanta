@@ -190,7 +190,7 @@ final class EmployeeController extends Controller {
       $amt = (string) $in['pay_amount']; $type = (string) ($in['pay_type'] ?? 'monthly'); $from = (string) ($in['pay_effective'] ?? '');
       if (!in_array($type, ['monthly', 'hourly'], true)) { $err['pay_type'] = 'Choose monthly salary or hourly rate.'; }
       elseif (!is_numeric($amt) || (float) $amt <= 0 || (float) $amt > 999999999) { $err['pay_amount'] = 'Enter an amount greater than zero.'; }
-      elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) || !strtotime($from)) { $err['pay_effective'] = 'Choose the date the pay applies from.'; }
+      elseif (!($dt = \DateTime::createFromFormat('Y-m-d', $from)) || $dt->format('Y-m-d') !== $from) { $err['pay_effective'] = 'Choose the date the pay applies from.'; }
       else { $pay = ['pay_type' => $type, 'amount' => round((float) $amt, 2), 'effective_from' => $from]; } }
     if (feature_on('leave') && $this->can('hr.leave.manage')) {
       foreach ((array) ($in['leave_alloc'] ?? []) as $tid => $v) {

@@ -49,7 +49,7 @@ final class EntryReview {
    * One notification and one audit entry for the day. Returns the number of entries changed.
    */
   public static function day(array $by, int $uid, string $date, string $to, ?string $note = null): int {
-    if (!in_array($to, ['approved', 'rejected'], true) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { throw new \DomainException('Choose approve or reject for a valid day.'); }
+    if (!in_array($to, ['approved', 'rejected'], true) || !\Modules\Attendance\Controllers\BaseController::isDay($date)) { throw new \DomainException('Choose approve or reject for a valid day.'); }
     if (!Timesheets::canReview($by, $uid)) { Audit::log('access.denied', 'user', $uid, ['area' => 'time.review_day', 'date' => $date], (int) $by['id']); throw new \DomainException('You cannot review this person\'s time.'); }
     if (Timesheets::payrollLocked($date)) { throw new \DomainException('Payroll for that month is finalized, so its time can no longer change.'); }
     $note = $to === 'rejected' ? self::note((string) $note) : null;

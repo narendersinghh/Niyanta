@@ -93,4 +93,13 @@ return [
     foreach (['/timesheets', '/timesheets?week=2033-03-07', '/time', '/attendance'] as $p) { $r = http('GET', $p); assert_eq(200, $r->status(), $p); }
     $html = (string) http('GET', '/timesheets?week=2033-03-07')->body();
     assert_true(str_contains($html, 'ts-grid') && !str_contains($html, '—'), 'grid rendered without em dashes'); },
+  'a date that does not exist falls back or is refused' => function () {
+    ['emp' => $emp, 'hr' => $hr] = att_fixture();
+    foreach (['2026-02-31', '0000-01-01', '2026-13-01', '2026-2-3', ''] as $d) { assert_true(!\Modules\Attendance\Controllers\BaseController::isDay($d), $d); }
+    assert_true(\Modules\Attendance\Controllers\BaseController::isDay('2028-02-29'), 'leap day');
+    act_as($emp);
+    $r = http('GET', '/time/daily?date=2033-02-31');
+    assert_eq(200, $r->status());
+    assert_true(!str_contains((string) $r->body(), '2033-02-31'), 'shows today instead');
+    assert_throws(\DomainException::class, fn () => EntryReview::day(att_user($hr), $emp, '2033-02-31', 'approved')); },
 ];

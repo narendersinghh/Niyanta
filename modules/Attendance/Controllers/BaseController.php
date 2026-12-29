@@ -25,7 +25,9 @@ abstract class BaseController extends Controller {
 
   protected function weekParam(): string { return \Modules\Attendance\Services\TimeService::weekStart(preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $this->request->query('week', '')) ? $this->request->query('week') : null); }
 
-  protected function dateParam(string $k, string $d): string { $v = (string) $this->request->query($k, ''); return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : $d; }
+  protected function dateParam(string $k, string $d): string { $v = (string) $this->request->query($k, ''); return self::isDay($v) ? $v : $d; }
+  /** A date that exists: MySQL refuses the others ("2026-02-31") with an error. */
+  public static function isDay(string $v): bool { return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) && (int) $m[1] > 0 && checkdate((int) $m[2], (int) $m[3], (int) $m[1]); }
 
   /**
    * Time hub member scope: the person shown (?user=, default self) and the people the viewer may pick.
