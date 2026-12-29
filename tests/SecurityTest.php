@@ -37,12 +37,27 @@ return [
     $new = password_get_info((string) DB::value('SELECT password_hash FROM users WHERE id=?', [$id]));
     assert_true(!($new['algoName'] === 'bcrypt' && $new['options']['cost'] === 4), 'weak hash was upgraded');
     assert_true(Auth::validatePassword('Password123') !== null, 'common password refused'); assert_true(Auth::validatePassword(str_repeat('a1', 600)) !== null, 'overlong refused'); },
+  'sign-in takes as long for an unknown address as for a wrong password (same algorithm and cost)' => function () {
+    $i = password_get_info(Auth::decoy()); $r = password_get_info(Auth::hash('Longer12345'));
+    assert_eq([$r['algoName'], $r['options']], [$i['algoName'], $i['options']]); assert_true(!password_verify('', Auth::decoy())); },
+  'a new password or address ends the reset and invite links sent before' => function () {
+    $sa = (int) $GLOBALS['ADMIN_ID']; $u = make_user('employee', 'links@unit.test', ['password_hash' => Auth::hash('OldPass12345')]); $role = (int) DB::value('SELECT role_id FROM users WHERE id=?', [$u]);
+    $link = function () use ($u): string { $t = bin2hex(random_bytes(8)); DB::insert('password_resets', ['user_id' => $u, 'token_hash' => hash('sha256', $t), 'expires_at' => date('Y-m-d H:i:s', time() + 3600), 'created_at' => date('Y-m-d H:i:s')]); return $t; };
+    $open = fn (): int => (int) DB::value('SELECT COUNT(*) FROM password_resets WHERE user_id=?', [$u]);
+    act_as($u); $link(); http('POST', '/account/password', ['current_password' => 'OldPass12345', 'password' => 'NewPass12345', 'password_confirmation' => 'NewPass12345']); assert_eq(0, $open(), 'own change');
+    $save = fn (array $d) => http('POST', "/admin/users/$u", $d + ['name' => 'Links', 'email' => 'links@unit.test', 'role_id' => $role, 'roles' => [$role], 'status' => 'active']);
+    act_as($sa); $link(); assert_eq(302, $save([])->status()); assert_eq(1, $open(), 'other changes keep an invitation');
+    assert_eq(302, $save(['password' => 'Admin12345Set'])->status()); assert_eq(0, $open(), 'set by an administrator');
+    $link(); assert_eq(302, $save(['email' => 'links2@unit.test'])->status()); assert_eq(0, $open(), 'the old address may not set the password'); },
   'log in as: Super Admin only, no password needed, named in the activity log, personal actions refused, and back again' => function () {
     $sa = (int) $GLOBALS['ADMIN_ID']; $emp = make_user('employee', 'as-emp@unit.test'); $hr = make_user('hr', 'as-hr@unit.test'); $off = make_user('employee', 'as-off@unit.test', ['status' => 'inactive']);
     act_as($hr); assert_eq(403, http('POST', "/login-as/$emp")->status(), 'HR may not'); assert_eq($hr, Auth::id());
     act_as($sa); assert_true(http('POST', "/login-as/$emp", [], false)->status() === 419, 'needs a valid form');
     http('POST', "/login-as/$off"); assert_eq($sa, Auth::id(), 'inactive accounts stay closed');
     http('POST', "/login-as/$sa"); assert_true(Auth::impersonator() === null, 'not yourself');
+    $sa2 = make_user('super_admin', 'as-sa2@unit.test'); http('POST', "/login-as/$sa2"); assert_eq($sa, Auth::id(), 'never another Super Admin');
+    foreach (['/admin/users?q=as-', '/hr/employees?q=as-'] as $p) { $b = http('GET', $p)->body(); assert_true(str_contains($b, "/login-as/$emp\"") && !str_contains($b, "/login-as/$sa2\""), "$p offers it for team members only"); }
+    DB::delete('users', 'id=?', [$sa2]);
     $last = DB::value('SELECT last_login_at FROM users WHERE id=?', [$emp]);
     assert_eq(302, http('POST', "/login-as/$emp", ['from' => 'hr'])->status()); Auth::forget(); \Core\Gate::flush();
     assert_true(Auth::id() === $emp && Auth::role() === 'employee' && Auth::impersonator()['id'] === $sa, 'now the employee');
@@ -114,6 +129,9 @@ return [
     assert_true(Storage::reencodeImage($abs, 300), 'reencode');
     [$w, $h] = getimagesize($abs); assert_eq(300, $w); assert_eq(200, $h);
     assert_throws(ValidationException::class, fn () => Storage::store(sec_upload('big.pdf', str_repeat('x', 2048)), 'tests', Storage::DOCS, 1024), 'size limit');
+    $huge = sec_png(); $huge = substr_replace($huge, pack('NN', 16000, 16000), 16, 8);
+    $why = ''; try { Storage::store(sec_upload('huge.png', $huge), 'tests', Storage::IMAGES); } catch (ValidationException $e) { $why = implode(' ', $e->errors); }
+    assert_true(str_contains($why, 'megapixels'), 'a small file with a huge picture is refused: '.$why);
     assert_eq(Storage::root().'/evil', Storage::path('../../evil')); },
   'open redirects: login next= must be a local path; back() ignores foreign referers' => function () {
     foreach (['//evil.example', 'https://evil.example/x', '\\\\evil.example', 'javascript:alert(1)'] as $bad) {
@@ -160,7 +178,12 @@ return [
     assert_eq(url('/forgot-password'), http('POST', '/reset-password', ['token' => $m[1], 'password' => 'Brand-new-9', 'password_confirmation' => 'Brand-new-9'])->headers()['Location'], 'reuse refused'); },
   'error log redacts reset tokens, install keys and bearer tokens' => function () {
     $s = ErrorLog::redact('GET /reset-password/abcDEF123 and /time/desktop/install.sh?k=1-2-sig&x=1 Bearer nyt_0123456789abcdef0123 nyt_0123456789abcdefabcd');
-    assert_true(!str_contains($s, 'abcDEF123') && !str_contains($s, '1-2-sig') && !str_contains($s, '0123456789abcdef0123') && str_contains($s, '&x=1'), $s); },
+    assert_true(!str_contains($s, 'abcDEF123') && !str_contains($s, '1-2-sig') && !str_contains($s, '0123456789abcdef0123') && str_contains($s, '&x=1'), $s);
+    $s = ErrorLog::redact('GET /meetings/google/callback?state=St4te&code=4/C0de nyma_0123456789abcdefabcd'); assert_true(!preg_match('/St4te|C0de|89abcdefabcd/', $s), $s);
+    /* a browser error on the reset or invite page: its address is in the source and the stack too */
+    $l = absolute_url('/reset-password/S3cretLink'); http('POST', '/errors/client', ['message' => 'Unit redact error', 'source' => $l, 'line' => 4, 'stack' => "f@$l:4:2\n\"x\"", 'page' => $l], false);
+    $r = DB::first("SELECT * FROM error_logs WHERE message='Unit redact error'"); assert_true($r && !str_contains(json_encode($r), 'S3cretLink') && str_contains(json_decode($r['context'], true)['stack'], '[redacted]'), json_encode($r)); },
+  'stack traces never carry call arguments (passwords, tokens)' => function () { assert_eq('1', (string) ini_get('zend.exception_ignore_args')); },
   'private files: inline images answer 304 to a matching ETag, downloads are never cached' => function () {
     $f = sys_get_temp_dir().'/ny-etag-'.bin2hex(random_bytes(3)).'.png'; file_put_contents($f, sec_png());
     unset($_SERVER['HTTP_IF_NONE_MATCH']); Request::capture();

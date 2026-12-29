@@ -14,8 +14,8 @@ final class TimeController extends BaseController {
     $shotsToday = Monitoring::enabled() ? (int) DB::value('SELECT COUNT(*) FROM screenshots WHERE user_id=? AND taken_at>=?', [$uid, date('Y-m-d 00:00:00')]) : 0;
     $st = Tracker::state($uid);
     $app = DesktopApp::latest();
-    /* one-line install commands: a personal key valid for 2 hours (only over HTTPS, see DesktopInstall) */
-    $key = $app['ok'] && DesktopInstall::available() ? DesktopInstall::key($uid) : null;
+    /* one-line install commands: a personal key valid for 2 hours (only over HTTPS, see DesktopInstall); connects a device, so never for a Super Admin logged in as the person */
+    $key = $app['ok'] && !\Core\Auth::impersonator() && DesktopInstall::available() ? DesktopInstall::key($uid) : null;
     return $this->view('attendance::time/index', ['title' => 'Time Tracking', 'st' => $st,
       'monitoring' => Monitoring::enabled(), 'consent' => Monitoring::consent($uid), 'policy' => Monitoring::policy(), 'retention' => Monitoring::retention(), 'shotsToday' => $shotsToday,
       'tokens' => $tokens, 'app' => $app, 'install' => $key ? ['commands' => DesktopInstall::commands($key), 'until' => DesktopInstall::expires($key)] : null,

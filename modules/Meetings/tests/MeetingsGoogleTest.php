@@ -188,6 +188,7 @@ return [
     $sa = (int) $GLOBALS['ADMIN_ID']; act_as($sa); http('POST', '/login-as/'.$f['emp']); $_SESSION['_csrf'] = 'test-token'; Core\Auth::forget(); Core\Gate::flush(); assert_true(Core\Auth::id() === $f['emp'] && Core\Auth::impersonator()['id'] === $sa, 'logged in as the member');
     $b = $pages(); assert_true(str_contains($b, 'Visible sync'), 'Niyanta meetings show'); assert_true(!str_contains($b, 'Private yoga') && !str_contains($b, 'elif.private@gcal.test') && !str_contains($b, '/meetings/google/') && str_contains($b, 'Google Calendar is private'), 'nothing of the Google account');
     $n = count($g->calls); foreach ([['GET', '/meetings/google/connect'], ['GET', '/meetings/google/callback?state=a&code=b'], ['POST', '/meetings/google/refresh'], ['POST', '/meetings/google/disconnect']] as [$m, $p]) { assert_eq(403, http($m, $p)->status(), $p); }
+    foreach (['connections', 'connections/fathom', 'connection/1/delete'] as $p) { assert_true(Core\Auth::ownOnly('POST', '/meetings/'.$p), 'note-taker accounts: '.$p); } assert_true(!Core\Auth::ownOnly('POST', '/meetings/new'));
     assert_eq($n, count($g->calls), 'Google is not asked'); assert_eq('ok', Google::status($f['emp'])['state'], 'still connected');
     http('POST', '/login-as/end'); Core\Auth::forget(); assert_eq($sa, Core\Auth::id()); },
 

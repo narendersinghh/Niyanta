@@ -12,7 +12,7 @@ final class EmployeeController extends Controller {
   public function index(): Response {
     if (!$this->can('hr.employees.view')) { return $this->directory(); }
     $q = $this->request->str('q'); $dept = $this->request->str('department'); $status = $this->request->str('status'); $type = $this->request->str('type');
-    $sql = 'SELECT u.id, u.name, u.email, u.phone, u.whatsapp, u.avatar, u.status, u.designation, u.department, u.employee_code, u.joined_on, m.name AS manager_name, p.employment_type, p.exit_date FROM users u LEFT JOIN users m ON m.id=u.manager_id LEFT JOIN employee_profiles p ON p.user_id=u.id WHERE 1=1';
+    $sql = 'SELECT u.id, u.name, u.email, u.phone, u.whatsapp, u.avatar, u.status, u.designation, u.department, u.employee_code, u.joined_on, r.slug AS role_slug, m.name AS manager_name, p.employment_type, p.exit_date FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN users m ON m.id=u.manager_id LEFT JOIN employee_profiles p ON p.user_id=u.id WHERE 1=1';
     $p = [];
     if ($q !== '') { $sql .= ' AND (u.name LIKE ? OR u.email LIKE ? OR u.employee_code LIKE ? OR u.designation LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q), DB::like($q)); }
     if ($dept !== '') { $sql .= ' AND u.department=?'; $p[] = $dept; }
@@ -91,11 +91,12 @@ final class EmployeeController extends Controller {
   /** Work schedule tab: effective hours/off days, per-type quotas with this year's balances, and the current pay rate (read-only). */
   private function scheduleData(int $id, int $year): array {
     $bal = array_column(LeaveService::balances($id, $year), null, 'id');
-    $pay = null;
-    if (feature_on('payroll')) {
+    /* salary only for the person and for payroll roles; other viewers of the profile do not get it at all */
+    $pay = null; $showPay = feature_on('payroll') && ($id === $this->uid() || $this->can('payroll.manage') || $this->can('payroll.compensation.manage'));
+    if ($showPay) {
       try { $pay = DB::first('SELECT pay_type, amount, effective_from FROM compensations WHERE user_id=? AND effective_from<=CURDATE() ORDER BY effective_from DESC, id DESC LIMIT 1', [$id]); }
       catch (\Throwable $e) { error_log('HR schedule tab: compensation lookup failed: '.$e->getMessage()); } }
-    return ['quotas' => LeaveService::quotasFor($id), 'bal' => $bal, 'pay' => $pay, 'companyDays' => LeaveService::weekendDays(), 'companyHours' => LeaveService::companyHours(),
+    return ['quotas' => LeaveService::quotasFor($id), 'bal' => $bal, 'pay' => $pay, 'showPay' => $showPay, 'companyDays' => LeaveService::weekendDays(), 'companyHours' => LeaveService::companyHours(),
       'monthDays' => LeaveService::workingDaysFor($id, date('Y-m-01'), date('Y-m-t')), 'companyMonthDays' => LeaveService::workingDays(date('Y-m-01'), date('Y-m-t'))]; }
 
   /** HR: employee-specific hours per day, weekly off days and yearly quota overrides (current-year balances follow the change). */

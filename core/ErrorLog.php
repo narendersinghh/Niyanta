@@ -12,11 +12,11 @@ namespace Core;
 final class ErrorLog {
   private static bool $busy = false;
 
-  /** Secrets never reach the log: reset and cron tokens in paths, install keys and tokens in query strings, bearer values in messages. */
+  /** Secrets never reach the log: reset and cron tokens in paths, install keys, tokens and sign-in codes in query strings, bearer values in messages. Stops at quotes, so JSON stays valid. */
   public static function redact(string $s): string {
-    $s = preg_replace('#(/(?:reset-password|cron/run|shared/invoice/\d+)/)[^/?\s]+#', '$1[redacted]', $s);
-    $s = preg_replace('#([?&](?:k|token|key|password|api_key|secret|_token)=)[^&\s]*#i', '$1[redacted]', $s);
-    return preg_replace('#\b(nyt_[a-f0-9]{8})[a-f0-9]+\b|\b(Bearer\s+)\S+#i', '$1$2[redacted]', $s); }
+    $s = preg_replace('#(/(?:reset-password|cron/run|shared/invoice/\d+)/)[^/?\s"\\\\]+#', '$1[redacted]', $s);
+    $s = preg_replace('#([?&](?:k|token|key|password|api_key|secret|_token|code|state)=)[^&\s"\\\\]*#i', '$1[redacted]', $s);
+    return preg_replace('#\b(ny(?:t|m[acr]?)_[a-f0-9]{8})[a-f0-9]+\b|\b(Bearer\s+)[^\s"\\\\]+#i', '$1$2[redacted]', $s); }
 
   /** True when the problem is not in the code: nothing a developer can change would prevent it. */
   public static function environmental(string $source, string $level, string $message): bool {
@@ -31,12 +31,12 @@ final class ErrorLog {
     self::$busy = true;
     try {
       $message = mb_substr(self::redact(trim(preg_replace('/\s+/', ' ', $message))), 0, 1000);
-      $file = $file !== null ? mb_substr(str_replace(NY_ROOT.'/', '', $file), 0, 255) : null;
+      $file = $file !== null ? mb_substr(self::redact(str_replace(NY_ROOT.'/', '', $file)), 0, 255) : null;
       $fp = sha1($source.'|'.$level.'|'.preg_replace('/\d{3,}/', 'N', $message).'|'.$file.'|'.$line);
       $req = PHP_SAPI === 'cli' ? null : Request::current();
       $now = date('Y-m-d H:i:s');
       if ($uid === null) { try { $uid = Auth::id(); } catch (\Throwable) { $uid = null; } }
-      $ctx = $context ? mb_substr(json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR), 0, 60000) : null;
+      $ctx = $context ? mb_substr(self::redact(json_encode($context, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR)), 0, 60000) : null;
       DB::query('INSERT INTO error_logs (fingerprint, source, level, message, file, line, url, context, user_id, ip, user_agent, app_version, occurrences, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)
         ON DUPLICATE KEY UPDATE occurrences=occurrences+1, last_seen=VALUES(last_seen), resolved_at=NULL, context=VALUES(context), url=VALUES(url), user_id=VALUES(user_id), app_version=VALUES(app_version)',
         [$fp, $source, mb_substr($level, 0, 20), $message, $file, $line, self::redact($url !== null ? mb_substr($url, 0, 500) : ($req ? mb_substr($req->method().' '.$req->uri(), 0, 500) : 'cli')), $ctx, $uid, $req ? $req->ip() : 'cli', $req ? $req->userAgent() : 'cron', $version !== null ? mb_substr($version, 0, 40) : NY_VERSION, $now, $now]); }

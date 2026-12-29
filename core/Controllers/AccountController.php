@@ -19,6 +19,7 @@ final class AccountController extends Controller {
     if ($e = Auth::validatePassword($p)) { $this->flash($e, 'error'); return $this->back(); }
     if ($p !== $this->request->input('password_confirmation')) { $this->flash('Passwords do not match.', 'error'); return $this->back(); }
     DB::update('users', ['password_hash' => Auth::hash($p)], 'id=?', [$this->uid()]);
+    DB::delete('password_resets', 'user_id=?', [$this->uid()]);
     Auth::bumpSessions($this->uid());
     $dev = Auth::revokeDevices($this->uid());
     Auth::login($this->uid(), (int) DB::value('SELECT session_version FROM users WHERE id=?', [$this->uid()]));

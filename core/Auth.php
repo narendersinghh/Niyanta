@@ -7,8 +7,8 @@ final class Auth {
   private static bool $loaded = false;
   /** The Super Admin behind the session while logged in as a team member (id, name), else null. */
   private static ?array $by = null;
-  /** What only the person may do, never someone logged in as them: password, tokens and devices, monitoring consent, read confirmations and messages about documents (any method for private notes). */
-  private const OWN = '#^(POST /(account/password|account/ai-apps/|oauth/|time/consent|time/desktop/connect|time/tokens/|hr/documents/\d+/contact$|hr/process-tasks/\d+/ack$|reports/my-notes/)|[A-Z]+ /(notes|meetings/google)(/|$))#';
+  /** What only the person may do, never someone logged in as them: password, tokens, connected accounts and devices, monitoring consent, read confirmations and messages about documents (any method for private notes). */
+  private const OWN = '#^(POST /(account/password|account/ai-apps/|oauth/|time/consent|time/desktop/connect|time/tokens/|hr/documents/\d+/contact$|hr/process-tasks/\d+/ack$|reports/my-notes/)|[A-Z]+ /(notes|meetings/(google|connections?))(/|$))#';
 
   public static function user(): ?array {
     if (self::$loaded) { return self::$user; }
@@ -52,7 +52,8 @@ final class Auth {
     if (!$me || $me['role_slug'] !== 'super_admin') { throw new HttpException(403, 'Only a Super Admin can log in as a team member.'); }
     if (self::$by) { throw new \DomainException('You are already logged in as '.$me['name'].'. Go back to your account first.'); }
     if ($id === (int) $me['id']) { throw new \DomainException('This is your own account.'); }
-    $u = DB::first('SELECT id, name, status, session_version FROM users WHERE id=?', [$id]) ?? throw new HttpException(404, 'User not found.');
+    $u = DB::first('SELECT u.id, u.name, u.status, u.session_version, r.slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$id]) ?? throw new HttpException(404, 'User not found.');
+    if ($u['slug'] === 'super_admin') { throw new \DomainException($u['name'].' is a Super Admin. Nobody can log in as another Super Admin.'); }
     if ($u['status'] !== 'active') { throw new \DomainException($u['name'].' is not active, so nobody can log in to this account.'); }
     Audit::log('user.login_as', 'user', $id, ['name' => $u['name']], (int) $me['id']);
     Session::regenerate();
@@ -109,7 +110,7 @@ final class Auth {
     if (RateLimiter::blocked($ipKey, 100)) { return [null, 'Too many wrong passwords from your network. Try again later.']; }
     $u = DB::first('SELECT id, password_hash, status, locked_until, failed_logins, session_version FROM users WHERE email=? LIMIT 1', [strtolower(trim($email))]);
     if (!$u || !password_verify($password, $u['password_hash'])) {
-      if (!$u) { password_verify($password, '$2y$12$abcdefghijklmnopqrstuuJ2yd7JEcoQqfMv0bwjVbHn6NDj2D1Ga'); }
+      if (!$u) { password_verify($password, self::decoy()); }
       else {
         $f = (int) $u['failed_logins'] + 1;
         DB::update('users', ['failed_logins' => $f, 'locked_until' => $f >= 10 ? date('Y-m-d H:i:s', time() + 1800) : null], 'id=?', [$u['id']]);
@@ -158,6 +159,8 @@ final class Auth {
   /** Argon2id when PHP was built with it (most hosts), otherwise bcrypt at cost 12. Old hashes are upgraded on the next successful sign-in. */
   public static function algo(): string { return defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT; }
   public static function algoOptions(): array { return defined('PASSWORD_ARGON2ID') ? ['memory_cost' => 65536, 'time_cost' => 3, 'threads' => 1] : ['cost' => 12]; }
+  /** A hash nothing matches, as costly as a real one: an unknown address takes as long as a wrong password. */
+  public static function decoy(): string { $o = self::algoOptions(); return isset($o['memory_cost']) ? "\$argon2id\$v=19\$m={$o['memory_cost']},t={$o['time_cost']},p={$o['threads']}$".str_repeat('a', 21).'A$'.str_repeat('a', 42).'A' : '$2y$12$abcdefghijklmnopqrstuuJ2yd7JEcoQqfMv0bwjVbHn6NDj2D1Ga'; }
   public static function hash(string $password): string { return password_hash($password, self::algo(), self::algoOptions()); }
 
   public static function validatePassword(string $p): ?string {
