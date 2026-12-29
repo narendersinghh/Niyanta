@@ -175,7 +175,12 @@ return [
     assert_eq(url('/forgot-password'), http('POST', '/reset-password', ['token' => $m[1], 'password' => 'Brand-new-9', 'password_confirmation' => 'Brand-new-9'])->headers()['Location'], 'reuse refused'); },
   'error log redacts reset tokens, install keys and bearer tokens' => function () {
     $s = ErrorLog::redact('GET /reset-password/abcDEF123 and /time/desktop/install.sh?k=1-2-sig&x=1 Bearer nyt_0123456789abcdef0123 nyt_0123456789abcdefabcd');
-    assert_true(!str_contains($s, 'abcDEF123') && !str_contains($s, '1-2-sig') && !str_contains($s, '0123456789abcdef0123') && str_contains($s, '&x=1'), $s); },
+    assert_true(!str_contains($s, 'abcDEF123') && !str_contains($s, '1-2-sig') && !str_contains($s, '0123456789abcdef0123') && str_contains($s, '&x=1'), $s);
+    $s = ErrorLog::redact('GET /meetings/google/callback?state=St4te&code=4/C0de nyma_0123456789abcdefabcd'); assert_true(!preg_match('/St4te|C0de|89abcdefabcd/', $s), $s);
+    /* a browser error on the reset or invite page: its address is in the source and the stack too */
+    $l = absolute_url('/reset-password/S3cretLink'); http('POST', '/errors/client', ['message' => 'Unit redact error', 'source' => $l, 'line' => 4, 'stack' => "f@$l:4:2\n\"x\"", 'page' => $l], false);
+    $r = DB::first("SELECT * FROM error_logs WHERE message='Unit redact error'"); assert_true($r && !str_contains(json_encode($r), 'S3cretLink') && str_contains(json_decode($r['context'], true)['stack'], '[redacted]'), json_encode($r)); },
+  'stack traces never carry call arguments (passwords, tokens)' => function () { assert_eq('1', (string) ini_get('zend.exception_ignore_args')); },
   'private files: inline images answer 304 to a matching ETag, downloads are never cached' => function () {
     $f = sys_get_temp_dir().'/ny-etag-'.bin2hex(random_bytes(3)).'.png'; file_put_contents($f, sec_png());
     unset($_SERVER['HTTP_IF_NONE_MATCH']); Request::capture();
