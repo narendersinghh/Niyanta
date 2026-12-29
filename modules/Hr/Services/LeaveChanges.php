@@ -451,7 +451,9 @@ final class LeaveChanges {
       $days = LeaveService::requestDaysFor((int) $lr['user_id'], $lr['start_date'], $lr['end_date'], (bool) $lr['half_day'], (bool) $lr['flex']);
       if (abs($days - (float) $lr['days']) < 0.001) { continue; }
       $id = (int) $lr['id'];
-      DB::transaction(static function () use ($lr, $days, $by, $why, $id): void {
+      $done = DB::transaction(static function () use ($lr, $days, $by, $why, $id): bool {
+        $now = self::find($id, true); /* decided, edited or recounted by someone else meanwhile */
+        if (!$now || $now['status'] !== $lr['status'] || (float) $now['days'] !== (float) $lr['days']) { return false; }
         if ($lr['status'] === 'approved') { self::giveBack($lr, $by, 'Recounted: '.$why); }
         if ($days <= 0) {
           DB::update('leave_requests', ['status' => 'cancelled', 'cancel_requested_at' => null, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
@@ -459,7 +461,9 @@ final class LeaveChanges {
         else {
           DB::update('leave_requests', ['days' => $days, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
           if ($lr['status'] === 'approved') { LeaveService::recordUsage(['days' => $days] + $lr, $by); }
-          self::event($id, $by, 'edit', $why, ['Days' => [LeaveService::num($lr['days']), LeaveService::num($days)]]); } });
+          self::event($id, $by, 'edit', $why, ['Days' => [LeaveService::num($lr['days']), LeaveService::num($days)]]); }
+        return true; });
+      if (!$done) { continue; }
       Audit::log('hr.leave.recount', 'leave_request', $id, ['user_id' => (int) $lr['user_id'], 'from' => (float) $lr['days'], 'to' => $days, 'why' => $why]);
       Notify::user((int) $lr['user_id'], $days <= 0 ? 'Your leave was cancelled by a holiday change' : 'Your leave days were recounted', $lr['type_name'].' · '.self::range($lr['start_date'], $lr['end_date'], (bool) $lr['half_day']).': '.LeaveService::num($lr['days']).' to '.LeaveService::days($days).'. '.$why, self::url($id), false, 'plane');
       $n++; }
