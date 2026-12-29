@@ -3,8 +3,8 @@ use Modules\Reports\Controllers\{NoteController, ReportController};
 use Modules\Reports\Services\Notes;
 
 return [
-  'key' => 'reports', 'name' => 'Company Reports', 'icon' => 'trend-up', 'order' => 25, 'version' => '1.0.0',
-  'description' => 'How project managers, team members, projects and clients are doing for any day, week, month or date range, with charts, downloads and notes to people.',
+  'key' => 'reports', 'name' => 'Company Reports', 'icon' => 'trend-up', 'order' => 25, 'version' => '1.1.0',
+  'description' => 'Performance of reporting managers and their teams, every team member, projects and clients (on time, paid on time) for any day, week, month or date range, with charts, downloads and notes about a person, a result, a project, a client, a task or a meeting.',
   'permissions' => [
     /* a role named Admin gets it when it exists; super admins always hold it */
     'reports.view' => ['label' => 'See Company Reports for the whole company, download them and write notes to people', 'roles' => ['admin']],

@@ -11,4 +11,4 @@
   <?php elseif ($lv): ?><td data-sort="<?= $r['leave'] ?>"><?= e(Ui::days($r['leave'])) ?></td><?php endif ?>
   <td data-sort="<?= e($r['last_active'] ?? '') ?>"><?= $r['last_active'] ? e(ago($r['last_active'])) : '<span class="muted">Not yet</span>' ?></td>
   <td data-sort="<?= e($r['health'][0]) ?>"><?= Ui::status($r['health']) ?><?php if (!empty($notes[(int) $r['id']])): ?><span class="t-sub"><?= e(Ui::n($notes[(int) $r['id']], 'unread note')) ?></span><?php endif ?></td>
-  <td class="actions"><?= Ui::noteButton($r, 'btn icon sm ghost', '') ?></td></tr><?php endforeach ?></tbody></table></div>
+  <td class="actions"><?= Ui::noteButton((int) $r['id'], 'performance', '', 'btn icon sm ghost', '') ?></td></tr><?php endforeach ?></tbody></table></div>

@@ -7,6 +7,7 @@ function rp_fx(): array {
   static $f = null;
   unset($_SERVER['HTTP_ACCEPT']);
   if ($f) { return $f; }
+  Features::set('feature:meetings', true);
   $now = date('Y-m-d H:i:s'); $t = strtotime('today 12:00'); $day = static fn (int $n): string => date('Y-m-d', $t + $n * 86400);
   $pm = make_user('manager', 'pm@reports.test', ['name' => 'Priya Planner']); $cm = make_user('manager', 'cm@reports.test', ['name' => 'Colin Contact']); $idle = make_user('manager', 'idle@reports.test', ['name' => 'Ida Nothing']);
   $a = make_user('employee', 'a@reports.test', ['name' => 'Arun Builder', 'manager_id' => $pm]); $b = make_user('employee', 'b@reports.test', ['name' => 'Bela Writer', 'manager_id' => $pm]);
@@ -33,7 +34,7 @@ function rp_fx(): array {
 /** A range around today, so the numbers do not depend on the day the tests run. */
 function rp_range(): Period { return Period::make(['p' => 'custom', 'from' => date('Y-m-d', strtotime('-6 day')), 'to' => date('Y-m-d')]); }
 function rp_q(): string { return '?'.http_build_query(rp_range()->query()); }
-function rp_note(int $to, array $x = []): int { http('POST', '/reports/notes', $x + ['user_id' => $to, 'type' => 'complaint', 'body' => 'RP secret text', 'project_id' => '', 'return' => '/reports/members']); return (int) DB::value('SELECT MAX(id) FROM report_notes WHERE user_id=?', [$to]); }
+function rp_note(int $to, array $x = []): int { http('POST', '/reports/notes', $x + ['user_id' => $to, 'type' => 'complaint', 'body' => 'RP secret text', 'about' => '', 'return' => '/reports/members']); return (int) DB::value('SELECT MAX(id) FROM report_notes WHERE user_id=?', [$to]); }
 
 return [
   'period: presets, steps and the range compared with' => function () {
@@ -84,19 +85,64 @@ return [
     $r = http('GET', '/reports'.rp_q()); assert_eq(200, $r->status()); assert_true(str_contains($r->body(), 'Priya Planner') && str_contains(http('GET', '/')->body(), 'Company Reports'));
     $d = http('GET', '/reports/projects/'.$f['late'].rp_q())->body(); assert_true(str_contains($d, 'RP missed') && !str_contains($d, '/tasks/'), 'names without links the reader may not open'); },
 
-  'project managers: their projects, a client manager for projects without one' => function () {
+  'managers: numbers of the people who report to them, else of their projects' => function () {
     $f = rp_fx(); act_as($GLOBALS['ADMIN_ID']); $rows = Reports::managers(rp_range());
     assert_true(isset($rows[$f['pm']], $rows[$f['cm']], $rows[$f['idle']]) && !isset($rows[$f['a']]) && !isset($rows[$f['b']]), 'who counts as a project manager');
     $r = $rows[$f['pm']];
     assert_eq([2, 0, 1, 40], [$r['projects']['active'], $r['projects']['on_hold'], $r['projects']['overdue'], (int) $r['projects']['progress']]);
-    assert_eq([2, 1, 2, 1, 3, 33], [$r['tasks']['done'], $r['tasks']['overdue'], $r['tasks']['open'], $r['tasks']['ontime'], $r['tasks']['judged'], $r['tasks']['rate']]);
-    assert_eq([1800, 12600], [$r['hours']['cur'], $r['team_hours']['cur']], 'rejected and waiting time never counts');
+    assert_eq(['team', [$f['a'], $f['b']]], [$r['of'], array_values(array_intersect([$f['a'], $f['b']], array_keys($r['staff'])))]); assert_eq([1, 1, 1], [$r['delivery']['ontime'], $r['delivery']['late'], $r['delivery']['undated'] + 1]);
+    assert_eq([4, 1, 2, 2, 4, 50], [$r['tasks']['done'], $r['tasks']['overdue'], $r['tasks']['open'], $r['tasks']['ontime'], $r['tasks']['judged'], $r['tasks']['rate']]);
+    assert_eq([1800, 10800], [$r['hours']['cur'], $r['team_hours']['cur']], 'rejected and waiting time never counts');
     assert_true($r['health'][0] !== 'ok' && in_array('1 project past the deadline', $r['health'][1], true));
-    $c = $rows[$f['cm']];
+    $c = $rows[$f['cm']]; assert_eq(['projects', []], [$c['of'], $c['staff']]);
     assert_eq([1, 1, 1, 1], [$c['projects']['active'], $c['tasks']['done'], $c['clients'], $c['logs']['cur']], 'the unmanaged project of their client');
     $d = Reports::detail('managers', $f['pm'], rp_range());
-    assert_eq(2, count($d['projects'])); assert_eq(['RP missed'], array_column($d['overdue'], 'title')); assert_eq(2, (int) array_sum($d['trend']['tasks'])); assert_eq(3.5, round(array_sum($d['trend']['hours']), 1));
-    assert_eq($r['tasks'], $d['row']['tasks'], 'list and detail page agree'); },
+    assert_eq(2, count($d['projects'])); assert_eq(['RP missed'], array_column($d['overdue'], 'title')); assert_eq(4, (int) array_sum($d['trend']['tasks'])); assert_eq(3.0, round(array_sum($d['trend']['hours']), 1));
+    assert_eq($r['tasks'], $d['row']['tasks'], 'list and detail page agree');
+    /* reporting to somebody is enough, without the role or a project */
+    $lead = make_user('employee', 'tl@reports.test', ['name' => 'Tara Teamlead']); assert_true(!isset(Reports::managers(rp_range())[$lead]));
+    $new = make_user('employee', 'nw@reports.test', ['name' => 'Nico New', 'manager_id' => $lead]); $t = Reports::managers(rp_range())[$lead]; assert_eq([$new], array_keys($t['staff']));
+    $b = http('GET', '/reports/managers/'.$lead.rp_q())->body(); assert_true(str_contains($b, 'Their team') && str_contains($b, 'Nico New') && str_contains($b, 'Own performance'));
+    $b = http('GET', '/reports/members'.rp_q())->body(); assert_true(str_contains($b, 'Team member performance') && str_contains($b, 'All team members') && !str_contains($b, 'As team member'));
+    $r = http('GET', '/reports/members'.rp_q().'&id='.$new); assert_eq(302, $r->status()); assert_true(str_contains((string) $r->headers()['Location'], '/reports/members/'.$new.'?p=custom'), 'the menu opens one report'); assert_true(str_contains(http('GET', '/reports/members/'.$new)->body(), 'reports to Tara Teamlead'));
+    DB::query("UPDATE users SET status='inactive' WHERE id IN (?,?)", [$lead, $new]); },
+
+  'clients: projects and payments on time, amounts only with invoice access' => function () {
+    $f = rp_fx(); act_as($GLOBALS['ADMIN_ID']); $now = date('Y-m-d H:i:s'); $d = static fn (int $n): string => Period::add(date('Y-m-d'), $n);
+    $c = DB::insert('clients', ['name' => 'Payer', 'company' => 'RP Payer Ltd', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
+    $inv = static function (string $no, string $st, ?string $due, ?string $paid = null) use ($c, $now, $d): void { $i = DB::insert('invoices', ['client_id' => $c, 'number' => $no, 'issue_date' => $d(-40), 'due_date' => $due, 'status' => $st, 'total' => 4321, 'amount_paid' => $paid ? 4321 : 0, 'created_at' => $now, 'updated_at' => $now]); if ($paid) { DB::insert('payments', ['invoice_id' => $i, 'client_id' => $c, 'amount' => 4321, 'paid_on' => $paid, 'created_at' => $now]); } };
+    assert_eq('hold', Health::project(['status' => 'inactive', 'deadline' => null, 'progress' => 1], $d(0))[0]);
+    $inv('RP-1', 'paid', $d(-3), $d(-3)); $inv('RP-2', 'paid', $d(-4), $d(-1)); $inv('RP-3', 'paid', $d(-60), $d(-50)); $inv('RP-4', 'draft', $d(-2));
+    $x = Reports::clients(rp_range(), $c)[$c]['pay']; assert_eq([3, 1, 1, 0, 2, 50, 0, 3, 33], [$x['n'], $x['ontime'], $x['late'], $x['unpaid'], $x['judged'], $x['rate'], $x['overdue'], $x['year'], $x['year_rate']], 'drafts never count'); assert_eq(7, $x['days_late'], '3 and 10 days late');
+    $inv('RP-5', 'sent', $d(-2)); $r = Reports::clients(rp_range(), $c)[$c]; assert_eq([1, $d(-2), 'warn'], [$r['pay']['overdue'], $r['pay']['oldest'], $r['health'][0]]); assert_eq('1 invoice overdue, for 2 days', $r['health'][1][0]);
+    $inv('RP-6', 'overdue', $d(-45)); assert_eq('risk', Reports::clients(rp_range(), $c)[$c]['health'][0]);
+    $p = static fn (string $n, array $v): int => DB::insert('projects', $v + ['name' => $n, 'client_id' => $c, 'manager_id' => $f['cm'], 'created_at' => $now, 'updated_at' => $now]);
+    $ok = $p('RP done early', ['status' => 'completed', 'deadline' => $d(0), 'completed_on' => $d(-1)]); $bad = $p('RP done late', ['status' => 'completed', 'deadline' => $d(-3), 'completed_on' => $d(-1)]); $p('RP open-ended', ['status' => 'active']);
+    $v = Reports::clients(rp_range(), $c)[$c]['delivery']; assert_eq([1, 1, 50, 1, 2], [$v['ontime'], $v['late'], $v['rate'], $v['undated'], $v['finished']]);
+    assert_eq(['Finished on time', 'Finished 2 days late'], [Reports::projects(rp_range(), ['id' => $ok])[$ok]['health'][1][0], Reports::projects(rp_range(), ['id' => $bad])[$bad]['health'][1][0]]);
+    $b = http('GET', '/reports/clients/'.$c.rp_q())->body(); foreach (['RP-2', 'Paid 3 days late', 'Overdue 45 days', '4,321', 'Paid on time'] as $s) { assert_true(str_contains($b, $s), $s); } assert_true(!str_contains($b, 'RP-4'), 'no drafts');
+    act_as((int) DB::value("SELECT id FROM users WHERE email='watch@reports.test'")); $b = http('GET', '/reports/clients/'.$c.rp_q())->body(); assert_true(str_contains($b, 'Paid 3 days late') && !str_contains($b, '4,321'), 'no amounts without invoice access'); act_as($GLOBALS['ADMIN_ID']);
+    assert_true(!str_contains((string) json_encode(Download::table('clients', Reports::clients(rp_range()))), '4321') && str_starts_with(http('GET', '/reports/clients/'.$c.'/pdf'.rp_q())->body(), '%PDF-'));
+    /* the finish day is kept by every way to complete a project */
+    http('POST', '/projects/'.$ok.'/status', ['status' => 'active']); assert_eq(null, DB::find('projects', $ok)['completed_on']); http('POST', '/projects/'.$ok.'/status', ['status' => 'completed']); assert_eq($d(0), DB::find('projects', $ok)['completed_on']);
+    DB::query("UPDATE clients SET status='inactive' WHERE id=?", [$c]); },
+
+  'notes: about a stat, project, client, task or meeting, named in the notification' => function () {
+    $f = rp_fx(); act_as($GLOBALS['ADMIN_ID']); $now = date('Y-m-d H:i:s');
+    $met = DB::insert('client_activities', ['client_id' => $f['client'], 'user_id' => $f['a'], 'type' => 'meeting', 'title' => 'RP kickoff', 'occurred_at' => date('Y-m-d').' 00:00:01', 'created_at' => $now]); $task = (int) DB::value("SELECT id FROM tasks WHERE title='RP finished late'");
+    $b = http('GET', '/reports/members/'.$f['a'].rp_q())->body(); foreach (['RP kickoff', 'stat:finished-on-time', 'task:'.$task, 'meeting:'.$met, 'project:'.$f['late'], '1 day late'] as $s) { assert_true(str_contains($b, $s), $s); }
+    $say = static function (string $about, string $on = '') use ($f): array { $id = rp_note($f['a'], ['about' => $about, 'on' => $on, 'type' => 'appreciation'] + rp_range()->query()); $n = DB::find('report_notes', $id); return [$n, (string) DB::value('SELECT CONCAT(title, \' | \', body) FROM notifications WHERE url=?', ['/reports/my-notes?note='.$id])]; };
+    $lb = rp_range()->label(); $rate = Reports::members(rp_range(), $f['a'])[$f['a']]['tasks']['rate'];
+    [$n, $t] = $say('performance'); assert_eq(['performance', $lb], [$n['subject'], $n['span']]); assert_true(str_contains($t, 'left you a note about your performance | '.$lb));
+    [$n, $t] = $say('stat:finished-on-time', 'members/'.$f['a']); assert_eq('Finished on time: '.$rate.'%', $n['label']); assert_true(str_contains($t, 'about "Finished on time: '.$rate.'%"') && !preg_match('/secret|appreciation/i', $t), 'the number comes from the server, the text stays inside');
+    [$n, $t] = $say('stat:overdue-now', 'projects/'.$f['late']); assert_eq(['Overdue now: 1 (Report late project)', $f['late'], $f['client']], [$n['label'], (int) $n['project_id'], (int) $n['client_id']]);
+    [$n, $t] = $say('project:'.$f['late']); assert_true(str_contains($t, 'about project Report late project')); [$n, $t] = $say('client:'.$f['client']); assert_true(str_contains($t, 'about client Delta Reports Ltd'));
+    [$n, $t] = $say('task:'.$task); assert_true(str_contains($t, 'about task "RP finished late"')); [$n, $t] = $say('meeting:'.$met); assert_true(str_contains($t, 'about meeting "RP kickoff"'));
+    foreach (['projects/'.$f['late'], 'clients/'.$f['client']] as $x) { $b = http('GET', '/reports/'.$x)->body(); assert_true(str_contains($b, 'to Arun Builder') && str_contains($b, 'RP secret text'), $x.' lists its notes'); }
+    $c = (int) DB::value('SELECT COUNT(*) FROM report_notes'); foreach (['task:999999', 'stat:nothing', 'salary:1', 'meeting:'.$task.'9999', 'project:x'] as $x) { rp_note($f['a'], ['about' => $x, 'on' => 'members/'.$f['a']]); } rp_note($f['a'], ['about' => 'stat:overdue-now', 'on' => '../x']); assert_eq($c, (int) DB::value('SELECT COUNT(*) FROM report_notes')); $_SESSION['_flash'] = [];
+    act_as($f['a']); $b = http('GET', '/reports/my-notes')->body(); foreach (['RP kickoff', 'Finished on time: '.$rate.'%', '/projects/'.$f['late'].'"', '/tasks/'.$task.'"', 'Delta Reports Ltd'] as $s) { assert_true(str_contains($b, $s), $s); } assert_true(!str_contains($b, '/clients/'.$f['client'].'"'), 'a client they may not open is named, not linked');
+    $b = http('GET', '/notifications')->body(); assert_true(str_contains($b, 'notif unread') && str_contains($b, 'about client Delta Reports Ltd'));
+    act_as($GLOBALS['ADMIN_ID']); DB::delete('report_notes', 'user_id=?', [$f['a']]); DB::delete('notifications', 'user_id=?', [$f['a']]); DB::delete('client_activities', 'id=?', [$met]); },
 
   'several roles: HR with the manager role as an extra one is a project manager and a team member' => function () {
     rp_fx(); act_as($GLOBALS['ADMIN_ID']); $role = static fn (string $s): int => (int) DB::value('SELECT id FROM roles WHERE slug=?', [$s]); $now = date('Y-m-d H:i:s');
@@ -105,7 +151,7 @@ return [
     Gate::setExtraRoles($both, $role('hr'), [$role('manager')]);
     $m = Reports::managers(rp_range()); assert_true(isset($m[$both]) && !isset($m[$hr])); assert_eq(['HR, Manager', 'ok'], [$m[$both]['role'], $m[$both]['health'][0]]);
     assert_true(isset(Reports::members(rp_range())[$both]) && Reports::detail('members', $both, rp_range())['also'] === 'managers', 'listed in both tabs, each page links to the other');
-    foreach (['managers', 'members'] as $t) { $r = http('GET', '/reports/'.$t.'/'.$both.rp_q()); assert_eq(200, $r->status()); assert_true(str_contains($r->body(), 'As project manager') && str_contains($r->body(), 'HR, Manager')); }
+    foreach (['managers', 'members'] as $t) { $r = http('GET', '/reports/'.$t.'/'.$both.rp_q()); assert_eq(200, $r->status()); assert_true(str_contains($r->body(), $t === 'managers' ? 'Own performance' : 'As a manager') && str_contains($r->body(), 'HR, Manager')); }
     $p = DB::insert('projects', ['name' => 'RP led by HR', 'status' => 'active', 'manager_id' => $hr, 'created_at' => $now, 'updated_at' => $now]);
     assert_true(isset(Reports::managers(rp_range())[$hr]), 'managing a project is enough, whatever the role'); DB::delete('projects', 'id=?', [$p]);
     /* reports.view through an extra role opens the reports */
@@ -137,7 +183,7 @@ return [
 
   'notes: neutral notification, own page, read once, one reply, taken back while unread' => function () {
     $f = rp_fx(); act_as($GLOBALS['ADMIN_ID']);
-    $id = rp_note($f['a'], ['project_id' => $f['late']]); $n = DB::find('report_notes', $id);
+    $id = rp_note($f['a'], ['about' => 'project:'.$f['late']]); $n = DB::find('report_notes', $id);
     assert_eq(['complaint', 'RP secret text', $f['late'], null], [$n['type'], $n['body'], (int) $n['project_id'], $n['read_at']]);
     $x = DB::first('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 1', [$f['a']]);
     assert_eq('/reports/my-notes?note='.$id, $x['url']); assert_true(!preg_match('/secret|complaint/i', $x['title'].$x['body']) && str_contains($x['title'], 'left you a note'));
@@ -153,11 +199,11 @@ return [
     assert_eq('RP my answer', DB::find('report_notes', $id)['reply'], 'only one reply');
     assert_true(!str_contains(http('GET', '/')->body(), 'You have a new note'), 'card gone once read');
     act_as($GLOBALS['ADMIN_ID']);
-    assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE '%replied to your note'", [$GLOBALS['ADMIN_ID']])); assert_true(str_contains(http('GET', '/reports/members/'.$f['a'])->body(), 'RP my answer'));
+    assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE '%replied to your note about project Report late project'", [$GLOBALS['ADMIN_ID']])); assert_true(str_contains(http('GET', '/reports/members/'.$f['a'])->body(), 'RP my answer'));
     http('POST', '/reports/notes/'.$id.'/delete'); assert_true((bool) DB::find('report_notes', $id), 'a read note stays');
     $new = rp_note($f['b'], ['type' => 'idea']); http('POST', '/reports/notes/'.$new.'/delete'); assert_eq(null, DB::find('report_notes', $new)); assert_eq(null, DB::value('SELECT 1 FROM notifications WHERE url=?', ['/reports/my-notes?note='.$new]));
-    $c = (int) DB::value('SELECT COUNT(*) FROM report_notes'); rp_note($GLOBALS['ADMIN_ID']); rp_note($f['b'], ['type' => 'salary']); rp_note($f['b'], ['body' => '']); rp_note($f['b'], ['project_id' => 999999]);
-    assert_eq($c, (int) DB::value('SELECT COUNT(*) FROM report_notes'), 'not to yourself, not without text, kind or a real project'); $_SESSION['_flash'] = []; },
+    $c = (int) DB::value('SELECT COUNT(*) FROM report_notes'); rp_note($GLOBALS['ADMIN_ID']); rp_note($f['b'], ['type' => 'salary']); rp_note($f['b'], ['body' => '']); rp_note($f['b'], ['about' => 'project:999999']);
+    assert_eq($c, (int) DB::value('SELECT COUNT(*) FROM report_notes'), 'not to yourself, not without text, kind or a real subject'); $_SESSION['_flash'] = []; },
 
   'feature switches: parts and tabs disappear with their feature' => function () {
     $f = rp_fx(); act_as($GLOBALS['ADMIN_ID']);

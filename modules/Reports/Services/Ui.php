@@ -32,19 +32,45 @@ final class Ui {
   public static function person(array $r, string $tab, Period $p, string $sub = ''): string {
     return '<span class="rp-who">'.avatar($r['name'], $r['avatar'] ?? null, 'sm').'<span class="grow"><a class="row-link" href="'.e(self::url($tab.'/'.(int) $r['id'], $p)).'">'.e($r['name']).'</a>'.($sub !== '' ? '<span class="t-sub">'.e($sub).'</span>' : '').'</span></span>'; }
 
-  /** "Add note" button; the shared dialog reads who from it. Nothing for yourself. */
-  public static function noteButton(array $r, string $class = 'btn ghost sm', string $label = 'Add note'): string {
-    if ((int) $r['id'] === (int) (user()['id'] ?? 0)) { return ''; }
-    return '<button type="button" class="'.$class.'" data-modal="rp-note" data-note-id="'.(int) $r['id'].'" data-note-name="'.e($r['name']).'"'.($label === '' ? ' title="Add note" aria-label="Add a note for '.e($r['name']).'"' : '').'>'.icon('message', 'sm').($label !== '' ? ' '.e($label) : '').'</button>'; }
+  /** "Add note" button; the shared dialog reads from it who gets the note (0 = choose there) and what it is about ($name: its words). Nothing for yourself. */
+  public static function noteButton(int $to, string $about = 'performance', string $name = '', string $class = 'btn ghost sm', string $label = 'Add note'): string {
+    if ($to && $to === (int) (user()['id'] ?? 0)) { return ''; }
+    return '<button type="button" class="'.$class.'" data-modal="rp-note" data-note-id="'.($to ?: '').'" data-note-about="'.e($about).'"'.($name !== '' ? ' data-note-label="'.e($name).'"' : '').($label === '' ? ' title="Add a note about this" aria-label="Add a note'.($name !== '' ? ' about '.e($name) : '').'"' : '').'>'.icon('message', 'sm').($label !== '' ? ' '.e($label) : '').'</button>'; }
+
+  /** Small note button at the end of a row or in a tile. */
+  public static function noteIcon(int $to, string $about, string $name): string { return self::noteButton($to === (int) (user()['id'] ?? 0) ? 0 : $to, $about, $name, 'btn icon sm ghost rp-ni', ''); }
+
+  /** What a note is about, linked when the reader may open it. */
+  public static function about(array $n): string {
+    if (!$n['subject']) { return ''; }
+    [$l, $ic] = Notes::SUBJECTS[$n['subject']] ?? ['About', 'info']; $to = Notes::link($n, user());
+    return '<p class="rp-ab">'.icon($ic, 'sm').'<span><span class="muted">'.e($l).'</span> '.($to ? '<a href="'.e($to).'">'.e($n['label']).'</a>' : '<b>'.e($n['label']).'</b>').($n['span'] ? '<span class="muted">, '.e($n['span']).'</span>' : '').'</span></p>'; }
+
+  /** Does the client pay on time: words and a line below. */
+  public static function pay(array $v, string $today): string {
+    if (!$v['n']) { return '<span class="muted">No invoices</span>'; }
+    if ($v['overdue']) { return '<b class="rp-late nowrap">Overdue '.self::n(Period::diff($v['oldest'], $today), 'day').'</b><span class="t-sub">'.self::n($v['overdue'], 'invoice').' unpaid</span>'; }
+    if ($v['judged']) { return '<b>'.($v['late'] ? 'Paid late' : 'Paid on time').'</b><span class="t-sub">'.$v['ontime'].' of '.$v['judged'].' on time</span>'; }
+    return $v['year'] ? '<b>'.$v['year_rate'].'% on time</b><span class="t-sub">last 12 months'.($v['days_late'] ? ', about '.self::n($v['days_late'], 'day').' late' : '').'</span>' : '<span class="muted">Nothing due yet</span>'; }
+  /** Projects of a client or manager against their deadlines. */
+  public static function onTime(array $v): string {
+    if (!$v['judged']) { return '<span class="muted">'.($v['undated'] ? 'No deadline set' : 'No projects').'</span>'; }
+    return '<span class="nowrap"><b'.($v['late'] ? ' class="rp-late"' : '').'>'.$v['ontime'].' of '.$v['judged'].'</b> on time</span>'.($v['undated'] ? '<span class="t-sub">'.$v['undated'].' without a deadline</span>' : ''); }
+  /** Outcome of one invoice: [text, tone]. */
+  public static function invoice(array $i, string $today): array {
+    if ($i['status'] === 'paid') { $d = $i['paid_on'] && $i['due_date'] ? Period::diff($i['due_date'], $i['paid_on']) : 0; return $d > 0 ? ['Paid '.self::n($d, 'day').' late', 'lemon'] : ['Paid on time', 'mint']; }
+    if ($i['due_date'] && $i['due_date'] < $today) { return ['Overdue '.self::n(Period::diff($i['due_date'], $today), 'day'), 'red']; }
+    return [$i['due_date'] ? ($i['due_date'] === $today ? 'Due today' : 'Due in '.self::n(Period::diff($today, $i['due_date']), 'day')) : 'No due date', 'gray']; }
 
   /** Progress bar with its number. */
   public static function progress(?int $v, string $tone = ''): string { return $v === null ? '<span class="muted">-</span>' : '<span class="rp-prog"><span class="progress'.($tone ? ' '.$tone : '').'" role="img" aria-label="'.$v.'% done"><span style="width:'.max(0, min(100, $v)).'%"></span></span><b>'.$v.'%</b></span>'; }
 
   /** "12 days left", "Due today" or "3 days late". */
   public static function left(string $d, string $today): string { $n = Period::diff($today, $d); return $n < 0 ? self::n(-$n, 'day').' late' : ($n ? self::n($n, 'day').' left' : 'Due today'); }
-  public static function deadline(?string $d, string $today, string $status = 'active'): string {
+  public static function deadline(?string $d, string $today, string $status = 'active', ?string $done = null): string {
     if (!$d) { return '<span class="muted">No deadline</span>'; }
     $late = $d < $today && $status === 'active';
+    if ($status === 'completed' && $done) { $n = Period::diff($d, $done); return '<span class="rp-dt">'.e(fdate($d)).'</span><span class="t-sub'.($n > 0 ? ' rp-late' : '').'">'.($n > 0 ? 'Finished '.self::n($n, 'day').' late' : 'Finished on time').'</span>'; }
     return '<span class="rp-dt">'.e(fdate($d)).'</span>'.($status === 'active' ? '<span class="t-sub'.($late ? ' rp-late' : '').'">'.self::left($d, $today).'</span>' : ''); }
 
   /** Name linked to its page when the reader may open it. */

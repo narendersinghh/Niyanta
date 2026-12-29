@@ -48,7 +48,7 @@ final class ProjectWrite {
     $members = self::memberIds($in['members'] ?? []);
     $now = date('Y-m-d H:i:s');
     $id = DB::transaction(static function () use ($d, $sids, $members, $uid, $now) {
-      $id = DB::insert('projects', $d + ['created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]);
+      $id = DB::insert('projects', $d + ['completed_on' => $d['status'] === 'completed' ? substr($now, 0, 10) : null, 'created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]);
       DB::insertMany('project_members', array_map(static fn ($m) => ['project_id' => $id, 'user_id' => $m, 'role' => null], $members));
       ServiceCatalog::setLinks($id, $sids, false);
       return $id; });
@@ -69,8 +69,9 @@ final class ProjectWrite {
     $members = self::memberIds($in['members'] ?? []);
     $before = array_map('intval', DB::column('SELECT user_id FROM project_members WHERE project_id=?', [$id]));
     $svcChanged = $sids !== $svcBefore;
-    DB::transaction(static function () use ($id, $d, $members, $before, $sids, $svcChanged) {
-      DB::update('projects', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
+    $fin = $d['status'] !== 'completed' ? ['completed_on' => null] : ($old['status'] === 'completed' ? [] : ['completed_on' => date('Y-m-d')]);
+    DB::transaction(static function () use ($id, $d, $fin, $members, $before, $sids, $svcChanged) {
+      DB::update('projects', $d + $fin + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
       if ($gone = array_values(array_diff($before, $members))) { DB::query('DELETE FROM project_members WHERE project_id=? AND user_id IN '.DB::in($gone), [$id, ...$gone]); }
       DB::insertMany('project_members', array_map(static fn ($m) => ['project_id' => $id, 'user_id' => $m, 'role' => null], array_values(array_diff($members, $before))));
       if ($svcChanged) { ServiceCatalog::setLinks($id, $sids, false); } });

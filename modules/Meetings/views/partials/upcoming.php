@@ -27,6 +27,6 @@ $list = static function () use ($rows, $day, $where, $uid, $compact): string {
   <?php if (!$rows): ?><div class="list-item"><span class="mt-ic"><?= icon('calendar', 'sm') ?></span><p class="small muted mb0">Nothing planned. Use New meeting to schedule one and invite the team.</p></div><?php else: ?><?= $list() ?><?php endif ?>
 </div>
 <?php else: ?>
-<?= Upcoming::googleCard($u, true) ?>
+<?php if (!can('meetings.use')): /* everyone else connects under Meetings > Connections */ ?><?= Upcoming::googleCard($u, true) ?><?php endif ?>
 <?php if (!$rows): ?><?= empty_state('No upcoming meetings', $plan ? 'Plan one with New meeting: invite the team, pick a client or project if it belongs to one, add the agenda.' : 'When someone invites you, the meeting shows here with a Join button.', 'calendar-person', $plan ? '<button type="button" class="btn primary" data-modal="mt-new" data-mt-new>'.icon('calendar', 'sm').' New meeting</button>' : '') ?><?php else: ?><?= $list() ?><?php endif ?>
 <?php endif ?>

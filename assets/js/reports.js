@@ -15,7 +15,8 @@ btn.addEventListener("click",()=>{const val=r=>{const v=r.cells[i]?.dataset.sort
 $$("th[aria-sort]",t).forEach(o=>o.removeAttribute("aria-sort"));th.setAttribute("aria-sort",up?"ascending":"descending");
 [...b.rows].sort((x,y)=>{const p=val(x),s=val(y),c=typeof p==="number"&&typeof s==="number"?p-s:String(p).localeCompare(String(s));return up?c:-c}).forEach(r=>b.append(r))})})});
 const dlg=$("#rp-note");
-if(dlg){const f=$("form",dlg),set=b=>{const id=b.dataset.noteId;if(f.user_id.value!==id){f.reset();f.user_id.value=id;$$(".field-error",f).forEach(x=>x.remove())}$("[data-note-who]",dlg).textContent=b.dataset.noteName};
+if(dlg){const f=$("form",dlg),set=b=>{const{noteId:id,noteAbout:a="",noteLabel:l}=b.dataset,s=f.about;if(f.user_id.value!==id||s.value!==a){f.reset();$$(".field-error",f).forEach(x=>x.remove());$$("option[data-own]",s).forEach(o=>o.remove());
+if(![...s.options].some(o=>o.value===a)){const o=new Option(l||a,a);o.dataset.own="";s.add(o,1)}s.value=a;f.user_id.value=id}};
 d.addEventListener("click",e=>{const b=e.target.closest("[data-note-id]");if(b)set(b)},true);
-const back=dlg.dataset.reopen;if(back){const b=$(`[data-note-id="${CSS.escape(back)}"]`);if(b)$("[data-note-who]",dlg).textContent=b.dataset.noteName;dlg.showModal()}}
+if("reopen"in dlg.dataset)dlg.showModal()}
 $(".rp-mn.here")?.scrollIntoView({block:"center"})})();

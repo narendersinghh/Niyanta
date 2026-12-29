@@ -277,8 +277,16 @@ details.dd>summary::-webkit-details-marker{display:none}
 .dd-menu a,.dd-menu button{display:flex;gap:.6rem;align-items:center;width:100%;padding:9px 12px;border-radius:12px;font:inherit;font-weight:550;border:0;background:none;color:var(--text);cursor:pointer;text-align:left}
 .dd-menu a:hover,.dd-menu button:hover{background:var(--surface-2);color:var(--text)}
 .dd-menu.wide{width:360px;max-width:calc(100vw - 32px)}
-.notif{display:flex;gap:.7rem;padding:10px;border-radius:14px}
-.notif.unread{background:var(--lav-s)}
+.notif{display:flex;gap:.7rem;padding:11px 12px;border-radius:14px;color:var(--text);font-weight:400}
+.notif:hover{background:var(--surface-2);color:var(--text)}
+.notif-t,.notif-b{display:block;overflow-wrap:anywhere}
+.notif-t{font-size:.9rem;line-height:1.4}
+.notif-b{font-size:.78rem;color:var(--muted)}
+.notif-dot{width:9px;height:9px;border-radius:50%;background:var(--primary);flex:none;align-self:center}
+.notif.unread,.notif.unread:hover{background:var(--lav-s);box-shadow:inset 4px 0 0 var(--primary)}
+.notif.unread .notif-ic{background:var(--primary);color:#fff}
+.notif-list{display:flex;flex-direction:column;gap:6px}
+.notif-list .notif{align-items:center}
 .notif-ic{width:34px;height:34px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;flex:none}
 .kv{display:grid;grid-template-columns:140px 1fr;gap:8px 12px;font-size:.92rem}
 .kv dt{color:var(--muted)}
@@ -458,8 +466,10 @@ html{scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent
 .sg-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--gc) 15%,transparent);color:var(--gc)}
 @media (max-width:560px){.search-groups{grid-template-columns:1fr}}
 .search-pop{right:auto;width:min(580px,calc(100vw - 32px))}
-.dd-menu .notif{margin:0 0 6px;padding:11px 12px;border:1px solid var(--border);background:var(--surface)}
-.dd-menu .notif.unread{border-color:color-mix(in srgb,var(--primary) 22%,var(--border))}
+.dd-menu .notif{margin:0 0 6px;padding:11px 12px;border:1px solid var(--border);background:var(--surface);align-items:flex-start;font-weight:400}
+.dd-menu .notif.unread,.dd-menu .notif.unread:hover{border-color:color-mix(in srgb,var(--primary) 32%,var(--border));background:var(--lav-s)}
+.dd-menu .notif-all{width:auto;padding:4px 10px;font-size:.8rem;color:var(--link)}
+@media (max-width:640px){.dd[data-notif]>.dd-menu{position:fixed;left:16px;right:16px;top:64px;width:auto;max-width:none}}
 .dd-menu [data-notif-list]{display:flex;flex-direction:column;gap:2px;max-height:min(60vh,460px);overflow-y:auto;padding:2px}
 .ring::before{color:var(--text)}
 /* Spotlight: a few key cards inverted (dark in light theme, light in dark theme). Children adapt through the tokens. */

@@ -69,7 +69,7 @@ echo partial('partials/head', get_defined_vars());
       <details class="dd" data-notif>
         <summary class="icon-btn" aria-label="Notifications<?= $unread ? ', '.($unread > 99 ? '99+' : $unread).' unread' : '' ?>"><?= icon('bell') ?><span class="bell-n" data-notif-n<?= $unread ? '' : ' hidden' ?>><?= $unread > 99 ? '99+' : $unread ?></span></summary>
         <div class="dd-menu wide">
-          <div class="flex between" style="padding:6px 8px 8px"><b>Notifications</b><a class="xs muted" href="<?= e(url('/notifications')) ?>">View all</a></div>
+          <div class="flex between" style="padding:6px 8px 8px"><b>Notifications</b><a class="notif-all" href="<?= e(url('/notifications')) ?>">View all</a></div>
           <div data-notif-list><div class="muted small" style="padding:10px">Loading…</div></div>
         </div>
       </details>

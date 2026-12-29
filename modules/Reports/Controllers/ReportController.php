@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Reports\Controllers;
 use Core\{Audit, Controller, DB, Response};
-use Modules\Reports\Services\{Download, Metrics, Notes, Period, ReportPdf, Reports};
+use Modules\Reports\Services\{Download, Metrics, Notes, Period, ReportPdf, Reports, Tiles};
 
 /** Company Reports: four tabs, their detail pages and downloads. Everything here needs reports.view, which covers the whole company. */
 final class ReportController extends Controller {
@@ -10,16 +10,19 @@ final class ReportController extends Controller {
   private function projectFilter(): string { $s = $this->request->str('show'); return in_array($s, ['completed', 'all'], true) ? $s : 'open'; }
   private function known(string $tab): void { if (!isset(Reports::tabs()[$tab])) { $this->abort(404, 'This report is switched off.'); } }
   private function assets(): array { return ['styles' => ['css/reports.css'], 'scripts' => ['js/reports.js']]; }
-  /** Open projects for the note dialog. */
-  private function projectOptions(): array { return feature_on('projects') ? DB::pairs('SELECT p.id, p.name FROM projects p LEFT JOIN clients c ON c.id=p.client_id WHERE '.Metrics::OPEN.' ORDER BY p.name') : []; }
+  /** Lists of the note dialog: who can get one and what it can be about. $on: the open report page. */
+  private function noteLists(Period $p, string $on = '', array $tiles = []): array {
+    return ['noteDialog' => ['p' => $p, 'on' => $on, 'tiles' => $tiles, 'people' => array_diff_key(DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name"), [$this->uid() => 1]), 'projects' => feature_on('projects') ? Reports::names('projects', str_starts_with($on, 'projects/') ? (int) substr($on, 9) : 0) : [], 'clients' => feature_on('clients') ? Reports::names('clients', str_starts_with($on, 'clients/') ? (int) substr($on, 8) : 0) : []]]; }
 
   public function index(): Response { return $this->tab((string) array_key_first(Reports::tabs())); }
 
   public function tab(string $tab): Response {
     $this->known($tab);
-    $p = $this->period(); $show = $this->projectFilter(); $rows = Reports::rows($tab, $p, $show);
+    $p = $this->period(); $show = $this->projectFilter();
+    if ($id = $this->request->int('id')) { return $this->redirect('/reports/'.$tab.'/'.$id.'?'.http_build_query($p->query())); } /* the "choose one" menu */
+    $rows = Reports::rows($tab, $p, $show);
     return $this->view('reports::index', ['title' => 'Company Reports', 'tab' => $tab, 'p' => $p, 'show' => $show, 'rows' => $rows, 'totals' => Reports::totals($tab, $p, $rows), 'trend' => Metrics::trend($p, Reports::scope($tab, 0, $show)),
-      'notes' => in_array($tab, ['managers', 'members'], true) ? Notes::unreadBy() : [], 'projectOptions' => in_array($tab, ['managers', 'members'], true) ? $this->projectOptions() : []] + $this->assets()); }
+      'notes' => in_array($tab, ['managers', 'members'], true) ? Notes::unreadBy() : [], 'names' => Reports::names($tab)] + $this->noteLists($p) + $this->assets()); }
 
   public function show(string $tab, int $id): Response {
     $this->known($tab);
@@ -27,7 +30,7 @@ final class ReportController extends Controller {
     if (!$d && $tab === 'managers' && Reports::members($p, $id)) { return $this->redirect('/reports/members/'.$id.'?'.http_build_query($p->query())); } /* no longer manages anything */
     if (!$d) { $this->abort(404, 'There is no report for this page.'); }
     $person = $tab === 'managers' || $tab === 'members';
-    return $this->view('reports::show', ['title' => $d['row']['name'].' report', 'tab' => $tab, 'id' => $id, 'p' => $p, 'd' => $d, 'r' => $d['row'], 'person' => $person, 'notes' => $person ? Notes::about($id) : [], 'projectOptions' => $person ? $this->projectOptions() : []] + $this->assets()); }
+    return $this->view('reports::show', ['title' => $d['row']['name'].' report', 'tab' => $tab, 'id' => $id, 'p' => $p, 'd' => $d, 'r' => $d['row'], 'person' => $person, 'notes' => $person ? Notes::about($id) : Notes::on(rtrim($tab, 's'), $id), 'names' => Reports::names($tab, $id), 'tiles' => $tiles = Tiles::detail($tab, $d, $p)] + $this->noteLists($p, $tab.'/'.$id, $tiles) + $this->assets()); }
 
   public function csv(string $tab): Response {
     $this->known($tab);

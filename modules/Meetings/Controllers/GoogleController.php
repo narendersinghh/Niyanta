@@ -10,7 +10,7 @@ final class GoogleController extends Controller {
   /** While a Super Admin is logged in as the member, only the real person may touch the connection. */
   private function personal(): void { if (!Google::personal()) { Session::forget(self::KEY); $this->abort(403, 'Only '.$this->user()['name'].' can connect, refresh or disconnect this Google Calendar.'); } }
 
-  private function home(): string { return $this->can('meetings.use') ? '/meetings?tab=upcoming' : '/meetings/my'; }
+  private function home(): string { return $this->can('meetings.use') ? '/meetings?tab=connections' : '/meetings/my'; }
 
   /** To Google's consent page. State and PKCE verifier stay in the session; they work once and for 10 minutes. */
   public function connect(): Response {

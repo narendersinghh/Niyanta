@@ -74,6 +74,40 @@ final class Metrics {
     return array_map(static fn ($r) => array_map('intval', $r), self::keyed("SELECT $key AS k, SUM(p.status='active') AS active, SUM(p.status='on_hold') AS on_hold, SUM(p.status='active' AND p.deadline IS NOT NULL AND p.deadline<?) AS overdue, COUNT(*) AS open_n, ROUND(AVG(p.progress)) AS progress
       FROM projects p LEFT JOIN clients c ON c.id=p.client_id $join WHERE ".self::OPEN." AND $where GROUP BY k", [$p->today, ...$joinArgs, ...$args])); }
 
+  /**
+   * Projects on time, grouped by $key like projects(): finished in the range on or after the deadline, running ones inside or past it, and those that cannot be
+   * judged because they have no deadline. ontime / late / judged / rate count finished and running projects together.
+   */
+  public static function delivery(Period $p, string $key, string $join = '', array $joinArgs = [], string $where = '1=1', array $args = []): array {
+    $fin = "p.status='completed' AND p.completed_on BETWEEN ? AND ?"; $f = [$p->from, $p->end];
+    return array_map([self::class, 'onTime'], self::keyed("SELECT $key AS k, SUM($fin) AS finished, SUM($fin AND p.completed_on<=p.deadline) AS fin_ok, SUM($fin AND p.completed_on>p.deadline) AS fin_late, SUM(p.status='active' AND p.deadline>=?) AS run_ok, SUM(p.status='active' AND p.deadline<?) AS run_late, SUM(p.status='active' AND p.deadline IS NULL) AS undated
+      FROM projects p LEFT JOIN clients c ON c.id=p.client_id $join WHERE (".self::OPEN." OR $fin) AND $where GROUP BY k", [...$f, ...$f, ...$f, $p->today, $p->today, ...$joinArgs, ...$f, ...$args])); }
+  public static function onTime(?array $r): array {
+    $r = array_map('intval', $r ?? []) + ['finished' => 0, 'fin_ok' => 0, 'fin_late' => 0, 'run_ok' => 0, 'run_late' => 0, 'undated' => 0];
+    $ok = $r['fin_ok'] + $r['run_ok']; $late = $r['fin_late'] + $r['run_late'];
+    return ['ontime' => $ok, 'late' => $late, 'judged' => $ok + $late, 'rate' => $ok + $late ? (int) round(100 * $ok / ($ok + $late)) : null] + $r; }
+
+  /** The day an invoice was paid in full is the day of its last payment (alias y). */
+  private const PAID = 'LEFT JOIN (SELECT invoice_id, MAX(paid_on) AS paid_on FROM payments GROUP BY invoice_id) y ON y.invoice_id=i.id';
+  /** Do clients pay on time? Per client: invoices due in the range (paid on time, paid late, still unpaid), overdue now, and the last 12 months. Days and counts only, no amounts. */
+  public static function payments(Period $p, array $ids): array {
+    $in = DB::in($ids); $rng = 'i.due_date BETWEEN ? AND ?'; $yr = [Period::add($p->today, -365), $p->today]; $due = [$p->from, $p->end]; $ok = "i.status='paid' AND (y.paid_on IS NULL OR y.paid_on<=i.due_date)"; $late = "i.status='paid' AND y.paid_on>i.due_date"; $not = "i.status<>'paid' AND i.due_date<?"; $t = $p->today;
+    return array_map([self::class, 'paid'], self::keyed("SELECT i.client_id AS k, COUNT(*) AS n, SUM(i.status<>'paid') AS open_n, SUM($rng AND $ok) AS ontime, SUM($rng AND $late) AS late, SUM($rng AND $not) AS unpaid, SUM($not) AS overdue, MIN(CASE WHEN $not THEN i.due_date END) AS oldest, SUM($rng AND $ok) AS y_ok, SUM($rng AND ($late OR $not)) AS y_bad, AVG(CASE WHEN $rng AND $late THEN DATEDIFF(y.paid_on, i.due_date) END) AS y_days
+      FROM invoices i ".self::PAID." WHERE i.client_id IN $in AND i.status NOT IN ('draft','cancelled') GROUP BY i.client_id", [...$due, ...$due, ...$due, $t, $t, $t, ...$yr, ...$yr, $t, ...$yr, ...$ids])); }
+  public static function paid(?array $r): array {
+    $r ??= []; $old = $r['oldest'] ?? null; $days = isset($r['y_days']) ? (int) round((float) $r['y_days']) : 0; unset($r['oldest'], $r['y_days']);
+    $r = array_map('intval', $r) + ['n' => 0, 'open_n' => 0, 'ontime' => 0, 'late' => 0, 'unpaid' => 0, 'overdue' => 0, 'y_ok' => 0, 'y_bad' => 0];
+    $j = $r['ontime'] + $r['late'] + $r['unpaid']; $y = $r['y_ok'] + $r['y_bad'];
+    return ['judged' => $j, 'rate' => $j ? (int) round(100 * $r['ontime'] / $j) : null, 'year' => $y, 'year_rate' => $y ? (int) round(100 * $r['y_ok'] / $y) : null, 'days_late' => $days, 'oldest' => $old] + $r; }
+  /** Latest invoices of a client with the day they were paid. */
+  public static function invoices(int $client, int $limit = 15): array {
+    return DB::all("SELECT i.id, i.number, i.title, i.issue_date, i.due_date, i.status, i.total, i.amount_paid, i.currency, i.project_id, p.name AS project, y.paid_on FROM invoices i LEFT JOIN projects p ON p.id=i.project_id ".self::PAID." WHERE i.client_id=? AND i.status NOT IN ('draft','cancelled') ORDER BY i.issue_date DESC, i.id DESC LIMIT ".$limit, [$client]); }
+
+  /** Several tallies as one, e.g. of a team. */
+  public static function add(array $list): array {
+    $raw = []; foreach (['open', 'overdue', 'done', 'done_prev', 'ontime', 'late', 'missed', 'judged', 'ontime_prev', 'judged_prev'] as $k) { $raw[$k] = (int) array_sum(array_column($list, $k)); }
+    return $raw + ['rate' => $raw['judged'] ? (int) round(100 * $raw['ontime'] / $raw['judged']) : null, 'rate_prev' => $raw['judged_prev'] ? (int) round(100 * $raw['ontime_prev'] / $raw['judged_prev']) : null]; }
+
   /** Meetings per person (who planned it or was invited and did not decline, each meeting once): held in the range, before it, and still to come. */
   public static function meetings(Period $p, string $now, ?int $uid = null): array {
     [$a, $b, $c, $d] = $p->bounds(); $ok = "a.type='meeting' AND COALESCE(a.meeting_status,'')<>'cancelled' AND a.occurred_at>=?";

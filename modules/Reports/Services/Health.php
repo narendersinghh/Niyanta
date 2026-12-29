@@ -16,14 +16,15 @@ final class Health {
   /** Tracked hours are compared with the schedule only over at least this many working days. */
   public const MIN_WORKDAYS = 5;
   public const RULES = [
-    'managers' => ['At risk: 2 or more active projects past their deadline (or half of them), 5 or more overdue tasks that are at least 30% of the open ones, or fewer than half of the tasks finished on time.',
+    'managers' => ['Tasks are those of the people who report to the manager; without a team, those of the projects they manage.',
+      'At risk: 2 or more active projects past their deadline (or half of them), 5 or more overdue tasks that are at least 30% of the open ones, or fewer than half of the tasks finished on time.',
       'Needs attention: 1 project past its deadline, 5 or more overdue tasks (or 10% of the open ones), under 80% of the tasks on time, work reports waiting for more than 7 days, or no activity for more than 7 days.', 'On track: none of these.'],
     'members' => ['At risk: 5 or more overdue tasks that are at least 30% of the open ones, or fewer than half of the tasks finished on time.',
       'Needs attention: 5 or more overdue tasks (or 10% of the open ones), under 80% of the tasks on time, or tracked hours under 70% of the scheduled hours (from 5 working days on).', 'On track: none of these.'],
     'projects' => ['At risk: past the deadline and not completed, or 5 or more overdue tasks that are at least 30% of the open ones.',
       'Needs attention: due within 7 days with less than 80% progress, a milestone past its date, or 5 or more overdue tasks (or 10% of the open ones).', 'On track: none of these. Projects on hold are not judged.'],
-    'clients' => ['At risk: 2 or more active projects past their deadline (or half of them), or 5 or more overdue tasks that are at least 30% of the open ones.',
-      'Needs attention: 1 project past its deadline, 5 or more overdue tasks (or 10% of the open ones), or no contact logged for more than 30 days.', 'On track: none of these.']];
+    'clients' => ['At risk: 2 or more active projects past their deadline (or half of them), 2 or more overdue invoices or one overdue for more than 30 days, or 5 or more overdue tasks that are at least 30% of the open ones.',
+      'Needs attention: 1 project past its deadline, an overdue invoice, 5 or more overdue tasks (or 10% of the open ones), or no contact logged for more than 30 days.', 'On track: none of these.']];
 
   /** Counts per level ([level => n]) as chart parts, good news first. */
   public static function parts(array $counts): array { $o = []; foreach (['ok', 'warn', 'risk', 'hold', 'done'] as $k) { if (!empty($counts[$k])) { $o[] = [self::LABELS[$k], (int) $counts[$k], self::COLOURS[$k]]; } } return $o; }
@@ -56,7 +57,7 @@ final class Health {
     $f = [...self::projects($r['projects'] ?? []), ...self::tasks($r['tasks'] ?? []), ...self::rate($r['tasks'] ?? [])];
     if (!empty($r['waiting']) && !empty($r['waiting_since']) && ($d = (int) floor((strtotime($now) - strtotime($r['waiting_since'])) / 86400)) > 7) { $f[] = ['warn', self::n((int) $r['waiting'], 'work report').' waiting for review, the oldest for '.$d.' days']; }
     if (!empty($r['last_active']) && ($d = (int) floor((strtotime($now) - strtotime($r['last_active'])) / 86400)) > 7) { $f[] = ['warn', 'No activity for '.$d.' days']; }
-    return self::result($f, !($r['projects']['open_n'] ?? 1) && !($r['clients'] ?? 0) ? 'Manages no open project or client right now' : self::calm($r['tasks'] ?? [])); }
+    return self::result($f, empty($r['staff']) && !($r['projects']['open_n'] ?? 1) && !($r['clients'] ?? 0) ? 'Has no team, open project or client right now' : self::calm($r['tasks'] ?? [])); }
 
   public static function member(array $r): array {
     $f = [...self::tasks($r['tasks'] ?? []), ...self::rate($r['tasks'] ?? [])];
@@ -64,7 +65,7 @@ final class Health {
     return self::result($f, self::calm($r['tasks'] ?? [])); }
 
   public static function project(array $r, string $today): array {
-    if ($r['status'] === 'completed') { return ['done', ['Finished']]; }
+    if ($r['status'] === 'completed') { $n = ($r['completed_on'] ?? null) && $r['deadline'] ? Period::diff($r['deadline'], $r['completed_on']) : null; return ['done', [$n === null ? 'Finished' : ($n > 0 ? 'Finished '.self::n($n, 'day').' late' : 'Finished on time')]]; }
     if ($r['status'] !== 'active') { return ['hold', [$r['status'] === 'on_hold' ? 'On hold' : 'Inactive']]; }
     $f = []; $left = $r['deadline'] ? Period::diff($today, $r['deadline']) : null;
     if ($left !== null && $left < 0) { $f[] = ['risk', self::n(-$left, 'day').' past the deadline at '.(int) $r['progress'].'% progress']; }
@@ -75,6 +76,7 @@ final class Health {
 
   public static function client(array $r, string $now): array {
     $f = [...self::projects($r['projects'] ?? []), ...self::tasks($r['tasks'] ?? [])];
+    if (!empty($r['pay']['overdue'])) { $d = Period::diff($r['pay']['oldest'], substr($now, 0, 10)); $f[] = [$r['pay']['overdue'] > 1 || $d > 30 ? 'risk' : 'warn', self::n((int) $r['pay']['overdue'], 'invoice').' overdue, '.($r['pay']['overdue'] > 1 ? 'the oldest ' : '').'for '.self::n($d, 'day')]; }
     if (array_key_exists('last_contact', $r) && ($r['projects']['open_n'] ?? 0)) {
       $d = $r['last_contact'] ? (int) floor((strtotime($now) - strtotime($r['last_contact'])) / 86400) : null;
       if ($d === null) { $f[] = ['warn', 'No contact logged yet']; } elseif ($d > 30) { $f[] = ['warn', 'No contact logged for '.$d.' days']; } }

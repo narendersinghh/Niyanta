@@ -78,7 +78,7 @@ final class ProjectController extends Controller {
     $ret = $this->request->str('return');
     $back = preg_match('#^/projects(?:[/?][^\s]*)?$#', $ret) && !str_contains($ret, '//') ? $ret : '/projects/'.$id;
     if ($to === $pr['status']) { return $this->redirect($back); }
-    DB::update('projects', ['status' => $to, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
+    DB::update('projects', ['status' => $to, 'completed_on' => $to === 'completed' ? date('Y-m-d') : null, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     Audit::log('project.status', 'project', $id, ['before' => $pr['status'], 'after' => $to]);
     $this->flash($pr['name'].' is now '.PS::STATUSES[$to].'.');
     return $this->redirect($back); }

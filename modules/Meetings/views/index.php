@@ -43,7 +43,7 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
         <span class="grow"><b><?= e($r['title']) ?></b><span class="xs muted"><?= e(implode(' · ', array_filter([implode(' › ', array_filter([$r['client_name'], $r['project_name']])), $when($r), $src($r), (int) $r['owner_id'] !== (int) user()['id'] ? $r['owner_name'] : '']))) ?></span>
           <?php $text = $bad ? (string) ($r['summary_error'] ?: 'The summary failed. Open the meeting to try again.') : (string) ($s['overview'] ?? ''); if ($text !== ''): ?><span class="mt-rev-text"><?= e(str_limit($text, 260)) ?></span><?php endif ?>
           <?php if ($bad): ?><span class="mt-rev-tags"><?= Ui::summaryBadge('failed') ?></span><?php elseif ($n): ?><span class="mt-rev-tags"><span class="pill pill-lav"><?= icon('check-square', 'sm') ?> <?= $n ?> action item<?= $n === 1 ? '' : 's' ?></span><?= $made ? '<span class="pill pill-mint">'.$made.' created</span>' : '' ?></span><?php endif ?></span>
-        <?= icon('chevron-right', 'sm') ?></a><?php endforeach ?></div>
+        <?= icon('chevron-right', 'sm') ?></a><?php endforeach ?></div><?= pager($reviewP) ?>
     <?php endif ?>
   </section>
   <section class="card mt-sort" id="to-sort">
@@ -96,6 +96,7 @@ if (!$conns && $tab !== 'connections') { $actions = $connectBtn('btn ghost').$ac
 
 <?php else: ?>
 <div class="grid g2 masonry">
+  <?= $google ?>
   <section class="card" id="note-takers">
     <div class="card-head"><div class="flex"><span class="mt-ic<?= $conns ? ' ok' : '' ?>"><?= icon('link', 'sm') ?></span><h3>Note takers</h3></div><?= $conns ? $connectBtn('btn sm soft', 'Connect another') : '' ?></div>
     <?php if ($conns): ?><?= partial('meetings::partials/notetaker_list', ['conns' => $conns, 'providers' => $providers]) ?>

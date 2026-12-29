@@ -32,7 +32,7 @@ final class NotificationController extends Controller {
 
   public function feed(): Response {
     $rows = self::named(array_slice(self::visible(DB::all('SELECT id, title, body, url, icon, read_at, created_at FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 40', [$this->uid()])), 0, 8));
-    foreach ($rows as &$r) { $r['ago'] = ago($r['created_at']); $r['url'] = $r['url'] ? url($r['url']) : null; }
+    foreach ($rows as &$r) { $r['ago'] = ago($r['created_at']); $r['ic'] = icon($r['icon'] ?: 'bell'); $r['url'] = $r['url'] ? url($r['url']) : null; }
     return $this->json(['unread' => self::unread($this->uid()), 'items' => $rows]); }
 
   public function markRead(): Response {

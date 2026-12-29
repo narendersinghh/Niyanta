@@ -188,7 +188,7 @@ final class Sheet {
     $this->font(false, 8.5); $this->text($x, $y + 33, $this->fit($r['designation'] ?: $r['role'], 330), self::MUTED); $this->pill(self::R - 14, $y + 11, $r['health'][0], true); $y += 48;
     foreach ($why as $s) { $this->font(false, 9); $this->text($x, $y + 2, $this->fit($s, $w), self::INK); $y += 12; }
     if ($t) {
-      $this->font(false, 8)->text($x, $y + 5, 'Tasks due in this period', self::MUTED)->font(true, 8)->text($x + $w, $y + 5, $t['rate'] === null ? 'Nothing was due' : $t['rate'].'% on time ('.$t['ontime'].' of '.$t['judged'].')', self::INK, 'right');
+      $this->font(false, 8)->text($x, $y + 5, !empty($r['staff']) ? 'Tasks of the team, due in this period' : 'Tasks on their projects, due in this period', self::MUTED)->font(true, 8)->text($x + $w, $y + 5, $t['rate'] === null ? 'Nothing was due' : $t['rate'].'% on time ('.$t['ontime'].' of '.$t['judged'].')', self::INK, 'right');
       $this->split($x, $y + 10, $w, 8, array_map(static fn ($k, $d) => [$d[0], $t[$k], $d[1]], array_keys(Charts::DUE), Charts::DUE)); $y += 28; }
     foreach ($rows as $l) { foreach ($l as $i => [$k, $v, $s, $late]) { $cx = $x + $i * $w / 4; $this->font(false, 7.6)->text($cx, $y + 4, $k, self::MUTED)->font(true, 10.5)->text($cx, $y + 16, $v, $late ? '#C42626' : self::INK); $nx = $cx + $this->tw($v) + 5; $this->font(false, 7.6); $this->text($nx, $y + 16, $this->fit($s, $cx + $w / 4 - $nx - 6), self::MUTED); } $y += 31; }
     $this->y += $h + 10; } }

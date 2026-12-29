@@ -1,17 +1,18 @@
 <?php
 namespace Modules\Reports\Controllers;
 use Core\{Controller, DB, Gate, Response, ValidationException};
-use Modules\Reports\Services\Notes;
+use Modules\Reports\Services\{Notes, Period};
 
 /** Notes to people: written on the report pages (reports.view), read and answered by the person on /reports/my-notes. */
 final class NoteController extends Controller {
   public function store(): Response {
-    $d = $this->validate(['user_id' => 'required|integer', 'type' => 'required|in:'.implode(',', array_keys(Notes::TYPES)), 'body' => 'required|max:3000', 'project_id' => 'nullable|integer'], ['user_id' => 'Person', 'body' => 'Note', 'project_id' => 'Project']);
-    $to = DB::first("SELECT id, name FROM users WHERE id=? AND status='active'", [$d['user_id']]) ?? throw new ValidationException(['body' => 'This person has no active account.']);
-    if ((int) $to['id'] === $this->uid()) { throw new ValidationException(['body' => 'You cannot write a note to yourself.']); }
-    if ($d['project_id'] && (!feature_on('projects') || !DB::value('SELECT 1 FROM projects WHERE id=?', [$d['project_id']]))) { throw new ValidationException(['project_id' => 'Choose a project from the list.']); }
-    Notes::add($this->user(), (int) $to['id'], $d['type'], $d['body'], $d['project_id'] ?: null);
-    $this->flash('Note sent to '.$to['name']);
+    $d = $this->validate(['user_id' => 'required|integer', 'type' => 'required|in:'.implode(',', array_keys(Notes::TYPES)), 'body' => 'required|max:3000', 'about' => 'nullable|max:80', 'on' => 'nullable|max:40'], ['user_id' => 'Person', 'body' => 'Note', 'about' => 'About']);
+    $to = DB::first("SELECT id, name FROM users WHERE id=? AND status='active'", [$d['user_id']]) ?? throw new ValidationException(['user_id' => 'Choose a person with an active account.']);
+    if ((int) $to['id'] === $this->uid()) { throw new ValidationException(['user_id' => 'You cannot write a note to yourself.']); }
+    $about = null;
+    if ($d['about']) { $about = Notes::subject($d['about'], (string) $d['on'], (int) $to['id'], Period::make(['p' => $this->request->str('p'), 'd' => $this->request->str('d'), 'from' => $this->request->str('from'), 'to' => $this->request->str('to')])) ?? throw new ValidationException(['about' => 'Choose what the note is about from the list.']); }
+    Notes::add($this->user(), (int) $to['id'], $d['type'], $d['body'], $about);
+    $this->flash('Note sent. '.$to['name'].' has been notified.');
     return $this->redirect(local_path($this->request->input('return'), '/reports')); }
 
   public function destroy(int|string $id): Response {

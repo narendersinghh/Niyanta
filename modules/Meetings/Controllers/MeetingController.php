@@ -2,7 +2,7 @@
 namespace Modules\Meetings\Controllers;
 use Core\{Audit, Controller, DB, Gate, Notify, Response, Session, ValidationException};
 use Modules\Crm\Services\ClientAccess;
-use Modules\Meetings\Services\{Attach, Detector, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, NotetakerError, Notetakers, Parser, Recap, Schedule, Summarizer, Ui};
+use Modules\Meetings\Services\{Attach, Detector, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, NotetakerError, Notetakers, Parser, Recap, Schedule, Summarizer, Ui, Upcoming};
 use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
 
 /** Meetings page (Upcoming, To review / To sort, Recent, Connections), transcript detail, upload preview, sorting (incl. quick-assign to a planned meeting), summaries, action items and connections. */
@@ -46,7 +46,7 @@ final class MeetingController extends Controller {
       $data['toSort'] = DB::all("$sel AND mt.status='to_sort' ORDER BY mt.id DESC LIMIT 50", $p);
       $data['planned'] = [];
       if ($this->can('crm.clients.manage')) { foreach ($data['toSort'] as $r) { $data['planned'][(int) $r['id']] = Schedule::candidates($u, $r); } }
-      $data['toReview'] = DB::all("$cols, mt.summary, mt.actions$from AND mt.status='linked' AND mt.reviewed_at IS NULL AND mt.summary_status IN ('done','failed') ORDER BY mt.id DESC LIMIT 30", $p); }
+      $data['reviewP'] = DB::paginate("$cols, mt.summary, mt.actions$from AND mt.status='linked' AND mt.reviewed_at IS NULL AND mt.summary_status IN ('done','failed') ORDER BY mt.id DESC", $p, 25); $data['toReview'] = $data['reviewP']['items']; }
     elseif ($tab === 'recent') {
       $q = mb_substr($this->request->str('q'), 0, 100); $src = $this->request->str('source');
       $who = $this->request->int('person'); $sql = $sel; $pp = $p;
@@ -57,6 +57,7 @@ final class MeetingController extends Controller {
       $data['people'] = DB::pairs("SELECT DISTINCT o.id, o.name FROM meeting_transcripts mt JOIN users o ON o.id=mt.owner_id WHERE $w ORDER BY o.name", $p);
       $data['q'] = $q; $data['source'] = $src; $data['person'] = $who; $data['me'] = (int) $u['id']; }
     else {
+      $data['google'] = Upcoming::googleCard($u, false, true);
       $data['team'] = $data['manager'] ? Notetakers::stats() : [];
       $data['inbox'] = Inbox::address(); $data['inboxState'] = \Core\Settings::json('meetings.inbox_state'); $data['inboxOn'] = Inbox::configured();
       $data['stats'] = $data['manager'] ? Inbox::stats() : [];

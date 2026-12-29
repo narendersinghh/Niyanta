@@ -471,6 +471,11 @@ return [
     act_as($f['boss']);
     assert_eq(200, http('GET', '/meetings/'.$inbox['id'])->status(), 'meetings.manage sees the inbox');
     assert_true(str_contains((string) http('GET', '/meetings?tab=sort')->body(), 'Unmatched inbox item'), 'in To sort for managers');
+    /* summaries to review: 25 on a page, the rest behind the pager */
+    for ($i = 1; $i <= 27; $i++) { DB::insert('meeting_transcripts', ['owner_id' => $f['boss'], 'source' => 'paste', 'external_id' => 'pg-'.$i, 'title' => 'Paged review '.$i, 'status' => 'linked', 'summary_status' => 'done', 'created_at' => date('Y-m-d H:i:s')]); }
+    $b = (string) http('GET', '/meetings?tab=sort')->body(); assert_eq(25, substr_count($b, 'class="mt-rev"')); assert_true(str_contains($b, 'class="pager"') && str_contains($b, 'Paged review 27') && !str_contains($b, 'Paged review 1<'));
+    assert_true(str_contains((string) http('GET', '/meetings?tab=sort&page=2')->body(), 'Paged review 1<')); DB::query("DELETE FROM meeting_transcripts WHERE external_id LIKE 'pg-%'");
+    assert_true(str_contains((string) http('GET', '/meetings?tab=connections')->body(), 'id="google-calendar"') && !str_contains((string) http('GET', '/meetings?tab=upcoming')->body(), 'mp-gbar'), 'Google Calendar sits under Connections');
     act_as($f['mgr']);
     $r = http('POST', '/meetings/'.$inbox['id'].'/assign', []);
     assert_eq('to_sort', DB::value('SELECT status FROM meeting_transcripts WHERE id=?', [$inbox['id']]), 'mgr cannot see it, cannot sort it');

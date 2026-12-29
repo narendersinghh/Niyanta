@@ -1,0 +1,5 @@
+<?php use Modules\Reports\Services\{Reports, Ui};
+/** The four reports and, beside them, a searchable menu that opens one person, project or client. Needs $tab, $p, $names; $id = the open page. */
+$id ??= 0; $all = ['managers' => 'All managers', 'members' => 'All team members', 'projects' => 'All projects', 'clients' => 'All clients'][$tab]; ?>
+<div class="rp-nav"><nav class="tabs rp-tabs" aria-label="Report"><?php foreach (Reports::tabs() as $k => [$l, $ic]): ?><a href="<?= e(Ui::url($k, $p)) ?>"<?= $k === $tab ? ' class="active" aria-current="page"' : '' ?>><?= icon($ic, 'sm') ?> <?= e($l) ?></a><?php endforeach ?></nav>
+<form method="get" action="<?= e(url('/reports/'.$tab)) ?>"><?php foreach ($p->query() as $k => $v): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endforeach ?><select name="id" data-find data-autosubmit aria-label="Open one report"><option value=""><?= e($all) ?></option><?php foreach ($names as $i => $n): ?><option value="<?= (int) $i ?>"<?= selected((int) $i, $id) ?>><?= e($n) ?></option><?php endforeach ?></select></form></div>
