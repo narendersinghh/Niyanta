@@ -14,7 +14,7 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
 <div class="set-main">
 <?= partial('admin::settings/_head', ['tabs' => $tabs, 'tab' => $tab, 'actions' => '<a class="btn ghost" href="'.e(url('/ai/usage')).'">'.icon('cpu', 'sm').' Usage & costs</a>']) ?>
 
-<section class="card ai-set-hero<?= $ready ? ' is-on' : '' ?>">
+<section class="card ai-set-hero">
   <span class="ai-ava xl"><img src="<?= e(asset('img/logo.svg')) ?>" alt=""></span>
   <div class="grow">
     <span class="pill pill-<?= $ready ? 'mint' : ($enabled ? 'lemon' : 'gray') ?>"><?= $ready ? 'Live for everyone with access' : ($enabled ? 'On, but no model yet' : 'Off') ?></span>

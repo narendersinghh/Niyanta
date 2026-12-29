@@ -6,7 +6,7 @@
 .pay-tabs a{white-space:nowrap;display:inline-flex;align-items:center;gap:.35rem}
 .pay-tabs .pill{padding:1px 7px}
 .tile .num.pay-num{font-size:1.55rem;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.tile .pay-sub{font-size:.76rem;color:var(--muted);margin-top:4px;font-weight:550}
+.tile .pay-sub{font-size:.79rem;color:var(--muted);margin-top:4px;font-weight:550}
 a.tile{transition:transform .15s}
 a.tile:hover{transform:translateY(-2px);color:var(--text)}
 .table .r,.table .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -94,8 +94,8 @@ a.tile:hover{transform:translateY(-2px);color:var(--text)}
 .pay-claim{min-width:220px}.pay-who b{white-space:nowrap}
 /* Run flow, editable draft payslips */
 .pay-step>span{display:flex;flex-direction:column;line-height:1.2}
-.pay-step small{font-size:.7rem;font-weight:550;color:var(--muted)}
-.pay-mini{font-size:.68rem;padding:1px 7px;vertical-align:middle}
+.pay-step small{font-size:.79rem;font-weight:550;color:var(--muted)}
+.pay-mini{font-size:.79rem;padding:1px 7px;vertical-align:middle}
 .pay-modal-foot{padding:0 24px 22px}
 .pay-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px 12px;max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;background:var(--surface-2)}
 .pay-note{display:flex;gap:.6rem;align-items:flex-end;flex-wrap:wrap}
