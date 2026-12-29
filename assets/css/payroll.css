@@ -91,7 +91,7 @@ a.tile:hover{transform:translateY(-2px);color:var(--text)}
 @media (max-width:640px){.pay-hgrid{grid-template-columns:1fr}.pay-hgrid .pay-line:nth-child(odd){border-right:0}.pay-hgrid .pay-line:nth-child(2){border-top:1px solid var(--border)}}
 @media (max-width:900px){.pay-current{align-items:flex-start;text-align:left;width:100%}.pay-review{flex-wrap:wrap}.pay-review input{width:100%}.pay-facts{grid-template-columns:1fr 1fr}.pay-facts>div:nth-child(3){border-left:0}.pay-facts>div:nth-child(n+3){border-top:1px solid var(--border)}.pay-banner-id{padding-top:0;flex-basis:100%}.pay-banner-body{align-items:flex-start}}
 @media (max-width:560px){.pay-hero{padding:20px}.pay-hero .illus{display:none}.pay-hero-amt{font-size:2rem}.pay-search{max-width:none;flex-basis:100%}.pay-toolbar select{flex:1}.tile .num.pay-num{font-size:1.2rem}.pay-net-amt{font-size:1.7rem}.pay-banner-body{padding:0 16px 16px}.pay-facts>div{padding:12px 16px}}
-.pay-claim{min-width:220px}.pay-who b{white-space:nowrap}
+.pay-claim{min-width:220px}.pay-who>div{min-width:0}.table.t-stack .pay-who b{white-space:normal}.pay-who b{white-space:nowrap}
 /* Run flow, editable draft payslips */
 .pay-step>span{display:flex;flex-direction:column;line-height:1.2}
 .pay-step small{font-size:.79rem;font-weight:550;color:var(--muted)}

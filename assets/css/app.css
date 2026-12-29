@@ -607,3 +607,7 @@ details.dd[aria-busy=true]>summary{opacity:.55;cursor:progress;pointer-events:no
 @media (max-width:900px),(pointer:coarse){:is(.tick,.td-tick,.link-btn,.rf-chip button){position:relative}:is(.tick,.td-tick,.link-btn,.rf-chip button)::after{content:"";position:absolute;inset:-9px}summary:not(.btn):not([class*=ic]){min-height:24px}}
 @media (max-width:560px){.filters>:is(input,select){flex:1 1 40%;min-width:0}.filters>input[type=search],.filters>input[type=text]{flex-basis:100%}}
 :where(code,small){font-size:max(.86em,.79rem)}
+/* long names never push a page wider than the screen */
+select{max-width:100%}.grid>*,.stack>*{min-width:0}.modal-head h3,.page-head h1,.btn{overflow-wrap:anywhere}.card-head>:is(div,form,h3){min-width:0}.hr-toolbar{min-width:0;max-width:100%}
+@media (max-width:900px){table.t-stack .tcell{white-space:normal}table.t-stack .tcell>*{min-width:0}table.t-stack td{overflow-wrap:anywhere}}
+@media (max-width:560px){.card-head>.filters{flex:0 1 60%}:is(.page-head,.hub-head) .btn:not(.icon){min-width:0;max-width:100%;white-space:normal}}
