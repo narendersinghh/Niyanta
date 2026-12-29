@@ -797,7 +797,7 @@ class Tracker extends EventEmitter {
       this.boot.consent = r.consent;
       this.changed();
       return { ok: true }; }
-    catch (e) { this.flash(e.message, 'error'); return { ok: false, error: e.message }; } }
+    catch (e) { return { ok: false, error: e.message }; } }  /* the window that asks shows the error */
 
   /**
    * Is the "Screenshot taken" notice on? The workspace decides first: notice off (screenshot_notify false) means off for
