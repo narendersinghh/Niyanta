@@ -31,7 +31,7 @@ final class ChangeRequestController extends Controller {
     if (!in_array($to, $allowed, true)) { $this->flash('That status change is not allowed.', 'error'); return $this->redirect('/projects/'.$p['id'].'?tab=changes'); }
     $apply = $to === 'approved' && $this->request->int('apply') === 1 && PA::canManageProject($this->user(), (int) $p['id']);
     DB::transaction(function () use ($cr, $p, $to, $apply, $id) {
-      DB::update('change_requests', ['status' => $to, 'decided_by' => $this->uid(), 'decided_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
+      if (!DB::update('change_requests', ['status' => $to, 'decided_by' => $this->uid(), 'decided_at' => date('Y-m-d H:i:s')], 'id=? AND status=?', [$id, $cr['status']])) { throw new \DomainException('This change request was decided meanwhile.'); } /* sent twice: the plan changes once */
       if ($apply) {
         $upd = ['updated_at' => date('Y-m-d H:i:s')];
         if ($cr['cost_impact'] !== null && $p['budget'] !== null) { $upd['budget'] = max(0, (float) $p['budget'] + (float) $cr['cost_impact']); }

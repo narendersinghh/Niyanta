@@ -55,11 +55,11 @@ final class ProjectController extends Controller {
     return $this->view('projects::projects/index', ['title' => 'Projects', 'p' => $page, 'services' => $services, 'service' => $service, 'linked' => $linked, 'np' => $manage ? ['client' => $client, 'service' => (int) $service] + SC::newProject($services) : null, 'scripts' => ['js/projects.js'], 'members' => $members, 'counts' => $counts, 'stats' => $stats, 'overdue' => $overdueN, 'clients' => $clients, 'sec' => $sec, 'viewMode' => $view, 'tab' => $tab,
       'tabCounts' => array_map('intval', array_intersect_key($tabs, $cond)), 'allTotal' => (int) $tabs['total'], 'overdueOnly' => $overdue, 'styles' => ['css/projects.css']]); }
 
-  /** Form lookups; an inactive client or archived services stay selectable on their own projects (saving must not detach them). */
-  private function lookups(?int $id, ?int $client = null, array $services = []): array {
+  /** Form lookups; an inactive client or manager and archived services stay selectable on their own projects (saving must not detach them). */
+  private function lookups(?int $id, ?int $client = null, array $services = [], ?int $manager = null): array {
     $cl = SC::clients($client);
     return ['clients' => array_map(static fn ($c) => $c['label'], $cl), 'clientNames' => array_map(static fn ($c) => $c['name'], $cl), 'services' => SC::options($services), 'scripts' => ['js/projects.js'],
-      'users' => PS::users(), 'memberIds' => $id ? array_map('intval', DB::column('SELECT user_id FROM project_members WHERE project_id=?', [$id])) : [], 'styles' => ['css/projects.css']]; }
+      'users' => $users = PS::users(), 'managers' => $users + ($manager && !isset($users[$manager]) ? DB::pairs("SELECT id, CONCAT(name, ' (inactive)') FROM users WHERE id=?", [$manager]) : []), 'memberIds' => $id ? array_map('intval', DB::column('SELECT user_id FROM project_members WHERE project_id=?', [$id])) : [], 'styles' => ['css/projects.css']]; }
 
   /** Full form ("More options" in the New project dialog); ?service_id=&client_id= fills the name "<Client> – <Service>", colour and description, ?name= keeps a typed one. */
   public function create(): Response {
@@ -86,7 +86,7 @@ final class ProjectController extends Controller {
   public function edit(int $id): Response {
     $pr = $this->manageable($id);
     $pr['service_ids'] = SC::linkedIds($id) ?: ($pr['service_id'] ? [(int) $pr['service_id']] : []);
-    return $this->view('projects::projects/form', ['title' => 'Edit '.$pr['name'], 'pr' => $pr] + $this->lookups($id, $pr['client_id'] ? (int) $pr['client_id'] : null, $pr['service_ids'])); }
+    return $this->view('projects::projects/form', ['title' => 'Edit '.$pr['name'], 'pr' => $pr] + $this->lookups($id, $pr['client_id'] ? (int) $pr['client_id'] : null, $pr['service_ids'], (int) $pr['manager_id'])); }
 
   /** Form input; service_ids[] lists the services (main first), a lone service_id (older links and forms) counts as the only one. */
   private function input(): array {

@@ -10,11 +10,12 @@ final class TaskWrite {
   /** A task with its project name and manager (null when missing; visibility is the caller's check). */
   public static function find(int $id): ?array { return DB::first('SELECT t.*, p.name AS project_name, p.color AS project_color, p.manager_id AS project_manager FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?', [$id]); }
 
-  /** Validate task input (form fields) and make sure assignee and milestone belong to the project. */
-  public static function data(int $projectId, array $in): array {
+  /** Validate task input (form fields) and make sure assignee and milestone belong to the project. $keepAssignee: the person it has now may stay, also after leaving the team. */
+  public static function data(int $projectId, array $in, ?int $keepAssignee = null): array {
     $d = Validator::make($in, ['title' => 'required|max:255', 'description' => 'nullable|max:20000', 'status' => 'required|in:'.implode(',', array_keys(ProjectService::TASK_STATUSES)), 'priority' => 'required|in:'.implode(',', array_keys(ProjectService::PRIORITIES)),
       'assignee_id' => 'nullable|integer', 'milestone_id' => 'nullable|integer', 'start_date' => 'nullable|date', 'due_date' => 'nullable|date', 'estimated_hours' => 'nullable|numeric|min:0|max:99999', 'billable' => 'boolean'], ['assignee_id' => 'Assignee', 'milestone_id' => 'Milestone']);
-    if ($d['assignee_id'] && !isset(ProjectService::team($projectId)[$d['assignee_id']])) { throw new ValidationException(['assignee_id' => 'Assignee must be a member of this project.']); }
+    foreach (['assignee_id', 'milestone_id'] as $k) { $d[$k] = $d[$k] ?: null; }
+    if ($d['assignee_id'] && $d['assignee_id'] !== $keepAssignee && !isset(ProjectService::team($projectId)[$d['assignee_id']])) { throw new ValidationException(['assignee_id' => 'Assignee must be a member of this project.']); }
     if ($d['milestone_id'] && !DB::value('SELECT 1 FROM milestones WHERE id=? AND project_id=?', [$d['milestone_id'], $projectId])) { throw new ValidationException(['milestone_id' => 'Milestone is invalid.']); }
     if ($d['start_date'] && $d['due_date'] && $d['due_date'] < $d['start_date']) { throw new ValidationException(['due_date' => 'Due date must be on or after the start date.']); }
     return $d; }
@@ -39,7 +40,7 @@ final class TaskWrite {
   /** Save a task ($t: find()) from complete form input. Returns an error message when it cannot be marked done (open dependencies), else null. */
   public static function update(array $t, array $in, int $actor): ?string {
     $id = (int) $t['id'];
-    $d = self::data((int) $t['project_id'], $in);
+    $d = self::data((int) $t['project_id'], $in, (int) $t['assignee_id'] ?: null);
     if ($d['status'] === 'done' && $t['status'] !== 'done' && ($open = self::openDeps($id))) { return self::blockedMsg($open); }
     $d['completed_at'] = $d['status'] === 'done' ? ($t['completed_at'] ?? date('Y-m-d H:i:s')) : null;
     DB::update('tasks', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);

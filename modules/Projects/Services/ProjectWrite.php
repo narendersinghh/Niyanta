@@ -68,6 +68,7 @@ final class ProjectWrite {
     [$d, $sids] = self::data($id, $in, [...$svcBefore, (int) ($old['service_id'] ?? 0)]);
     $members = self::memberIds($in['members'] ?? []);
     $before = array_map('intval', DB::column('SELECT user_id FROM project_members WHERE project_id=?', [$id]));
+    if ($off = array_diff($before, $members)) { $members = [...$members, ...array_map('intval', DB::column("SELECT id FROM users WHERE status<>'active' AND id IN ".DB::in($off), array_values($off)))]; } /* the form cannot show them, so saving must not remove them */
     $svcChanged = $sids !== $svcBefore;
     $fin = $d['status'] !== 'completed' ? ['completed_on' => null] : ($old['status'] === 'completed' ? [] : ['completed_on' => date('Y-m-d')]);
     DB::transaction(static function () use ($id, $d, $fin, $members, $before, $sids, $svcChanged) {
