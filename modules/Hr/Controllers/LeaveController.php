@@ -232,7 +232,7 @@ final class LeaveController extends Controller {
     if ($year < 2000 || $year > (int) date('Y') + 1) { $this->abort(422, 'Invalid year.'); }
     $n = LeaveService::allocateYear($year);
     Audit::log('hr.leave.allocate', 'leave_year', $year, ['rows' => $n]);
-    $this->flash($n ? "Allocated $n new balance rows for $year." : "All active employees already have $year balances.");
+    $this->flash($n ? "Allocated $n balances for $year." : "All active employees already have $year balances.");
     return $this->redirect('/hr/leave/balances?year='.$year); }
 
   public function adjust(): Response {

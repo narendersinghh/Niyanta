@@ -237,19 +237,24 @@ final class LeaveService {
 
   public static function ensureRow(int $userId, int $typeId, int $year): void { DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,0)', [$userId, $typeId, $year]); }
 
-  /** Allocate yearly balances for every active, eligible user: yearly types from their personal quota override, else annual_quota; other types start at 0. Idempotent: existing rows are kept. */
+  /** Allocate yearly balances for every active, eligible user: yearly types from their personal quota override, else annual_quota; other types start at 0.
+   * Idempotent: existing rows are kept, except that a yearly type whose balance exists without its quota (leave booked, carried forward or extra
+   * hours credited before the allocation) gets the quota added. Balances set by HR (more than the ledger explains) or accruing monthly are not touched. */
   public static function allocateYear(int $year): int {
     $rows = DB::all("SELECT u.id AS uid, t.id AS tid, t.allowance, t.employment_types, COALESCE(q.annual_quota, t.annual_quota) AS quota, COALESCE(p.employment_type,'full_time') AS et
       FROM users u CROSS JOIN leave_types t LEFT JOIN employee_leave_quotas q ON q.user_id=u.id AND q.leave_type_id=t.id LEFT JOIN employee_profiles p ON p.user_id=u.id
-      LEFT JOIN leave_balances b ON b.user_id=u.id AND b.leave_type_id=t.id AND b.year=? WHERE u.status='active' AND t.active=1 AND b.user_id IS NULL", [$year]);
+      LEFT JOIN leave_balances b ON b.user_id=u.id AND b.leave_type_id=t.id AND b.year=? WHERE u.status='active' AND t.active=1 AND (b.user_id IS NULL OR (t.allowance='yearly' AND COALESCE(q.annual_quota, t.annual_quota)>0
+        AND NOT EXISTS (SELECT 1 FROM leave_ledger l WHERE l.user_id=u.id AND l.leave_type_id=t.id AND l.year=b.year AND l.kind IN ('allocation','opening','accrual'))
+        AND b.allocated<=(SELECT COALESCE(SUM(l2.days),0) FROM leave_ledger l2 WHERE l2.user_id=u.id AND l2.leave_type_id=t.id AND l2.year=b.year AND l2.kind NOT IN ('usage','shortage'))))", [$year]);
     $n = 0;
     foreach ($rows as $r) {
       if (!self::typeAllows($r, $r['et'])) { continue; }
       $alloc = $r['allowance'] === 'yearly' ? (float) $r['quota'] : 0.0;
       $ok = DB::transaction(static function () use ($r, $alloc, $year): bool {
-        if (!DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,?,0)', [$r['uid'], $r['tid'], $year, $alloc])->rowCount()) { return false; }
-        if ($alloc != 0) { self::ledger((int) $r['uid'], (int) $r['tid'], $year, 'allocation', $alloc, (string) $year, null, 'Yearly quota for '.$year); }
-        return true; });
+        $new = DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,?,0)', [$r['uid'], $r['tid'], $year, $alloc])->rowCount() > 0;
+        $entry = $alloc != 0 && self::ledger((int) $r['uid'], (int) $r['tid'], $year, 'allocation', $alloc, (string) $year, null, 'Yearly quota for '.$year);
+        if (!$new && $entry) { DB::query('UPDATE leave_balances SET allocated=allocated+? WHERE user_id=? AND leave_type_id=? AND year=?', [$alloc, $r['uid'], $r['tid'], $year]); }
+        return $new || $entry; });
       $n += $ok ? 1 : 0; }
     return $n; }
 

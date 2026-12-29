@@ -221,4 +221,17 @@ return [
       LeaveChanges::revoke($b, 'Wrong', $me); LeaveChanges::revoke($id, 'Wrong', $me);
       assert_eq(10.0, $left(), 'returned'); }
     finally { LeaveService::$flexible = $was; DB::delete('leave_requests', 'leave_type_id=?', [$t]); DB::update('leave_types', ['active' => 0], 'id=?', [$t]); } },
+  'yearly quota is also given when the balance row already exists (leave booked ahead); balances set by HR stay' => function () {
+    ['a' => $a, 'b' => $b, 'c' => $c, 'hr' => $hr] = lp_fixture();
+    $t = lp_type(['code' => 'AHD', 'annual_quota' => 12]);
+    LeaveService::recordUsage(['id' => 0, 'user_id' => $a, 'leave_type_id' => $t, 'start_date' => '2034-01-03', 'end_date' => '2034-01-04', 'days' => 2, 'half_day' => 0]);
+    LeaveService::adjust($b, $t, 2034, 1.5, 'Bonus day', $hr);
+    DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,2034,5,0)', [$c, $t]);
+    foreach ([1, 2] as $run) {
+      LeaveService::allocateYear(2034);
+      assert_eq([12.0, 2.0], array_map('floatval', array_values(lp_bal($a, $t, 2034))), 'quota added once');
+      assert_eq(13.5, (float) lp_bal($b, $t, 2034)['allocated'], 'on top of an adjustment');
+      assert_eq(5.0, (float) lp_bal($c, $t, 2034)['allocated'], 'set by hand: kept'); }
+    assert_eq(10.0, lp_ledger_sum($a, $t, 2034), 'ledger matches');
+    DB::update('leave_types', ['active' => 0], 'id=?', [$t]); },
 ];
