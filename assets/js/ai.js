@@ -34,7 +34,7 @@ const bubble=(m)=>{const w=d.createElement("div");w.className="ai-msg "+m.role;
 if(m.role==="user"){w.innerHTML='<div class="ai-bubble"></div>';$(".ai-bubble",w).textContent=m.content}
 else{w.innerHTML='<span class="ai-ava sm"><img src="'+N.esc(N.url("assets/img/logo.svg"))+'" alt=""></span><div class="ai-col"><div class="ai-bubble md">'+(m.role==="error"?'<span class="ai-err">'+ic("alert")+N.esc(m.content)+"</span>":md(m.content))+"</div>"+
 (m.role==="assistant"?'<div class="ai-meta">'+(m.tools&&m.tools.length?'<span class="ai-used" title="Data Goraiya looked up">'+ic("database")+N.esc(m.tools.join(" · "))+"</span>":"")+'<button type="button" class="ai-copy" title="Copy answer" aria-label="Copy answer">'+ic("copy")+"</button></div>":"")+"</div>";
-const cp=$(".ai-copy",w);if(cp)cp.addEventListener("click",()=>{navigator.clipboard?.writeText(m.content).then(()=>N.toast("Copied"))})}
+const cp=$(".ai-copy",w);if(cp)cp.addEventListener("click",()=>{N.copy(m.content).then(()=>N.toast("Copied"),()=>N.toast("The browser did not allow copying.","error"))})}
 msgs.append(w);empty();return w};
 const reset=()=>{msgs.innerHTML="";loaded=null;empty()};
 const setConv=id=>{conv=id||null;ss.set("ny-ai-conv",conv)};
