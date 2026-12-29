@@ -92,13 +92,27 @@ return [
     \Core\Gate::setExtraRoles($x, $r, [(int) DB::value("SELECT id FROM roles WHERE slug='employee'"), (int) DB::value("SELECT id FROM roles WHERE slug='hr'")]); \Core\Gate::flush();
     assert_eq(1, count(array_keys($ids(), $x, true)), 'listed once'); pn_share($f['a'], $n['id'], [$x]); assert_eq(200, pn_req($x, 'GET', '/notes/'.$n['id'])[0]); },
 
-  'views: pinned, archived and trash; pins and labels are personal' => function () {
+  'views: pinned, archived and trash; pins and folders are personal' => function () {
     $f = pn_fx(); $n = pn_new($f['a'], 'Organise'); $id = $n['id']; pn_share($f['a'], $id, [$f['b']]);
     pn_ok($f['a'], 'POST', "/notes/$id/meta", ['field' => 'pin', 'value' => 1]); assert_true(in_array($id, pn_ids($f['a'], 'view=pinned'), true) && !in_array($id, pn_ids($f['b'], 'view=pinned'), true));
-    $l = pn_ok($f['b'], 'POST', '/notes/labels', ['name' => 'Mine']); assert_eq($l['id'], pn_ok($f['b'], 'POST', '/notes/labels', ['name' => 'mine'])['id']);
-    pn_ok($f['b'], 'POST', "/notes/$id/meta", ['field' => 'labels', 'value' => $l['id']]); assert_eq([$id], pn_ids($f['b'], 'label='.$l['id'])); assert_eq([], pn_ok($f['a'], 'GET', "/notes/$id")['note']['labels']);
-    pn_ok($f['a'], 'POST', "/notes/$id/meta", ['field' => 'labels', 'value' => $l['id']]); assert_eq([], pn_ids($f['a'], 'label='.$l['id']), 'label of another person');
+    $l = pn_ok($f['b'], 'POST', '/notes/folders', ['name' => 'Mine']); assert_eq($l['id'], pn_ok($f['b'], 'POST', '/notes/folders', ['name' => 'mine'])['id']);
+    pn_ok($f['b'], 'POST', "/notes/$id/meta", ['field' => 'folder', 'value' => $l['id']]); assert_eq([$id], pn_ids($f['b'], 'folder='.$l['id'])); assert_eq([], pn_ok($f['a'], 'GET', "/notes/$id")['note']['folders']);
+    assert_eq(422, pn_req($f['a'], 'POST', "/notes/$id/meta", ['field' => 'folder', 'value' => $l['id']])[0], 'folder of another person'); assert_eq([], pn_ids($f['a'], 'folder='.$l['id']));
     pn_ok($f['a'], 'POST', "/notes/$id/state", ['do' => 'archive']); assert_true(!in_array($id, pn_ids($f['a']), true) && in_array($id, pn_ids($f['a'], 'view=archived'), true) && in_array($id, pn_ids($f['a'], 'q=Organise'), true)); },
+
+  'folders: a note is in one at a time, new notes start in the open one, many can be added at once and deleting a folder keeps them' => function () {
+    $f = pn_fx(); $u = make_user('employee', 'fold@notesunit.test'); $cnt = static fn () => array_column(pn_ok($u, 'GET', '/notes/options?what=folders')['folders'], 'n', 'name');
+    $x = pn_ok($u, 'POST', '/notes/folders', ['name' => 'Ideas', 'color' => 'mint'])['id']; $y = pn_ok($u, 'POST', '/notes/folders', ['name' => 'Calls', 'color' => 'nonsense'])['id']; assert_eq('mint', DB::value('SELECT color FROM note_labels WHERE id=?', [$x]));
+    $a = pn_new($u, 'One', '<p>1</p>', ['folder' => $x]); $b = pn_new($u, 'Two'); $c = pn_new($u, 'Three'); assert_eq([$x], $a['folders']); assert_eq([$a['id']], pn_ids($u, "folder=$x"));
+    assert_eq([], array_diff([$b['id'], $c['id']], pn_ids($u, 'folder=-1'))); assert_eq(2, pn_ok($u, 'GET', '/notes/options?what=folders')['loose']);
+    pn_ok($u, 'POST', "/notes/{$a['id']}/meta", ['field' => 'folder', 'value' => $y]); assert_eq([], pn_ids($u, "folder=$x"), 'moved, not copied'); assert_eq(['Calls' => 1, 'Ideas' => 0], $cnt());
+    assert_eq([], array_diff([$a['id'], $b['id'], $c['id']], array_column(pn_ok($u, 'GET', "/notes/options?what=fill&folder=$x")['notes'], 0)));
+    $other = pn_new($f['a'], 'Not yours'); pn_ok($u, 'POST', "/notes/folders/$x/notes", ['note_ids' => implode(',', [$a['id'], $b['id'], $other['id']])]); assert_eq(['Calls' => 0, 'Ideas' => 2], $cnt()); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM note_label_map WHERE note_id=?', [$other['id']]));
+    assert_eq(422, pn_req($u, 'POST', "/notes/folders/$x/notes", ['note_ids' => (string) $other['id']])[0]); assert_eq(422, pn_req($f['b'], 'POST', "/notes/folders/$x/notes", ['note_ids' => (string) $b['id']])[0], 'folder of somebody else');
+    $copy = pn_ok($u, 'POST', "/notes/{$b['id']}/duplicate", ['x' => 1])['note']; assert_eq([$x], $copy['folders'], 'a copy stays in the folder'); pn_ok($u, 'POST', "/notes/{$copy['id']}/state", ['do' => 'trash']); assert_eq(2, $cnt()['Ideas'], 'the trash does not count');
+    assert_eq(422, pn_req($u, 'POST', "/notes/folders/$y", ['name' => 'IDEAS'])[0]); pn_ok($u, 'POST', "/notes/folders/$y", ['name' => 'Phone calls', 'color' => 'sky']); pn_ok($f['b'], 'POST', "/notes/folders/$x/delete", ['x' => 1]); assert_eq(2, $cnt()['Ideas'], 'only the owner deletes');
+    pn_ok($u, 'POST', "/notes/{$a['id']}/meta", ['field' => 'folder', 'value' => 0]); assert_eq(1, $cnt()['Ideas']); pn_ok($u, 'POST', "/notes/folders/$x/delete", ['x' => 1]); assert_eq(3, count(pn_ids($u))); assert_eq(['Phone calls' => 0], $cnt());
+    unset($_SERVER['HTTP_ACCEPT']); act_as($u); $h = http('GET', "/notes?folder=$y")->body(); assert_true(str_contains($h, 'data-folder="'.$y.'"')); assert_true(str_contains(http('GET', '/notes?folder=999999')->body(), 'data-folder="0"'), 'a folder that is gone opens all notes'); },
 
   'versions: at most one per ten minutes, the last twenty, restore keeps the text from before' => function () {
     $f = pn_fx(); $n = pn_new($f['a'], 'History', '<p>v1</p>'); $id = $n['id']; $rev = 1;

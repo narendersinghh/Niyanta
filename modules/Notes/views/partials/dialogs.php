@@ -8,9 +8,13 @@ $head = static fn (string $id, string $t, string $sub = '') => '<div class="moda
     <div class="field"><label for="nt-msg">Message <span class="muted">(optional)</span></label><input type="text" id="nt-msg" name="message" maxlength="300" placeholder="Please check the second point"></div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Close</button><button class="btn primary" data-nt-share-go disabled><?= icon('send', 'sm') ?> <span>Share</span></button></div>
   </form></dialog>
-<dialog class="modal nt-dlg sm" id="nt-labels" aria-labelledby="nt-labels-t"><?= $head('nt-labels', 'Labels', 'Your own labels, nobody else sees them.') ?>
-  <div class="modal-body form"><div class="nt-lablist" data-nt-lablist></div>
-    <form class="nt-addlab" data-nt-form="label" data-no-lock="1"><input type="text" name="name" maxlength="40" placeholder="New label" aria-label="New label" autocomplete="off"><button class="btn sm soft"><?= icon('plus', 'sm') ?> Add</button></form></div></dialog>
+<dialog class="modal nt-dlg sm" id="nt-folder" aria-labelledby="nt-folder-t"><?= $head('nt-folder', 'New folder', 'Your own folders, nobody else sees them.') ?>
+  <form class="modal-body form" data-nt-form="folder" data-no-lock="1"><div class="field"><label for="nt-fo">Name</label><input type="text" id="nt-fo" name="name" maxlength="40" placeholder="Ideas, Calls, a client…" autocomplete="off" required></div>
+    <div class="nt-fsws" role="radiogroup" aria-label="Colour"><?php foreach (array_filter(\Modules\Notes\Services\Notes::COLORS, 'strlen', ARRAY_FILTER_USE_KEY) as $c => $l): ?><label title="<?= $l ?>"><input type="radio" name="color" value="<?= $c ?>" aria-label="<?= $l ?>"><span class="nt-fi c-<?= $c ?>"><?= icon('folder', 'sm') ?></span></label><?php endforeach ?></div>
+    <div class="form-actions"><button type="button" class="btn ghost danger nt-fdel" data-nt-delfolder><?= icon('trash', 'sm') ?> Delete folder</button><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('check', 'sm') ?> <span data-nt-fsave>Create folder</span></button></div></form></dialog>
+<dialog class="modal nt-dlg sm" id="nt-fill" aria-labelledby="nt-fill-t"><?= $head('nt-fill', 'Add notes', 'Tick the notes that belong in this folder.') ?>
+  <form class="modal-body form" data-nt-form="fill" data-no-lock="1"><div class="field"><input type="search" data-nt-fq placeholder="Search your notes" aria-label="Search your notes" autocomplete="off"><div class="nt-people nt-fill" data-nt-filllist></div></div>
+    <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary" data-nt-fillgo disabled><?= icon('folder', 'sm') ?> <span>Add</span></button></div></form></dialog>
 <dialog class="modal nt-dlg sm" id="nt-remind" aria-labelledby="nt-remind-t"><?= $head('nt-remind', 'Remind me', 'You get a notification that opens this note.') ?>
   <form class="modal-body form" data-nt-form="remind"><div class="chips" data-nt-quick></div>
     <div class="field"><label for="nt-at">Date and time</label><input type="datetime-local" id="nt-at" name="value" required></div>

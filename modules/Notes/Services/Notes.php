@@ -71,13 +71,14 @@ final class Notes {
       'archived', 'trash' => ['SELECT n0.id FROM notes n0 WHERE n0.user_id=? AND n0.state=?', [$uid, $view]],
       default => ['SELECT n0.id FROM notes n0 WHERE n0.user_id=? AND n0.state'.($searching ? "<>'trash'" : "='active'")." UNION ALL $shared", [$uid, $uid]] }; }
 
-  /** Rows of the list, newest edit first (pinned on top), without bodies. $o: view, label (id), q, offset, limit, id (one note). Returns [rows, more]. */
+  /** Rows of the list, newest edit first (pinned on top), without bodies. $o: view, folder (id, -1 = in no folder), q, offset, limit, id (one note). Returns [rows, more]. */
   public static function rows(array $u, array $o = []): array {
     $uid = (int) $u['id']; $q = trim((string) ($o['q'] ?? '')); $limit = (int) ($o['limit'] ?? self::PER);
     $view = isset(self::VIEWS[$o['view'] ?? '']) ? $o['view'] : 'all';
     [$src, $p] = !empty($o['id']) ? ['SELECT n0.id FROM notes n0 WHERE n0.id=?', [(int) $o['id']]] : self::source($uid, $view, $q !== '');
     $w = '(n.user_id=? OR s.id IS NOT NULL)'; $wp = [$uid];
-    if (!empty($o['label'])) { $w .= ' AND EXISTS (SELECT 1 FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE m.note_id=n.id AND l.id=? AND l.user_id=?)'; array_push($wp, (int) $o['label'], $uid); }
+    $fid = (int) ($o['folder'] ?? 0);
+    if ($fid) { $w .= ' AND '.($fid < 0 ? 'NOT ' : '').'EXISTS (SELECT 1 FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE m.note_id=n.id AND l.user_id=?'.($fid > 0 ? ' AND l.id=?' : '').')'; array_push($wp, ...($fid > 0 ? [$uid, $fid] : [$uid])); }
     if ($q !== '') {
       $like = DB::like(mb_substr($q, 0, 100)); [$pw, $pp] = self::linkScope($u, 'project'); [$cw, $cp] = self::linkScope($u, 'client');
       $w .= " AND (n.title LIKE ? OR n.body_text LIKE ? OR (p.name LIKE ? AND $pw) OR (c.name LIKE ? AND $cw))"; array_push($wp, $like, $like, $like, ...[...$pp, $like, ...$cp]); }
@@ -87,15 +88,15 @@ final class Notes {
     $more = count($rows) > $limit;
     return [self::decorate($u, array_slice($rows, 0, $limit)), $more]; }
 
-  /** Labels, people it is shared with, link visibility and the new/updated mark, with one query each for the whole page of rows. */
+  /** Folders, people it is shared with, link visibility and the new/updated mark, with one query each for the whole page of rows. */
   private static function decorate(array $u, array $rows): array {
     if (!$rows) { return []; }
-    $uid = (int) $u['id']; $ids = array_column($rows, 'id'); $labels = $shares = [];
-    foreach (DB::all('SELECT m.note_id, l.id, l.name, l.color FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE l.user_id=? AND m.note_id IN '.DB::in($ids).' ORDER BY l.name', [$uid, ...$ids]) as $l) { $labels[$l['note_id']][] = $l; }
+    $uid = (int) $u['id']; $ids = array_column($rows, 'id'); $folders = $shares = [];
+    foreach (DB::all('SELECT m.note_id, l.id, l.name, l.color FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE l.user_id=? AND m.note_id IN '.DB::in($ids).' ORDER BY l.name', [$uid, ...$ids]) as $l) { $folders[$l['note_id']][] = $l; }
     $mine = array_column(array_filter($rows, static fn ($r) => (int) $r['user_id'] === $uid), 'id');
     if ($mine) { foreach (DB::all('SELECT s.note_id, u.name, u.avatar FROM note_shares s JOIN users u ON u.id=s.user_id WHERE s.note_id IN '.DB::in($mine).' ORDER BY s.id', $mine) as $s) { $shares[$s['note_id']][] = $s; } }
     foreach ($rows as &$r) {
-      $r['mine'] = (int) $r['user_id'] === $uid; $r['labels'] = $labels[$r['id']] ?? []; $r['shares'] = $shares[$r['id']] ?? [];
+      $r['mine'] = (int) $r['user_id'] === $uid; $r['folders'] = $folders[$r['id']] ?? []; $r['shares'] = $shares[$r['id']] ?? [];
       $r['is_pinned'] = (int) ($r['mine'] ? $r['pinned'] : $r['share_pinned']) === 1;
       $r['mark'] = $r['mine'] ? ((int) $r['seen_rev'] < (int) $r['rev'] ? 'updated' : '') : ($r['share_seen'] === null ? 'new' : ((int) $r['share_seen'] < (int) $r['rev'] ? 'updated' : ''));
       if ($r['project_id'] && !self::linkVisible($u, 'project', (int) $r['project_id'])) { $r['project_name'] = null; }
@@ -107,8 +108,20 @@ final class Notes {
     [$first, $rest] = array_pad(explode("\n", $excerpt, 2), 2, '');
     return $title !== '' ? [$title, trim($first.' '.$rest)] : [$first !== '' ? str_limit($first, 90) : 'Untitled note', $rest]; }
 
-  /** Own labels: [{id, name, color}, ...]. */
-  public static function labels(int $uid): array { return DB::all('SELECT id, name, color FROM note_labels WHERE user_id=? ORDER BY name', [$uid]); }
+  /** Own folders (tables note_labels and note_label_map) with the number of notes the list shows in each: [{id, name, color, n}, ...]. Folders are personal, also for notes shared with the person. */
+  public static function folders(int $uid): array {
+    return array_map(static fn ($f) => ['id' => (int) $f['id'], 'n' => (int) $f['n']] + $f, DB::all("SELECT l.id, l.name, l.color, COUNT(n.id) AS n FROM note_labels l LEFT JOIN note_label_map m ON m.label_id=l.id LEFT JOIN notes n ON n.id=m.note_id AND (n.state='active' OR (n.state='archived' AND n.user_id<>l.user_id)) WHERE l.user_id=? GROUP BY l.id, l.name, l.color ORDER BY l.name", [$uid])); }
+
+  /** How many notes of the "All" list are in no folder. */
+  public static function loose(int $uid): int {
+    [$src, $p] = self::source($uid, 'all', false);
+    return (int) DB::value("SELECT COUNT(*) FROM ($src) x WHERE NOT EXISTS (SELECT 1 FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE m.note_id=x.id AND l.user_id=?)", [...$p, $uid]); }
+
+  /** Notes that can still be put into a folder, for the "Add notes" dialog: [[id, title, folder it is in now], ...]. */
+  public static function fillOptions(array $u, int $folder): array {
+    [$rows] = self::rows($u, ['limit' => 300]); $out = [];
+    foreach ($rows as $r) { if (!in_array($folder, array_map('intval', array_column($r['folders'], 'id')), true)) { $out[] = [(int) $r['id'], self::heading($r['title'], $r['excerpt'])[0], implode(', ', array_column($r['folders'], 'name'))]; } }
+    return $out; }
 
   /** Shared notes never opened (sidebar badge). */
   public static function unread(int $uid): int { return (int) DB::value("SELECT COUNT(*) FROM note_shares s JOIN notes n ON n.id=s.note_id WHERE s.user_id=? AND s.seen_rev IS NULL AND n.state<>'trash'", [$uid]); }
@@ -126,7 +139,7 @@ final class Notes {
     $id = (int) $n['id']; $mine = $n['mine'];
     $link = static fn (string $w): ?array => $n[$w.'_id'] && self::linkVisible($u, $w, (int) $n[$w.'_id']) ? ['id' => (int) $n[$w.'_id'], 'name' => $n[$w.'_name'], 'url' => url('/'.$w.'s/'.$n[$w.'_id'])] : null;
     return ['id' => $id, 'title' => $n['title'], 'html' => $n['body_html'], 'rev' => (int) $n['rev'], 'tok' => (int) $n['edited_by'] === (int) $u['id'] ? (string) $n['save_tok'] : '', 'toks' => array_values(array_filter(explode(',', $n['left_toks']))), 'color' => $n['color'], 'state' => $n['state'], 'pinned' => (int) ($mine ? $n['pinned'] : $n['share_pinned']) === 1, 'mine' => $mine, 'edit' => $n['can_edit'],
-      'labels' => array_map('intval', DB::column('SELECT m.label_id FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE m.note_id=? AND l.user_id=?', [$id, (int) $u['id']])),
+      'folders' => array_map('intval', DB::column('SELECT m.label_id FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE m.note_id=? AND l.user_id=?', [$id, (int) $u['id']])),
       'project' => $link('project'), 'client' => $link('client'), 'remind' => $mine && $n['remind_at'] ? ['at' => substr(str_replace(' ', 'T', $n['remind_at']), 0, 16), 'label' => fdatetime($n['remind_at'])] : null,
       'owner' => $mine ? null : ['name' => $n['owner_name'], 'av' => avatar($n['owner_name'], $n['owner_avatar'], 'sm'), 'message' => (string) $n['share_message']], 'shares' => $mine ? self::shares($id) : [],
       'by' => $n['edited_by'] && (int) $n['edited_by'] !== (int) $u['id'] ? (string) $n['editor_name'] : '', 'ago' => ago($n['updated_at']), 'edited' => fdatetime($n['updated_at']), 'created' => fdate($n['created_at']), 'left' => $n['state'] === 'trash' ? self::daysLeft($n['trashed_at']) : null]; }

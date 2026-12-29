@@ -19,11 +19,13 @@ final class NoteController extends Controller {
 
   private function filters(): array {
     $v = $this->request->str('view');
-    return ['view' => isset(Notes::VIEWS[$v]) ? $v : 'all', 'label' => $this->request->int('label'), 'q' => mb_substr($this->request->str('q'), 0, 100), 'offset' => max(0, $this->request->int('offset'))]; }
+    return ['view' => isset(Notes::VIEWS[$v]) ? $v : 'all', 'folder' => max(-1, $this->request->int('folder')), 'q' => mb_substr($this->request->str('q'), 0, 100), 'offset' => max(0, $this->request->int('offset'))]; }
 
   /** GET /notes: the page, or (JSON) one page of list rows. */
   public function index(): Response {
     $u = $this->user(); $f = $this->filters();
+    if ($f['folder'] > 0 && !$this->request->wantsJson() && !in_array($f['folder'], array_column(Notes::folders((int) $u['id']), 'id'), true)) { $f['folder'] = 0; }
+    if ($f['folder']) { $f['view'] = 'all'; }
     [$rows, $more] = Notes::rows($u, $f);
     if ($this->request->wantsJson()) { return $this->json(['html' => implode('', array_map(static fn ($n) => View::partial('notes::partials/row', ['n' => $n]), $rows)), 'count' => count($rows), 'more' => $more, 'unread' => Notes::unread((int) $u['id'])]); }
     return $this->page($rows, $more, $f); }
@@ -36,19 +38,20 @@ final class NoteController extends Controller {
       Store::seen($n, (int) $u['id']);
       return $this->json(['note' => Notes::payload($u, $n)]); }
     Store::seen($n, (int) $u['id']);
-    $f = ['view' => $n['state'] === 'active' || !$n['mine'] ? 'all' : $n['state'], 'label' => 0, 'q' => '', 'offset' => 0];
+    $f = ['view' => $n['state'] === 'active' || !$n['mine'] ? 'all' : $n['state'], 'folder' => 0, 'q' => '', 'offset' => 0];
     [$rows, $more] = Notes::rows($u, $f);
     return $this->page($rows, $more, $f, Notes::payload($u, $n)); }
 
   private function page(array $rows, bool $more, array $f, ?array $open = null): Response {
     $uid = $this->uid();
-    return $this->view('notes::index', ['title' => 'Notes', 'rows' => $rows, 'more' => $more, 'f' => $f, 'open' => $open, 'labels' => Notes::labels($uid), 'unread' => Notes::unread($uid), 'uid' => $uid, 'canTask' => feature_on('todos') && Todos::canCreate($this->user()), 'canLink' => feature_on('projects') && ($this->can('projects.view') || $this->can('projects.view_all')) || feature_on('clients') && $this->can('crm.clients.view'),
+    return $this->view('notes::index', ['title' => 'Notes', 'rows' => $rows, 'more' => $more, 'f' => $f, 'open' => $open, 'folders' => Notes::folders($uid), 'loose' => Notes::loose($uid), 'unread' => Notes::unread($uid), 'uid' => $uid, 'canTask' => feature_on('todos') && Todos::canCreate($this->user()), 'canLink' => feature_on('projects') && ($this->can('projects.view') || $this->can('projects.view_all')) || feature_on('clients') && $this->can('crm.clients.view'),
       'styles' => ['css/editor.css', 'css/notes.css'], 'scripts' => ['js/editor.js', 'js/notes.js']]); }
 
   /** POST /notes: first save of a new note (the browser only sends it once there is something in it). */
   public function store(): Response {
     $this->writer();
     [$id, $old] = Store::create($this->uid(), $this->request->str('title'), $this->html(), $this->request->str('ckey'), $this->request->str('color'), $this->request->str('tok'), $this->request->int('bye') === 1);
+    if (!$old && ($f = $this->request->int('folder')) > 0) { Store::file([$id], $this->uid(), $f); }
     return $this->json(['ok' => true, 'existing' => $old] + $this->data($id)); }
 
   /** The page says whose text it is: after signing in as somebody else in another tab, nothing may land in the wrong account. */
@@ -68,13 +71,13 @@ final class NoteController extends Controller {
     $n = $this->note($id);
     return $this->json(['error' => 'This note was changed meanwhile.', 'conflict' => true, 'theirs' => ['title' => $n['title'], 'html' => $n['body_html'], 'rev' => (int) $n['rev'], 'by' => (int) $n['edited_by'] === $uid ? 'You, in another window or device' : ($n['editor_name'] ?? 'Someone'), 'ago' => ago($n['updated_at'])]], 409); }
 
-  /** POST /notes/{id}/meta: field = pin | labels (own list, also for shared notes), color | remind | link (owner). */
+  /** POST /notes/{id}/meta: field = pin | folder (own list, also for shared notes), color | remind | link (owner). */
   public function meta(int $id): Response {
     $field = $this->request->str('field'); $uid = $this->uid(); $u = $this->user();
-    $n = $this->note($id, in_array($field, ['pin', 'labels'], true) ? 'view' : 'own');
+    $n = $this->note($id, in_array($field, ['pin', 'folder'], true) ? 'view' : 'own');
     if ($n['state'] === 'trash') { $this->abort(422, 'Restore this note from the trash to change it.'); }
     if ($field === 'pin') { Store::pin($n, $uid, $this->request->int('value') === 1); }
-    elseif ($field === 'labels') { Store::setLabels($n, $uid, explode(',', $this->request->str('value'))); }
+    elseif ($field === 'folder') { if (!Store::file([$id], $uid, max(0, $this->request->int('value')))) { $this->abort(422, 'This folder does not exist any more.'); } }
     elseif ($field === 'color') { $c = $this->request->str('value'); \Core\DB::update('notes', ['color' => isset(Notes::COLORS[$c]) ? $c : ''], 'id=?', [$id]); }
     elseif ($field === 'remind') {
       $at = $this->validate(['value' => 'nullable|datetime'], ['value' => 'Reminder'])['value'];
@@ -133,12 +136,14 @@ final class NoteController extends Controller {
     $this->note($id, 'edit');
     return $this->json(Store::image($id, $this->uid(), $this->request->file('file') ?? throw new ValidationException(['file' => 'Choose an image.']))); }
 
-  /** GET /notes/options?what=people|links|assignees: lists for the dialogs, loaded when first opened. */
+  /** GET /notes/options?what=people|links|assignees|folders|fill: lists for the dialogs, loaded when needed. */
   public function options(): Response {
     $u = $this->user();
     return $this->json(match ($this->request->str('what')) {
       'people' => ['people' => array_map(static fn ($p) => ['id' => (int) $p['id'], 'name' => $p['name'], 'sub' => (string) $p['designation'], 'av' => avatar($p['name'], $p['avatar'], 'sm')], Notes::people((int) $u['id']))],
       'links' => Notes::linkOptions($u),
+      'folders' => ['folders' => Notes::folders((int) $u['id']), 'loose' => Notes::loose((int) $u['id'])],
+      'fill' => ['notes' => Notes::fillOptions($u, $this->request->int('folder'))],
       'assignees' => ['assignees' => feature_on('todos') && Todos::canCreate($u) ? array_map(null, array_keys($a = Todos::assignable($u)), array_values($a)) : []],
       default => $this->abort(404, 'Unknown list.') }); }
 

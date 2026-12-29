@@ -99,14 +99,20 @@ final class NoteStore {
   public static function pin(array $n, int $uid, bool $on): void {
     if ($n['mine']) { DB::update('notes', ['pinned' => (int) $on], 'id=?', [(int) $n['id']]); } else { DB::update('note_shares', ['pinned' => (int) $on], 'note_id=? AND user_id=?', [(int) $n['id'], $uid]); } }
 
-  /** Replace the person's own labels on a note (labels are personal, also on notes shared with them). */
-  public static function setLabels(array $n, int $uid, array $labelIds): void {
-    $id = (int) $n['id']; $want = array_values(array_unique(array_filter(array_map('intval', $labelIds))));
-    $own = array_map('intval', array_column(Notes::labels($uid), 'id'));
-    if (!$own) { return; }
-    DB::transaction(static function () use ($id, $own, $want): void {
-      DB::delete('note_label_map', 'note_id=? AND label_id IN '.DB::in($own), [$id, ...$own]);
-      DB::insertMany('note_label_map', array_map(static fn ($l) => ['label_id' => $l, 'note_id' => $id], array_values(array_intersect($want, $own)))); }); }
+  /** Put notes into one of the person's own folders, out of the one they were in; 0 = no folder. false when the folder is not theirs. */
+  public static function file(array $noteIds, int $uid, int $folder): bool {
+    if ($folder && !DB::value('SELECT 1 FROM note_labels WHERE id=? AND user_id=?', [$folder, $uid])) { return false; }
+    $ids = array_values(array_unique(array_map('intval', $noteIds)));
+    if ($ids) { DB::transaction(static function () use ($ids, $uid, $folder): void {
+      DB::query('DELETE m FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE l.user_id=? AND m.note_id IN '.DB::in($ids), [$uid, ...$ids]);
+      if ($folder) { DB::insertMany('note_label_map', array_map(static fn ($n) => ['label_id' => $folder, 'note_id' => $n], $ids)); } }); }
+    return true; }
+
+  /** Several notes at once ("Add notes"): only the ones the person has. Returns how many. */
+  public static function fill(array $noteIds, int $uid, int $folder): int {
+    $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', $noteIds)))), 0, 300);
+    if ($ids) { $ids = DB::column("SELECT n.id FROM notes n LEFT JOIN note_shares s ON s.note_id=n.id AND s.user_id=? WHERE n.id IN ".DB::in($ids)." AND n.state<>'trash' AND (n.user_id=? OR s.id IS NOT NULL)", [$uid, ...$ids, $uid]); }
+    return $ids && self::file($ids, $uid, $folder) ? count($ids) : 0; }
 
   /** active | archived | trash. Unpins on the way out; a trashed note disappears for the people it is shared with until it is restored. */
   public static function state(array $n, string $to): void {
@@ -119,7 +125,7 @@ final class NoteStore {
     self::purge([(int) $n['id']]);
     return 'purged'; }
 
-  /** Delete notes for good: images on disk, share notifications, then the rows (shares, labels and versions cascade). */
+  /** Delete notes for good: images on disk, share notifications, then the rows (shares, folder places and versions cascade). */
   public static function purge(array $ids): int {
     if (!$ids) { return 0; }
     $ids = array_map('intval', $ids);
@@ -161,6 +167,7 @@ final class NoteStore {
       if (@copy(Storage::path($f['disk_path']), Storage::path($to))) { $map[(int) $f['id']] = DB::insert('files', ['entity_id' => $id, 'disk_path' => $to, 'uploaded_by' => $uid, 'created_at' => self::now()] + array_diff_key($f, ['id' => 1])); } }
     if ($map) { $html = (string) preg_replace_callback('#(/files/)(\d+)(?=/view"|")#', static fn ($m) => $m[1].($map[(int) $m[2]] ?? $m[2]), $html); }
     DB::update('notes', self::derive($title === '' ? '' : mb_substr($title, 0, 183).' (copy)', self::clean($id, $html)), 'id=?', [$id]);
+    DB::query('INSERT INTO note_label_map (label_id, note_id) SELECT m.label_id, ? FROM note_label_map m JOIN note_labels l ON l.id=m.label_id WHERE l.user_id=? AND m.note_id=?', [$id, $uid, (int) $n['id']]);
     return $id; }
 
   /* ---------- sharing ---------- */
@@ -184,7 +191,7 @@ final class NoteStore {
   public static function setEdit(int $noteId, int $userId, bool $edit): void {
     if (DB::update('note_shares', ['can_edit' => (int) $edit], 'note_id=? AND user_id=?', [$noteId, $userId])) { Audit::log('notes.share_change', 'note', $noteId, ['user_id' => $userId, 'can_edit' => $edit]); } }
 
-  /** Stop sharing with one person (by the owner) or remove a shared note from one's own list: their labels on it and the notification go too. */
+  /** Stop sharing with one person (by the owner) or remove a shared note from one's own list: it leaves their folder and the notification goes too. */
   public static function unshare(int $noteId, int $userId): bool {
     if (!DB::delete('note_shares', 'note_id=? AND user_id=?', [$noteId, $userId])) { return false; }
     DB::query('DELETE FROM note_label_map WHERE note_id=? AND label_id IN (SELECT id FROM note_labels WHERE user_id=?)', [$noteId, $userId]);

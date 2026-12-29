@@ -4,7 +4,7 @@ use Modules\Notes\Services\{Notes, NoteStore};
 
 return [
   'key' => 'notes', 'name' => 'Notes', 'icon' => 'file-text', 'order' => 18, 'version' => '1.0.0',
-  'description' => 'Private notes for everyone: text, lists and checklists that save themselves, with labels, reminders, version history and sharing with chosen team members.',
+  'description' => 'Private notes for everyone: text, lists and checklists that save themselves, in folders, with reminders, version history and sharing with chosen team members.',
   /* only for the person: a Super Admin logged in as somebody has no notes.* permission (menu, top bar, dashboard, search, images) */
   'own_only' => true,
   'permissions' => ['notes.use' => ['label' => 'Write private notes and share them with team members', 'roles' => ['manager', 'hr', 'employee']]],
@@ -15,9 +15,10 @@ return [
     $r->post('/notes', [N::class, 'store'], $p);
     $r->get('/notes/options', [N::class, 'options'], $p);
     $r->post('/notes/trash/empty', [N::class, 'emptyTrash'], $p);
-    $r->post('/notes/labels', [S::class, 'addLabel'], $p);
-    $r->post('/notes/labels/{id}', [S::class, 'editLabel'], $p);
-    $r->post('/notes/labels/{id}/delete', [S::class, 'deleteLabel'], $p);
+    $r->post('/notes/folders', [S::class, 'addFolder'], $p);
+    $r->post('/notes/folders/{id}', [S::class, 'editFolder'], $p);
+    $r->post('/notes/folders/{id}/delete', [S::class, 'deleteFolder'], $p);
+    $r->post('/notes/folders/{id}/notes', [S::class, 'fillFolder'], $p);
     $r->get('/notes/{id}', [N::class, 'show'], $p);
     $r->post('/notes/{id}', [N::class, 'save'], $p);
     $r->post('/notes/{id}/meta', [N::class, 'meta'], $p);

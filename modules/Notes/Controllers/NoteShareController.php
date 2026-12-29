@@ -3,7 +3,7 @@ namespace Modules\Notes\Controllers;
 use Core\{Controller, DB, Response, ValidationException};
 use Modules\Notes\Services\{Notes, NoteStore as Store};
 
-/** Sharing a note (owner), leaving a shared one (receiver) and personal labels. */
+/** Sharing a note (owner), leaving a shared one (receiver) and personal folders. */
 final class NoteShareController extends Controller {
   private function own(int $id): array {
     $n = Notes::get($this->uid(), $id) ?? $this->abort(404, 'This note does not exist, or it is no longer shared with you.');
@@ -30,24 +30,32 @@ final class NoteShareController extends Controller {
     Store::unshare($id, $this->uid());
     return $this->json(['ok' => true, 'message' => 'Removed from your notes.']); }
 
-  private function labelName(): string {
-    $s = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $this->request->str('name'))), 0, 40);
-    return $s !== '' ? $s : throw new ValidationException(['name' => 'Give the label a name.']); }
+  /** The name and colour sent for a folder; another folder of the person with the same name is an error, or (new folder) the answer. */
+  private function folderInput(): array {
+    $s = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $this->request->str('name'))), 0, 40); $c = $this->request->str('color');
+    return [$s !== '' ? $s : throw new ValidationException(['name' => 'Give the folder a name.']), $c !== '' && isset(Notes::COLORS[$c]) ? $c : '']; }
 
-  public function addLabel(): Response {
-    $uid = $this->uid(); $name = $this->labelName(); $all = Notes::labels($uid);
-    foreach ($all as $l) { if (mb_strtolower($l['name']) === mb_strtolower($name)) { return $this->json(['ok' => true, 'id' => (int) $l['id'], 'labels' => $all]); } }
-    if (count($all) >= 50) { throw new ValidationException(['name' => 'You already have 50 labels.']); }
+  private function folders(array $x = []): Response { return $this->json(['ok' => true] + $x + ['folders' => Notes::folders($this->uid()), 'loose' => Notes::loose($this->uid())]); }
+
+  public function addFolder(): Response {
+    $uid = $this->uid(); [$name, $color] = $this->folderInput(); $n = (int) DB::value('SELECT COUNT(*) FROM note_labels WHERE user_id=?', [$uid]);
+    if ($id = DB::value('SELECT id FROM note_labels WHERE user_id=? AND name=?', [$uid, $name])) { return $this->folders(['id' => (int) $id, 'existing' => true]); }
+    if ($n >= 50) { throw new ValidationException(['name' => 'You already have 50 folders.']); }
     $colors = array_values(array_filter(array_keys(Notes::COLORS)));
-    $id = DB::insert('note_labels', ['user_id' => $uid, 'name' => $name, 'color' => $colors[(count($all) + 3) % count($colors)]]);
-    return $this->json(['ok' => true, 'id' => $id, 'labels' => Notes::labels($uid)]); }
+    return $this->folders(['id' => DB::insert('note_labels', ['user_id' => $uid, 'name' => $name, 'color' => $color ?: $colors[($n + 3) % count($colors)]])]); }
 
-  public function editLabel(int $id): Response {
-    $uid = $this->uid(); $name = $this->labelName();
-    foreach (Notes::labels($uid) as $l) { if ((int) $l['id'] !== $id && mb_strtolower($l['name']) === mb_strtolower($name)) { throw new ValidationException(['name' => 'You already have a label with this name.']); } }
-    DB::update('note_labels', ['name' => $name], 'id=? AND user_id=?', [$id, $uid]);
-    return $this->json(['ok' => true, 'labels' => Notes::labels($uid)]); }
+  public function editFolder(int $id): Response {
+    $uid = $this->uid(); [$name, $color] = $this->folderInput();
+    if (DB::value('SELECT 1 FROM note_labels WHERE user_id=? AND name=? AND id<>?', [$uid, $name, $id])) { throw new ValidationException(['name' => 'You already have a folder with this name.']); }
+    DB::update('note_labels', ['name' => $name] + ($color !== '' ? ['color' => $color] : []), 'id=? AND user_id=?', [$id, $uid]);
+    return $this->folders(); }
 
-  public function deleteLabel(int $id): Response {
+  /** The notes in it stay, without a folder. */
+  public function deleteFolder(int $id): Response {
     DB::delete('note_labels', 'id=? AND user_id=?', [$id, $this->uid()]);
-    return $this->json(['ok' => true, 'labels' => Notes::labels($this->uid())]); } }
+    return $this->folders(); }
+
+  /** POST /notes/folders/{id}/notes: several notes at once. */
+  public function fillFolder(int $id): Response {
+    if ($id < 1 || !($n = Store::fill(explode(',', $this->request->str('note_ids')), $this->uid(), $id))) { throw new ValidationException(['note_ids' => 'Choose at least one note.']); }
+    return $this->folders(['message' => $n === 1 ? 'Note added to the folder.' : $n.' notes added to the folder.']); } }
