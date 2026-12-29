@@ -18,7 +18,7 @@ src/main/      main.js (lifecycle, tray, window, tracking dot on the app icon, I
                events), activity.js (system idle time every second), meter.js (12-second activity blocks, grace,
                bridging, locked screen, wake-up, meeting slots), badge.js (tracking dot bitmaps), pomodoro.js (break reminder), api.js (HTTP client),
                queue.js (offline queue), capture.js (screenshots),
-               toast.js (capture notice), store.js (config.json: prefs + encrypted token; state.json: session, caches), errors.js (error reporting),
+               toast.js (capture notice), store.js (config.json: prefs + encrypted token; state.json: caches; session.json: the running session), errors.js (error reporting),
                updater.js (update check, Update now, manual download), selfupdate.js (pure helpers: feed parsing,
                macOS helper script), guard.js (pure: IPC argument validation, link allowlist, rate limiter, safe file
                names, screenshot encryption, deep links, PKCE), connect.js (sign in with the browser)
@@ -292,8 +292,10 @@ Escape closes them).
   pauses (e.g. screen locked) ends at the pause.
 - **Power**: locking the screen or sleeping pauses tracking (if the workspace setting is on) and unlocking / waking resumes it.
   Quitting the app while tracking pauses first; a system shutdown or log-out is delayed (Linux/macOS) until that is done.
+- **Wrong computer clock**: times are sent on the server's clock (the offset comes from the `server_time` of its answers), so a
+  computer that is minutes off tracks like any other; a clock set back while the app runs interrupts nothing.
 - **Crash or power cut**: heartbeats (at most every 60 s) keep the running entry's end on the server, and the app saves locally
-  every 15 s whether it is tracking and when it was last alive (`state.json` > `session`). On the next start after an unclean
+  every 15 s whether it is tracking and when it was last alive (`session.json`). On the next start after an unclean
   exit while tracking: back within 10 minutes (crash, quick restart) the entry is closed at the last alive moment and tracking
   resumes automatically with a note; after longer, the server closes the entry at its last heartbeat (at most a minute is lost,
   the time the computer was off is never counted) and the app shows the normal not-tracking state with a note, so nobody is
@@ -316,8 +318,8 @@ Escape closes them).
   primary display's work area, excluded from screen capture where the OS allows it (Windows 10 2004+, macOS) and removed
   before the next capture.
 - **Preferences that stick**: preferences and the sign-in live in `userData/config.json`; what changes all the time (the
-  15-second session, the cached bootstrap, update bookkeeping) in `userData/state.json`, so the busy file can never take a
-  preference with it. Writes go through a `.tmp` file and a rename; when Windows refuses the rename (`EPERM`/`EBUSY` while a
+  cached bootstrap, update bookkeeping; the 15-second session) in `userData/state.json` and `session.json`, so a busy file can
+  never take a preference with it. Writes go through a `.tmp` file and a rename; when Windows refuses the rename (`EPERM`/`EBUSY` while a
   scanner or the indexer holds the file) it is retried and then written in place, and `config.json.bak` is read when
   `config.json` is found empty or damaged. Nothing resets a preference: not a new day, a bootstrap or state refresh, sign-out,
   an update (1.4.3's single `config.json` is migrated on the first start) or a crash. Up to 1.4.3 the pomodoro switch only
@@ -352,7 +354,7 @@ The window is small and mostly static, so the app is built to do almost nothing 
   with the clock instead of an endless CSS animation (which kept the compositor drawing 60 frames a second).
 - **Little IPC**: a hidden window gets no state at all (the latest is sent when it shows); the project list (up to thousands of
   tasks) is sent only when it changed; banners and the update card are re-rendered only when their HTML changes.
-- **Disk**: `config.json` is written only when a preference changes; the 15-second session goes to `state.json`.
+- **Disk**: `config.json` is written only when a preference changes; the 15-second session goes to its own small `session.json`.
 - **Screenshots**: 1920 px max, JPEG 60; the notice thumbnail is a 160 px JPEG (about 5 KB) instead of a 240 px PNG; the
   notice window is dropped when no capture follows within a minute.
 - Hardware acceleration stays on (with `--disable-gpu` Chromium still runs a GPU process for software compositing, and it

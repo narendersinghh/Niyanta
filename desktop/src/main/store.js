@@ -1,11 +1,13 @@
 'use strict';
 /*
- * Preferences and the device token, kept in two small JSON files in userData (file mode 600):
+ * Preferences and the device token, kept in small JSON files in userData (file mode 600):
  *   config.json  what the person chose and the sign-in: preferences (pomodoro, screenshot alert, launch at startup, tone,
  *                last project / task), workspace, email, the token and the screenshot key. Written only when one of them
  *                changes, so it is rarely open for writing.
- *   state.json   what the app rewrites all the time (the crash-recovery session every 15 s, the cached bootstrap, update
- *                bookkeeping). A damaged or lost state.json never costs a preference or the sign-in.
+ *   state.json   what the app keeps for itself (the cached bootstrap, update bookkeeping).
+ *   session.json the crash-recovery session, written every 15 s while tracking: a small file of its own, because the cached
+ *                bootstrap (all projects and tasks) can be hundreds of kilobytes.
+ *                A damaged or lost state.json or session.json never costs a preference or the sign-in.
  * Every write goes to a .tmp file first and is then renamed over the old one. On Windows the rename fails now and then
  * (EPERM / EBUSY / EACCES while an antivirus scanner or the search indexer has the file open); it is retried and, if it
  * still fails, the file is written in place, so a preference is never kept only in memory. Each good config.json
@@ -20,13 +22,13 @@ const { app, safeStorage } = require('electron');
 const guard = require('./guard');
 const { writeFile } = require('./files');
 
-/** Keys that change often and live in state.json; everything else is a preference or the sign-in (config.json). */
+/** Keys that change often and live in state.json (the session in session.json); everything else is a preference or the sign-in (config.json). */
 const VOLATILE = ['session', 'bootCache', 'updateRestart', 'updateNotified', 'updatePrompted', 'updateDismissed', 'connectPending'];
 const SCHEMA = 2;
 const dir = () => app.getPath('userData');
-const files = { config: () => path.join(dir(), 'config.json'), state: () => path.join(dir(), 'state.json') };
-let data = null, state = null;
-const written = { config: null, state: null };
+const files = { config: () => path.join(dir(), 'config.json'), state: () => path.join(dir(), 'state.json'), session: () => path.join(dir(), 'session.json') };
+let data = null, state = null, session = null;
+const written = { config: null, state: null, session: null };
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 function readJson(f) {
@@ -41,18 +43,24 @@ function load() {
   else data = readJson(f + '.bak') || readJson(f + '.tmp') || {};
   state = readJson(files.state()) || {};
   written.state = JSON.stringify(state);
+  session = readJson(files.session()) || {};
+  written.session = JSON.stringify(session);
   /* 1.4.3 and older kept everything in config.json: move the busy keys out once (preferences stay where they are) */
   let moved = false;
-  for (const k of VOLATILE) if (k in data) { if (!(k in state)) state[k] = data[k]; delete data[k]; moved = true; }
+  for (const k of VOLATILE) if (k in data) { if (!(k in state) && !(k in session)) state[k] = data[k]; delete data[k]; moved = true; }
   if (data.schema !== SCHEMA) { data.schema = SCHEMA; moved = true; }
+  /* 1.4.19 and older kept the session in state.json */
+  if ('session' in state) { if (!('session' in session)) session.session = state.session; delete state.session; save('session'); save('state'); }
   if (moved) { save('state'); save('config'); }
   return data; }
 
+const objOf = which => ({ config: data, state, session })[which];
+
 /** Write one of the files; skipped when its content did not change. */
 function save(which = 'config') {
-  const obj = which === 'state' ? state : data;
+  const obj = objOf(which);
   if (!obj) return;
-  const text = JSON.stringify(obj, null, which === 'state' ? 0 : 2);
+  const text = JSON.stringify(obj, null, which === 'config' ? 2 : 0);
   if (written[which] === text) return;
   const f = files[which]();
   if (!writeFile(f, text)) return;
@@ -61,11 +69,11 @@ function save(which = 'config') {
   /* config.json: a second copy of what was just written, read when config.json is found damaged (power cut mid-write) */
   if (which === 'config') writeFile(f + '.bak', text); }
 
-const where = key => (VOLATILE.includes(key) ? 'state' : 'config');
-function get(key, def) { load(); const v = (where(key) === 'state' ? state : data)[key]; return v === undefined ? def : v; }
+const where = key => (key === 'session' ? 'session' : VOLATILE.includes(key) ? 'state' : 'config');
+function get(key, def) { load(); const v = objOf(where(key))[key]; return v === undefined ? def : v; }
 function set(key, value) {
   load();
-  const w = where(key), obj = w === 'state' ? state : data;
+  const w = where(key), obj = objOf(w);
   if (value === undefined) { if (!(key in obj)) return; delete obj[key]; } else obj[key] = value;
   save(w); }
 
