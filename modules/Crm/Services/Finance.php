@@ -33,6 +33,7 @@ final class Finance {
     $sub = 0.0; $tax = 0.0;
     foreach ($items as $i) { $sub += $i['amount']; $tax += $i['amount'] * $i['tax_rate'] / 100; }
     $sub = round($sub, 2); $tax = round($tax, 2);
+    if ($sub + $tax >= 1e12) { throw new ValidationException(['items' => 'The total is too large.']); }
     $disc = is_numeric($discount) ? round(max(0, (float) $discount), 2) : 0.0;
     $disc = min($disc, $sub + $tax);
     return ['subtotal' => $sub, 'tax_total' => $tax, 'discount' => $disc, 'total' => round($sub + $tax - $disc, 2)]; }
@@ -44,7 +45,7 @@ final class Finance {
   /** Next document number; MUST run inside a transaction (locks the prefix range of the unique index). */
   public static function nextNumber(string $table, string $prefix): string {
     $like = addcslashes($prefix, '%_\\').'%';
-    $max = (int) DB::value('SELECT MAX(CAST(SUBSTRING(number, ?) AS UNSIGNED)) FROM '.DB::id($table).' WHERE number LIKE ? FOR UPDATE', [strlen($prefix) + 1, $like]);
+    $max = (int) DB::value('SELECT MAX(CAST(SUBSTRING(number, ?) AS UNSIGNED)) FROM '.DB::id($table).' WHERE number LIKE ? AND SUBSTRING(number, ?) REGEXP \'^[0-9]+$\' FOR UPDATE', [strlen($prefix) + 1, $like, strlen($prefix) + 1]); /* only digits: "INV-2026-00007" is not number 2026 of "INV-" */
     return $prefix.str_pad((string) ($max + 1), 5, '0', STR_PAD_LEFT); }
 
   public static function prefix(string $kind): string {

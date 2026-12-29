@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Crm\Controllers;
-use Core\{Audit, DB, Response, ValidationException};
+use Core\{Audit, DB, Response, ValidationException, Validator};
 use Modules\Crm\Services\{DocumentPdf, Documents, Finance};
 
 /** Invoices: status tabs, create/edit with line items, payments (partial), send/cancel, branded PDF and e-mail link. */
@@ -13,8 +13,8 @@ final class InvoiceController extends CrmController {
     if ($q !== '') { $sql .= ' AND (d.number LIKE ? OR d.title LIKE ? OR c.name LIKE ? OR c.company LIKE ?)'; array_push($p, DB::like($q), DB::like($q), DB::like($q), DB::like($q)); }
     if (in_array($status, Finance::INVOICE_STATUSES, true)) { $sql .= ' AND d.status=?'; $p[] = $status; }
     if ($client) { $sql .= ' AND d.client_id=?'; $p[] = $client; }
-    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) { $sql .= ' AND d.issue_date>=?'; $p[] = $from; }
-    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) { $sql .= ' AND d.issue_date<=?'; $p[] = $to; }
+    if (Validator::isDate($from)) { $sql .= ' AND d.issue_date>=?'; $p[] = $from; }
+    if (Validator::isDate($to)) { $sql .= ' AND d.issue_date<=?'; $p[] = $to; }
     $page = DB::paginate($sql.' ORDER BY d.issue_date DESC, d.id DESC', $p, 20);
     [$w2, $p2] = $this->scope('d.client_id');
     $s = DB::first("SELECT COUNT(*) AS n, COALESCE(SUM(d.status='draft'),0) AS drafts, COALESCE(SUM(CASE WHEN d.status IN ".Finance::OPEN." THEN d.total-d.amount_paid END),0) AS outstanding,
@@ -67,7 +67,7 @@ final class InvoiceController extends CrmController {
     $doc = $this->doc('invoices', $id);
     if ((float) $doc['amount_paid'] > 0) { $this->flash('Remove the recorded payments before cancelling this invoice.', 'error'); return $this->redirect('/invoices/'.$id); }
     if ($doc['status'] === 'cancelled') { return $this->redirect('/invoices/'.$id); }
-    DB::update('invoices', ['status' => 'cancelled', 'updated_at' => $this->now()], 'id=?', [$id]);
+    if (!DB::update('invoices', ['status' => 'cancelled', 'updated_at' => $this->now()], "id=? AND amount_paid=0 AND status<>'cancelled'", [$id])) { $this->flash('This invoice changed meanwhile. Check it and try again.', 'error'); return $this->redirect('/invoices/'.$id); }
     Audit::log('crm.invoice.cancel', 'invoice', $id, ['from' => $doc['status']]);
     $this->flash('Invoice cancelled.');
     return $this->redirect('/invoices/'.$id); }

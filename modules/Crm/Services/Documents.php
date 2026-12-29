@@ -46,7 +46,8 @@ final class Documents {
     if ($kind === 'invoice') {
       if ((float) $doc['amount_paid'] > 0 && (int) $d['client_id'] !== (int) $doc['client_id']) { throw new ValidationException(['client_id' => 'The client cannot be changed after payments were recorded.']); }
       DB::transaction(static function () use ($id, $d, $items) {
-        $paid = (float) DB::value('SELECT amount_paid FROM invoices WHERE id=? FOR UPDATE', [$id]);
+        $inv = DB::first('SELECT status, amount_paid FROM invoices WHERE id=? FOR UPDATE', [$id]); $paid = (float) ($inv['amount_paid'] ?? 0);
+        if (!$inv || in_array($inv['status'], ['paid', 'cancelled'], true)) { throw new ValidationException(['items' => 'This invoice was paid or cancelled meanwhile and can no longer be edited.']); }
         if ($d['total'] + 0.004 < $paid) { throw new ValidationException(['items' => 'The new total ('.money($d['total']).') is lower than the amount already paid ('.money($paid).').']); }
         DB::update('invoices', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
         DB::update('payments', ['client_id' => $d['client_id']], 'invoice_id=?', [$id]);
@@ -54,13 +55,17 @@ final class Documents {
         Finance::refreshInvoice($id); }); }
     else {
       DB::transaction(static function () use ($id, $d, $items) {
+        self::openQuote($id);
         DB::update('quotations', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
         Finance::saveItems('quotation_items', 'quotation_id', $id, $items); }); }
     Audit::log('crm.'.$kind.'.update', $kind, $id, ['total' => $d['total']]); }
 
+  /** Lock a quotation (inside a transaction); refused when it became an invoice meanwhile, so the two never differ. */
+  private static function openQuote(int $id): void { if (DB::value('SELECT invoice_id FROM quotations WHERE id=? FOR UPDATE', [$id])) { throw new ValidationException(['items' => 'This quotation was converted to an invoice meanwhile. Nothing was changed.']); } }
+
   /** Quotation status change (Mark as sent / accepted / ...); callers check the status is valid and the quotation not converted. */
   public static function quoteStatus(array $doc, string $s): void {
-    DB::update('quotations', ['status' => $s, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [(int) $doc['id']]);
+    DB::transaction(static function () use ($doc, $s): void { self::openQuote((int) $doc['id']); DB::update('quotations', ['status' => $s, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [(int) $doc['id']]); });
     Audit::log('crm.quotation.status', 'quotation', (int) $doc['id'], ['from' => $doc['status'], 'to' => $s]); }
 
   /** Mark a draft invoice as sent (sent / partial / paid / overdue from its payments and due date). Returns the new status, or null when it was not a draft. */

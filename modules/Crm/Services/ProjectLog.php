@@ -21,7 +21,7 @@ final class ProjectLog {
 
   /** Data of the project page "Client log" tab. */
   public static function tab(array $pr, Request $r, bool $canLog): array {
-    $jp = max(1, $r->int('jp', 1));
+    $jp = min(100000, max(1, $r->int('jp', 1)));
     $acts = Journey::page(['project_id=?'], [(int) $pr['id']], $jp, true);
     $page = array_slice($acts, 0, Journey::PER);
     return ['acts' => $page, 'logMore' => count($acts) > Journey::PER, 'jp' => $jp, 'canLog' => $canLog, 'transcripts' => Journey::transcripts(array_column($page, 'id')),

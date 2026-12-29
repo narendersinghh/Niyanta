@@ -23,7 +23,7 @@ final class ProjectLogController extends CrmController {
     $mt = $this->meetingInput($d['type']);
     if ($mt && ($dup = $this->meetingDuplicate($mt, $activityId))) { return $dup; }
     if ($old) {
-      if (!$d['follow_up_at']) { $d['follow_up_done'] = 0; }
+      if ($d['follow_up_at'] !== $old['follow_up_at']) { $d['follow_up_done'] = 0; }
       DB::update('client_activities', $d, 'id=?', [$activityId]); }
     else { $activityId = DB::insert('client_activities', $d + ['client_id' => $pr['client_id'] ?: null, 'user_id' => $this->uid(), 'created_at' => $this->now()]); }
     $cid = $old ? ($old['client_id'] ? (int) $old['client_id'] : null) : ($pr['client_id'] ? (int) $pr['client_id'] : null);
