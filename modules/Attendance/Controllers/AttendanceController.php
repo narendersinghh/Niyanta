@@ -24,18 +24,21 @@ final class AttendanceController extends BaseController {
     $q = $this->request->str('q');
     [$w, $p] = Team::where($u, 'u.id');
     $base = " FROM users u LEFT JOIN attendance a ON a.user_id=u.id AND a.work_date=? WHERE u.status='active' AND $w";
-    $sql = 'SELECT u.id, u.name, u.avatar, u.designation, u.department, a.id AS att_id, a.clock_in, a.clock_out, a.break_seconds, a.worked_seconds, a.status, a.note, a.edited_by,'
+    $sql = 'SELECT u.id, u.name, u.avatar, u.designation, u.department, a.id AS att_id, a.clock_in, a.clock_out, a.break_seconds, a.worked_seconds, a.added_seconds, a.status, a.note, a.edited_by,'
       .' (SELECT ab.start_at FROM attendance_breaks ab WHERE ab.attendance_id=a.id AND ab.end_at IS NULL ORDER BY ab.id DESC LIMIT 1) AS break_start,'
       .' (SELECT CONCAT(te.started_at, \'|\', COALESCE(p.name, \'\')) FROM time_entries te LEFT JOIN projects p ON p.id=te.project_id WHERE te.user_id=u.id AND te.is_running=1 AND COALESCE(te.last_heartbeat_at, te.started_at)>=NOW() - INTERVAL '.TimeService::STALE_SECONDS.' SECOND LIMIT 1) AS timer'.$base;
     $params = [$date, ...$p];
     if ($q !== '') { $sql .= ' AND (u.name LIKE ? OR u.email LIKE ?)'; array_push($params, DB::like($q), DB::like($q)); }
     $page = DB::paginate($sql.' ORDER BY (a.clock_in IS NOT NULL AND a.clock_out IS NULL) DESC, u.name', $params, 25);
     $stats = DB::first('SELECT COUNT(*) AS total, COALESCE(SUM(a.clock_in IS NOT NULL AND a.clock_out IS NULL AND ob.id IS NULL),0) AS working, COALESCE(SUM(ob.id IS NOT NULL),0) AS on_break, COALESCE(SUM(a.clock_out IS NOT NULL),0) AS done'.str_replace(' WHERE ', ' LEFT JOIN attendance_breaks ob ON ob.attendance_id=a.id AND ob.end_at IS NULL WHERE ', $base), [$date, ...$p]);
-    $ids = Team::memberIds($u);
-    $leave = A::leaveMap($ids, $date, $date);
-    $pageLeave = A::leaveMap(array_map('intval', array_column($page['items'], 'id')), $date, $date);
-    return $this->view('attendance::attendance/team', ['title' => 'Team attendance', 'p' => $page, 'date' => $date, 'q' => $q, 'stats' => $stats, 'leaveCount' => count($leave), 'pageLeave' => $pageLeave,
-      'holiday' => A::holidays($date, $date)[$date] ?? null, 'weekend' => in_array((int) date('N', strtotime($date)), A::weekendDays(), true), 'people' => $this->can('attendance.manage') ? Team::people($u, true) : [],
+    $lv = array_keys(A::leaveMap(Team::memberIds($u), $date, $date)); /* on leave and not working: someone on half-day leave who clocked in is counted as working */
+    $onLeave = $lv ? (int) DB::value('SELECT COUNT(*)'.$base.' AND a.clock_in IS NULL AND u.id IN '.DB::in($lv), [$date, ...$p, ...$lv]) : 0;
+    $ids = array_map('intval', array_column($page['items'], 'id'));
+    $pageLeave = A::leaveMap($ids, $date, $date); $off = A::dayOff($ids, $date);
+    $open = array_map(static fn ($r) => (int) $r['id'], array_filter($page['items'], static fn ($r) => $r['clock_in'] && !$r['clock_out']));
+    $tracked = $open ? DB::pairs("SELECT user_id, SUM(".TimeService::secondsSql().") FROM time_entries WHERE status<>'pending' AND started_at>=? AND started_at<? AND user_id IN ".DB::in($open).' GROUP BY user_id', [$date.' 00:00:00', date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00', ...$open]) : [];
+    return $this->view('attendance::attendance/team', ['title' => 'Team attendance', 'p' => $page, 'date' => $date, 'q' => $q, 'stats' => $stats, 'leaveCount' => $onLeave, 'pageLeave' => $pageLeave, 'off' => $off, 'tracked' => $tracked,
+      'holiday' => A::holidays($date, $date)[$date] ?? null, 'weekend' => \Core\WorkWeek::weight($date, A::weekendDays(), \Core\WorkWeek::companyRule()) <= 0, 'people' => $this->can('attendance.manage') ? Team::people($u, true) : [],
       'styles' => ['css/attendance.css'], 'scripts' => ['js/attendance.js']]); }
 
   /** CSV export of team attendance for a date range (max 93 days). */

@@ -34,9 +34,9 @@ $actions = '<button class="btn ghost" data-modal="export-dialog">'.icon('downloa
       elseif ($r['att_id'] && !$leaveOn && in_array($r['status'], ['leave', 'holiday'], true)) { [$st, $dot] = ['Day off', 'dot-out']; }
       elseif ($r['att_id']) { [$st, $dot] = [ucwords(str_replace('_', ' ', $r['status'])), $r['status'] === 'leave' ? 'dot-leave' : 'dot-absent']; }
       elseif ($lv && $leaveOn) { [$st, $dot] = [$lv === 0.5 ? 'Half-day leave' : 'On leave', 'dot-leave']; }
-      elseif ($lv || $holiday || $weekend) { [$st, $dot] = [$weekend && !$holiday && !$lv ? 'Weekend' : ($leaveOn ? 'Holiday' : 'Day off'), 'dot-out']; }
+      elseif ($lv || $holiday || isset($off[(int) $r['id']])) { [$st, $dot] = [!$holiday && !$lv ? 'Weekend' : ($leaveOn ? 'Holiday' : 'Day off'), 'dot-out']; }
       else { [$st, $dot] = [$isToday ? 'Not in yet' : 'Absent', $isToday ? 'dot-out' : 'dot-absent']; }
-      $worked = $r['clock_in'] && !$r['clock_out'] ? max(0, time() - strtotime($r['clock_in']) - (int) $r['break_seconds'] - ($r['break_start'] ? time() - strtotime($r['break_start']) : 0)) : (int) $r['worked_seconds'];
+      $worked = $r['clock_in'] && !$r['clock_out'] ? (isset($tracked[$r['id']]) ? (int) $tracked[$r['id']] + (int) $r['added_seconds'] : max(0, time() - strtotime($r['clock_in']) - (int) $r['break_seconds'] - ($r['break_start'] ? time() - strtotime($r['break_start']) : 0))) : (int) $r['worked_seconds'];
       [$tStart, $tProj] = $r['timer'] ? explode('|', $r['timer'], 2) : [null, null];
       $json = ['user_id' => (int) $r['id'], 'name' => $r['name'], 'work_date' => $date, 'clock_in' => $r['clock_in'] ? substr($r['clock_in'], 11, 5) : '', 'clock_out' => $r['clock_out'] ? substr($r['clock_out'], 11, 5) : '', 'break_minutes' => (int) round($r['break_seconds'] / 60), 'status' => $r['status'] ?: 'present', 'note' => $r['note'] ?? ''];
       $rows[] = [$st === 'Not in yet' ? 4 : ($rank[$dot] ?? 6), $i, $r, $st, $dot, $worked, $tStart, $tProj, $json];

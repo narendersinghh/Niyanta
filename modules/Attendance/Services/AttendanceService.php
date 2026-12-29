@@ -22,6 +22,11 @@ final class AttendanceService {
     if ($uid && self::hr()) { $s = \Modules\Hr\Services\LeaveService::scheduleFor((int) $uid); return \Core\WorkWeek::weight($date, $s['off_days'], $s['saturday']); }
     return \Core\WorkWeek::weight($date, self::weekendDays(), \Core\WorkWeek::companyRule()); }
 
+  /** [uid => true] for the people of a list who have this date off by their own schedule (one query for any number of people). */
+  public static function dayOff(array $uids, string $date): array {
+    if (self::hr()) { \Modules\Hr\Services\LeaveService::schedules($uids); }
+    return array_filter(array_combine($uids, array_map(static fn ($u) => self::dayWeight((int) $u, $date) <= 0, $uids))); }
+
   public static function lock(int $uid): void { DB::value('SELECT id FROM users WHERE id=? FOR UPDATE', [$uid]); }
 
   public static function today(int $uid, ?string $date = null): ?array {
