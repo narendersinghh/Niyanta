@@ -56,11 +56,12 @@ final class BackupService {
     Audit::log('backup.create', 'backup', $id, ['type' => $type, 'status' => $row['status'], 'file' => $row['filename']], $by);
     return $row; }
 
-  /** Delete older successful backups beyond backups.keep, and failed rows older than a week. */
+  /** Delete older successful backups beyond backups.keep, failed rows older than a week and what an interrupted backup left behind. */
   public static function prune(): int {
     $keep = max(1, (int) Settings::get('backups.keep', 7));
     $n = 0;
     foreach (DB::all("SELECT * FROM backups WHERE status='success' ORDER BY id DESC LIMIT 1000 OFFSET ".$keep) as $old) { @unlink(self::path($old)); DB::delete('backups', 'id=?', [$old['id']]); $n++; }
+    foreach (DB::all("SELECT * FROM backups WHERE status='running' AND created_at < ?", [date('Y-m-d H:i:s', strtotime('-1 day'))]) as $old) { @unlink(self::path($old)); @unlink(self::dir().'/'.str_replace(['niyanta-full-', '.zip'], ['niyanta-db-', '.sql.gz'], basename((string) $old['filename']))); DB::delete('backups', 'id=?', [$old['id']]); $n++; }
     $n += DB::delete('backups', "status='failed' AND created_at < ?", [date('Y-m-d H:i:s', strtotime('-7 days'))]);
     return $n; }
 

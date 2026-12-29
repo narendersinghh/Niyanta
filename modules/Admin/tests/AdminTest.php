@@ -103,6 +103,11 @@ return [
     assert_eq($before, DB::value("SELECT GROUP_CONCAT(name ORDER BY id) FROM roles"), 'data restored');
     assert_true(!is_file(NY_ROOT.'/storage/maintenance.flag'), 'maintenance off');
     foreach (DB::all("SELECT * FROM backups WHERE note='unit' OR note LIKE 'Safety backup before restoring%'") as $x) { BackupService::delete($x); } },
+  'an interrupted backup is cleaned up after a day, a running one is left alone' => function () {
+    $mk = static fn (string $at) => DB::insert('backups', ['filename' => 'niyanta-full-cut'.md5($at).'.zip', 'type' => 'full', 'status' => 'running', 'created_at' => $at]);
+    $old = $mk(date('Y-m-d H:i:s', strtotime('-2 days'))); $new = $mk(date('Y-m-d H:i:s')); $p = BackupService::path(DB::find('backups', $old)); $sql = str_replace(['-full-', '.zip'], ['-db-', '.sql.gz'], $p);
+    file_put_contents($p, 'x'); file_put_contents($sql, 'x'); BackupService::prune();
+    assert_true(!is_file($p) && !is_file($sql) && !DB::find('backups', $old), 'half a backup removed'); assert_true((bool) DB::find('backups', $new)); DB::delete('backups', 'id=?', [$new]); },
   'update packages are inspected safely' => function () {
     $dir = sys_get_temp_dir();
     $ok = $dir.'/ny-pkg-'.bin2hex(random_bytes(4)).'.zip';
