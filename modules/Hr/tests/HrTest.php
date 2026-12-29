@@ -174,4 +174,10 @@ return [
     $body = http('GET', "/hr/employees/$emp")->body();
     assert_true(str_contains($body, '••••9012') && !str_contains($body, '123456789012'), 'masked for employee');
     assert_eq(403, http('POST', "/hr/employees/$emp/reveal")->status(), 'employee cannot reveal'); },
+  'work schedule: the pay rate is only for the person and for payroll roles' => function () {
+    ['emp' => $emp, 'hr' => $hr] = hr_fixture(); $now = date('Y-m-d H:i:s');
+    $role = DB::insert('roles', ['slug' => 'hr_viewer_unit', 'name' => 'Profile viewer', 'created_at' => $now]); DB::insert('role_permissions', ['role_id' => $role, 'permission' => 'hr.employees.view']);
+    DB::insert('compensations', ['user_id' => $emp, 'pay_type' => 'monthly', 'amount' => 73451, 'effective_from' => '2020-01-01', 'created_at' => $now]);
+    $sees = function (int $u) use ($emp): bool { act_as($u); $r = http('GET', "/hr/employees/$emp?tab=schedule"); assert_true($r->status() === 200 && str_contains($r->body(), 'Hours per day')); return str_contains($r->body(), '73,451'); };
+    assert_true($sees($hr) && $sees($emp), 'HR with payroll and the person'); assert_true(!$sees(make_user('hr_viewer_unit', 'viewer@hrunit.test')), 'a viewer of profiles does not'); },
 ];
