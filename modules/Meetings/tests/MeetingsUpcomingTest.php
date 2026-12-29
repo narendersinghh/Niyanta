@@ -175,4 +175,12 @@ return [
       assert_true(!str_contains($b, 'id="mt-new"') && !str_contains($b, 'Upcoming meetings'), 'client page clean');
       assert_true(!str_contains((string) http('GET', '/projects/'.$f['orbit'].'?tab=log')->body(), 'id="mt-new"'), 'project page clean'); }
     finally { Features::set('feature:meetings', true); } },
+  'To sort: planned meetings near several transcripts are found together, closest first, each within its own day' => function () {
+    $f = mp_fx(); act_as($f['mgr']); $u = DB::first("SELECT u.*, r.slug AS role_slug, r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?", [$f['mgr']]);
+    $base = strtotime('-60 days 12:00'); $at = static fn (int $h) => date('Y-m-d H:i:s', $base + $h * 3600); $id = [];
+    foreach ([0, 5, 20, 40, 200] as $h) { $id[$h] = DB::insert('client_activities', ['client_id' => $f['c'], 'type' => 'meeting', 'title' => 'Near '.$h, 'occurred_at' => $at($h), 'ends_at' => $at($h + 1), 'meeting_status' => 'scheduled', 'user_id' => $f['mgr'], 'created_at' => $at(0)]); }
+    $r = Schedule::candidates($u, [['id' => 1, 'meeting_at' => $at(4), 'created_at' => $at(0)], ['id' => 2, 'meeting_at' => null, 'created_at' => $at(38), 'client_id' => $f['c']], ['id' => 3, 'meeting_at' => $at(201), 'created_at' => $at(0)], ['id' => 4, 'meeting_at' => $at(4), 'created_at' => $at(0), 'client_id' => $f['c2']], ['id' => 5, 'meeting_at' => $at(900), 'created_at' => $at(0)]]);
+    assert_eq([1 => [$id[5], $id[0], $id[20]], 2 => [$id[40], $id[20]], 3 => [$id[200]], 4 => [], 5 => []], array_map(static fn ($l) => array_map('intval', array_column($l, 'id')), $r));
+    assert_eq([], Schedule::candidates($u, []));
+    DB::query('DELETE FROM client_activities WHERE id IN '.DB::in($id), array_values($id)); },
 ];

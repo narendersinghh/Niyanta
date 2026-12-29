@@ -199,16 +199,28 @@ final class Schedule {
     $id = DB::value($sql.' ORDER BY a.project_id IS NULL, ABS(TIMESTAMPDIFF(MINUTE, a.occurred_at, ?)) LIMIT 1', [...$p, date('Y-m-d H:i:s', $ts)]);
     return $id ? (int) $id : null; }
 
-  /** Scheduled meetings without notes that a To sort transcript may belong to (within a day of it, same client / project when one was detected), visible and editable for the user. */
-  public static function candidates(array $u, array $t, int $limit = 3): array {
+  /**
+   * Scheduled meetings without notes that To sort transcripts may belong to (within a day of it, same client / project when one was detected), visible and editable for the user:
+   * [transcript id => rows, closest first]. One query for the whole list: the days around the transcripts are merged into ranges.
+   */
+  public static function candidates(array $u, array $list, int $limit = 3): array {
+    if (!$list) { return []; }
+    $at = []; foreach ($list as $t) { $at[(int) $t['id']] = strtotime($t['meeting_at'] ?: $t['created_at']) ?: time(); }
+    $r = []; $sorted = $at; sort($sorted);
+    foreach ($sorted as $ts) { if ($r && $ts - 86400 <= $r[count($r) - 1][1]) { $r[count($r) - 1][1] = $ts + 86400; } else { $r[] = [$ts - 86400, $ts + 86400]; } }
     [$w, $p] = self::scope($u, 'a');
-    $ts = strtotime($t['meeting_at'] ?: $t['created_at']) ?: time();
     $rows = DB::all("SELECT a.id, a.title, a.occurred_at, a.ends_at, a.client_id, a.project_id, COALESCE(NULLIF(c.company,''), c.name) AS client_name, pr.name AS project_name FROM client_activities a LEFT JOIN clients c ON c.id=a.client_id LEFT JOIN projects pr ON pr.id=a.project_id
-      WHERE a.type='meeting' AND a.meeting_status='scheduled' AND a.occurred_at BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM meeting_transcripts mt WHERE mt.activity_id=a.id) AND $w ORDER BY ABS(TIMESTAMPDIFF(MINUTE, a.occurred_at, ?)) LIMIT 10",
-      [date('Y-m-d H:i:s', $ts - 86400), date('Y-m-d H:i:s', $ts + 86400), ...$p, date('Y-m-d H:i:s', $ts)]);
-    $cid = (int) ($t['client_id'] ?? 0); $pid = (int) ($t['project_id'] ?? 0);
-    $rows = array_filter($rows, static fn ($a) => self::canEdit($u, $a) && (!$cid || (int) $a['client_id'] === $cid) && (!$pid || !$a['project_id'] || (int) $a['project_id'] === $pid));
-    return array_slice(array_values($rows), 0, $limit); }
+      WHERE a.type='meeting' AND a.meeting_status='scheduled' AND (".implode(' OR ', array_fill(0, count($r), 'a.occurred_at BETWEEN ? AND ?')).") AND NOT EXISTS (SELECT 1 FROM meeting_transcripts mt WHERE mt.activity_id=a.id) AND $w ORDER BY a.occurred_at, a.id",
+      [...array_map(static fn ($x) => date('Y-m-d H:i:s', $x), array_merge(...$r)), ...$p]);
+    $out = [];
+    foreach ($list as $t) {
+      $ts = $at[(int) $t['id']]; $near = [];
+      foreach ($rows as $i => $a) { $d = abs(strtotime($a['occurred_at']) - $ts); if ($d <= 86400) { $near[$i] = intdiv($d, 60); } }
+      asort($near); $near = array_map(static fn ($i) => $rows[$i], array_keys(array_slice($near, 0, 10, true)));
+      $cid = (int) ($t['client_id'] ?? 0); $pid = (int) ($t['project_id'] ?? 0);
+      $near = array_filter($near, static fn ($a) => self::canEdit($u, $a) && (!$cid || (int) $a['client_id'] === $cid) && (!$pid || !$a['project_id'] || (int) $a['project_id'] === $pid));
+      $out[(int) $t['id']] = array_slice(array_values($near), 0, $limit); }
+    return $out; }
 
   /** Options for the New meeting dialog: clients, projects, team members, contacts (only of visible clients). */
   public static function formData(array $u, ?int $cid, ?int $pid): array {

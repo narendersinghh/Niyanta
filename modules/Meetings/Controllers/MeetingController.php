@@ -45,8 +45,7 @@ final class MeetingController extends Controller {
     if ($tab === 'upcoming') { $data['upcoming'] = $upcoming; $data['needsNotes'] = Schedule::needsNotes($u, 20, $f->planned()); }
     elseif ($tab === 'all') {
       $data['toSort'] = $counts['sort'] ? DB::all("$sel AND mt.status='to_sort' ORDER BY mt.id DESC LIMIT 50", $p) : [];
-      $data['planned'] = [];
-      if ($this->can('crm.clients.manage')) { foreach ($data['toSort'] as $r) { $data['planned'][(int) $r['id']] = Schedule::candidates($u, $r); } }
+      $data['planned'] = $this->can('crm.clients.manage') ? Schedule::candidates($u, $data['toSort']) : [];
       $sql = $sel.match ($f->state) { 'new' => ' AND '.Filter::REVIEW, 'done' => " AND mt.status='linked' AND mt.reviewed_at IS NOT NULL", 'dismissed' => " AND mt.status='dismissed'", default => " AND mt.status<>'to_sort'" };
       if ($f->source !== '') { $sql .= ' AND mt.source=?'; $p[] = $f->source; }
       $data['p'] = DB::paginate($sql.' ORDER BY COALESCE(mt.meeting_at, mt.created_at) DESC, mt.id DESC', $p, 25);
