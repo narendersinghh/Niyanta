@@ -13,7 +13,7 @@
   const SAVED = 'Your actions are saved on this computer and are sent by themselves when the connection is back.';
   const NOT_COUNTED = 'If you were working then, add the time by hand on the Time Tracking page.';
   const AGAIN = ['Open your Niyanta workspace in the browser and check that you can sign in there.', 'Come back here and choose Sign in with your browser.'];
-  const NET = ['Open your workspace in the browser. If it opens there, something on this computer blocks only the app.', 'Allow Niyanta Tracker in your firewall, antivirus and VPN.', 'On a company network, ask IT to allow your workspace address.'];
+  const NET = ['Check that your workspace opens in the browser.', 'If it does, allow Niyanta Tracker in your firewall, antivirus and VPN.'];
   const up = s => s ? s[0].toUpperCase() + s.slice(1) : s;
   const dot = s => { s = String(s || '').trim(); return !s || /[.!?]$/.test(s) ? s : s + '.'; };
   const W = (title, detail, steps) => ({ kind: 'warn', title, detail, steps });
@@ -23,7 +23,7 @@
   /* [pattern, (match, opts) => message]; the first match wins */
   const RULES = [
     [/^Could not check for updates: (.*)$/s, m => W('Could not check for updates', [dot(split(m[1]).text), 'The app keeps working and checks again by itself.'])],
-    [/^Tracking was interrupted: .*?over (\d+) minutes/s, (m, o, t) => W('Tracking was interrupted', [`Your workspace heard nothing from this computer for over ${m[1]} minutes. The internet was off, the connection was blocked, or the computer was asleep.`, 'Tracking runs again, but that time is not counted. ' + NOT_COUNTED].concat((/Last problem: (.*)$/s.exec(t) || [])[1] ? ['Last problem: ' + dot(split(/Last problem: (.*)$/s.exec(t)[1]).text.replace(/^Cannot reach your workspace: /, ''))] : []), ['Keep the computer awake while you work.', 'If it happens often while you are online, allow Niyanta Tracker in your firewall, antivirus and VPN.'])],
+    [/^Tracking was interrupted: .*?over (\d+) minutes/s, (m, o, t) => W('Tracking was interrupted', [`No contact with your workspace for over ${m[1]} minutes: no internet, a blocked connection, or the computer was asleep.`, 'Tracking runs again, but that time is not counted. ' + NOT_COUNTED].concat((/Last problem: (.*)$/s.exec(t) || [])[1] ? ['Last problem: ' + dot(split(/Last problem: (.*)$/s.exec(t)[1]).text.replace(/^Cannot reach your workspace: /, ''))] : []), ['Keep the computer awake while you work.', 'If it happens often while you are online, allow Niyanta Tracker in your firewall, antivirus and VPN.'])],
     [/^Cannot reach your workspace: (.*?)\.?\s*(?:\(Error: .*)?$/s, (m, o) => (o.signin ? E : W)('Cannot reach your workspace', [dot(up(m[1]))].concat(o.signin ? [] : [SAVED]), NET)],
     [/^The workspace (?:did not answer within|stopped answering after) (\d+) seconds/, (m, o) => (o.signin ? E : W)('Your workspace is slow to answer', [`It did not answer within ${m[1]} seconds. The internet may be slow or the server busy.`].concat(o.signin ? [] : [SAVED]), ['Wait a minute and try again.', 'If your workspace opens quickly in the browser, allow Niyanta Tracker in your antivirus and firewall.'])],
     [/^The connection was interrupted/, (m, o) => (o.signin ? E : W)('The connection was interrupted', ['The answer from your workspace was cut off.'].concat(o.signin ? [] : [SAVED]), ['Try again in a moment.'])],
@@ -35,7 +35,7 @@
     [/^Niyanta Tracker was closed unexpectedly at (.*?)\. The time/, m => W(`The app closed by itself at ${m[1]}`, ['Tracking runs again on the same project. The time the app was not running is not counted.', NOT_COUNTED])],
     [/^Niyanta Tracker was not running since (.*?) \(.*Press (\w+) to continue/s, m => W(`Tracking stopped at ${m[1]}`, ['The computer was switched off or the app was closed, so tracking stopped at that time.', NOT_COUNTED], [`Press ${m[2]} to continue.`])],
     [/^Paused while this computer was asleep \(since (.*?)\)/, m => I(`Paused since ${m[1]}, computer asleep`, ['Time asleep is not counted. Tracking continues when you unlock the computer.'])],
-    [/^This computer was asleep from (.*?) to (.*?)\. That time/, m => I(`Asleep ${m[1]} to ${m[2]}, not counted`, ['The computer was asleep, so this time is not counted. Tracking continues.', NOT_COUNTED])],
+    [/^This computer was asleep from (.*?) to (.*?)\. That time/, m => I(`Asleep ${m[1]} to ${m[2]}`, ['The computer was asleep, so this time is not counted. Tracking continues.', NOT_COUNTED])],
     [/^Paused while the computer was asleep/, () => I('Paused while the computer was asleep')],
     [/^Paused while the screen was locked/, () => I('Paused while the screen was locked')],
     [/^Meeting mode turned off after (\d+) minutes/, m => I('Meeting mode is off, activity counts again', [`Meeting mode turns off by itself after ${m[1]} minutes, so it is not left on by mistake.`, 'Still in the meeting? Turn it back on.'])],

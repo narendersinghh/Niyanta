@@ -236,11 +236,11 @@
     if (ui.idlePause && ui.idlePause.back && !ui.idlePause.dismissed && st.state === 'paused') b.push(banner('info', `${icon('coffee', 'sm')}<span>Paused after ${+ui.idlePause.minutes} min without activity</span>`, '<button class="btn" data-resume>Resume</button>', 'idle'));
     if (ui.offline && !dis.offline) {
       const net = ui.netReason ? N.describe(ui.netReason, 'warn') : { detail: [], steps: [], code: '' };
-      b.push(note('offline', { kind: 'warn', title: ui.noServer ? 'Workspace is not answering' : 'Offline, your work is saved', detail: [ui.noServer ? 'The internet works, but your workspace does not answer. Your work is saved on this computer, and the app tries again every minute.' : 'Your actions are saved on this computer and sent by themselves when the internet is back.', offlineNote(), ...(ui.noServer ? net.detail.slice(0, 1) : [])], steps: ui.noServer ? net.steps : [], code: net.code }, '', 'offline')); }
+      b.push(note('offline', { kind: 'warn', title: ui.noServer ? 'Workspace is not answering' : 'Offline, your work is saved', detail: [ui.noServer ? 'The internet works, but your workspace does not answer. Your work is saved and sent by itself later.' : 'Your actions are saved on this computer and sent by themselves when the internet is back.', offlineNote(), ...(ui.noServer ? net.detail.slice(0, 1) : [])], steps: ui.noServer ? net.steps : [], code: net.code }, '', 'offline')); }
     const perm = ui.monitoring && ui.monitoring.permission;
     if (ui.monitoring && ui.settings.screenshots_enabled && ui.consent && ui.consent.given && (perm === 'denied' || perm === 'reallow') && !dis.permission) b.push(note('permission', perm === 'reallow'
       ? { kind: 'warn', title: 'Allow screen recording again', detail: ['macOS asks for this permission again after an update. Your time is still tracked, only screenshots are missing.'], steps: ['Choose Allow when macOS asks.', 'Then choose Quit & Reopen.'] }
-      : { kind: 'warn', title: 'Screenshots are blocked on this Mac', detail: ['Your workspace uses screenshots, but macOS does not let the app take them. Your time is still tracked.'], steps: ['Choose Open settings.', 'Turn on Niyanta Tracker under Screen Recording.', 'Restart the app.'] }, '<button class="btn" data-open="permissions">Open settings</button>', 'permission'));
+      : { kind: 'warn', title: 'Screenshots are blocked', detail: ['Your workspace uses screenshots, but this Mac does not let the app take them. Your time is still tracked.'], steps: ['Choose Open settings.', 'Turn on Niyanta Tracker under Screen Recording.', 'Restart the app.'] }, '<button class="btn" data-open="permissions">Open settings</button>', 'permission'));
     if (ui.consent && ui.consent.needed && st.state === 'tracking' && !ui.remote && modalKind !== 'consent' && !dis.consent) b.push(note('consent', { kind: 'warn', title: 'Please review the screen monitoring notice' }, '<button class="btn" data-consent>Review</button>', 'consent'));
     setHtml('banners', b.join('')); }
 
@@ -286,7 +286,7 @@
     if (up.status === 'error') {
       const n = N.describe(up.error || 'The automatic update did not work.', 'warn');
       notes.update = { kind: 'warn', title: 'The automatic update did not work', detail: (n.detail.length ? n.detail : [n.title]).concat('Your current version keeps working and your time is safe.'), steps: up.mode === 'portable' ? ['Download the new zip from your workspace.', 'Extract it and use it instead of this folder.'] : ['Choose Download: it downloads inside the app and opens the installer.', 'Follow the installer to the end. It keeps your sign-in.'], code: n.code };
-      return card('warn', head(`Version ${v} was not installed`, 'The automatic update did not work. <button class="more" type="button" data-more="update">Details</button>') + '<div class="acts"><button class="btn primary sm" data-download-installer>Download</button>' + (up.auto ? '<button class="btn sm" data-install-update>Try again</button>' : '') + '</div>'); }
+      return card('warn', head(`Version ${v} was not installed`, 'Automatic update failed. <button class="more" type="button" data-more="update">Details</button>') + '<div class="acts"><button class="btn primary sm" data-download-installer>Download</button>' + (up.auto ? '<button class="btn sm" data-install-update>Try again</button>' : '') + '</div>'); }
     const list = up.notes && up.notes.length ? `<ul class="upd-notes">${up.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
     const sub = up.mode === 'portable' ? 'This is the portable version: get the new zip from your workspace, extract it and use it instead of this folder.'
       : up.mode === 'msi' ? 'Downloads the new MSI installer and opens it; the app closes so it can be replaced. Click through the installer, then tracking continues.'
@@ -416,8 +416,8 @@
       $('m-art').innerHTML = `<div class="bubble ${n.kind}">${icon(KIND_ICON[n.kind])}</div>`;
       $('m-title').textContent = n.title;
       $('m-body').className = 'm-body long';
-      $('m-body').innerHTML = (n.detail || []).map(x => `<p>${esc(x)}</p>`).join('') + (n.steps && n.steps.length ? `<p><b>What to do</b></p><ol>${n.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '') + (n.code ? `<p class="note">Error code: ${esc(n.code)}</p>` : '');
-      $('m-actions').innerHTML = (n.code ? `<button class="btn ghost" data-copy-text="${esc(n.title + ' (' + n.code + ')')}">Copy error</button>` : '') + '<button class="btn primary" data-note-ok>OK</button>'; }
+      $('m-body').innerHTML = (n.detail || []).map(x => `<p>${esc(x)}</p>`).join('') + (n.steps && n.steps.length ? `<div class="m-steps"><b>What to do</b><ol>${n.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : '') + (n.code ? `<div class="m-code"><span><b>Error code</b>${esc(n.code)}</span><button class="btn sm soft" data-copy-text="${esc(n.title + ' (' + n.code + ')')}">Copy</button></div>` : '');
+      $('m-actions').innerHTML = '<button class="btn primary" data-note-ok>OK</button>'; }
     if (kind === 'remote') {
       const dev = esc(remoteAsk.device || 'another computer');
       const pause = remoteAsk.kind === 'pause';
