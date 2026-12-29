@@ -66,7 +66,7 @@ button.crm-go{border:0;background:none;cursor:pointer;font:inherit;padding:0}
 .crm-qbtn:hover{color:#fff;transform:translateY(-2px)}
 .crm-qbtn.sm{width:32px;height:32px;border-radius:10px}
 .crm-qbtn.sm .ic{width:15px;height:15px}
-.crm-qbtn.wa{--q:var(--peach);background:var(--peach);color:#14141C}.crm-qbtn.call{--q:var(--lav);background:var(--lav)}.crm-qbtn.mail{--q:var(--peach);background:var(--peach);color:#14141C}.crm-qbtn.web{--q:var(--lav);background:var(--lav)}
+.crm-qbtn.wa{--q:var(--peach);background:var(--g-orange);color:#fff}.crm-qbtn.call{--q:var(--lav);background:var(--lav)}.crm-qbtn.mail{--q:var(--peach);background:var(--g-orange);color:#fff}.crm-qbtn.web{--q:var(--lav);background:var(--lav)}
 /* client profile */
 .crm-prof{padding:0;overflow:hidden;margin-bottom:18px}
 .crm-prof-cover{height:92px;background:var(--g-band);position:relative;overflow:hidden}
@@ -222,8 +222,8 @@ button.crm-go{border:0;background:none;cursor:pointer;font:inherit;padding:0}
 /* side panels on document pages */
 .crm-bal{border:0;color:#fff;background:var(--g-blue);position:relative;overflow:hidden;isolation:isolate}
 .crm-bal::after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;background:rgba(255,255,255,.1);right:-60px;top:-80px;z-index:-1}
-.crm-bal.is-overdue{background:#FE8A29;color:#14141C}
-.crm-bal.is-overdue .progress{background:rgba(17,17,20,.2)}.crm-bal.is-overdue .progress>span{background:#14141C}.crm-bal.is-overdue :is(.pill,.crm-bal-due){background:#fff;color:#A04500}.crm-bal.is-muted{background:var(--surface-3);color:var(--text)}
+.crm-bal.is-overdue{background:var(--g-warm);color:var(--text)}.crm-bal.is-overdue::after{background:rgba(255,255,255,.3)}.crm-bal.is-overdue .progress>span{background:#0966F4}.crm-bal.is-overdue .progress{background:rgba(20,20,28,.13)}
+.crm-bal.is-overdue :is(.pill,.crm-bal-due){background:#fff;color:#7E3500}.crm-bal.is-muted{background:var(--surface-3);color:var(--text)}
 .crm-bal .pill{background:rgba(17,17,20,.3);color:#fff}
 .crm-bal.is-muted .pill{background:var(--surface);color:var(--muted)}
 .crm-bal-lbl{font-size:.8rem;font-weight:650;text-transform:uppercase;letter-spacing:.06em}

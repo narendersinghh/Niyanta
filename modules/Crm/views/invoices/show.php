@@ -21,7 +21,7 @@ $more = $m ? Ui::more([
   $st !== 'cancelled' && (float) $doc['amount_paid'] <= 0 ? Ui::post('/invoices/'.$id.'/cancel', 'x', 'Cancel invoice', 'Cancel this invoice? It will no longer count as outstanding.', true) : '',
   in_array($st, ['draft', 'cancelled'], true) && !$payments ? Ui::post('/invoices/'.$id.'/delete', 'trash', 'Delete invoice', 'Delete this invoice permanently?', true) : '']) : '';
 if ($primary === '') { $pdf = str_replace('btn ghost', 'btn primary', $pdf); }
-$balClass = match (true) { $st === 'cancelled' => 'is-muted', $st === 'paid' || $bal <= 0 => 'is-paid', $st === 'overdue' => 'is-overdue', default => '' };
+$balClass = match (true) { $st === 'cancelled' => 'is-muted', $st === 'paid' || $bal <= 0 => 'is-paid', $st === 'overdue' => 'is-overdue spotlight', default => '' };
 ?>
 <div class="crm">
 <?= partial('partials/page_head', ['title' => 'Invoice '.$doc['number'], 'subtitle' => $client_label.($doc['title'] ? ' · '.$doc['title'] : ''), 'crumbs' => [['Invoices', '/invoices'], [$doc['number']]], 'actions' => $pdf.$more.$primary]) ?>
