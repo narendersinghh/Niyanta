@@ -64,7 +64,7 @@ $n1 = static fn ($v) => rtrim(rtrim(number_format((float) $v, 1), '0'), '.');
   <?php endif ?>
 </div>
 <?php if (!$team): ?><div class="card mt"><div class="card-head"><h3>Run note</h3><span class="xs muted">Internal, never shown to employees</span></div>
-  <form method="post" action="<?= e(url('/payroll/runs/'.$run['id'].'/notes')) ?>" class="form pay-note"><?= csrf_field() ?><textarea name="notes" rows="2" maxlength="2000" placeholder="e.g. Diwali bonus approved by the director on 3 Nov"><?= e($run['notes'] ?? '') ?></textarea><button class="btn ghost sm"><?= icon('check', 'sm') ?> Save note</button></form>
+  <form method="post" action="<?= e(url('/payroll/runs/'.$run['id'].'/notes')) ?>" class="form pay-note"><?= csrf_field() ?><textarea name="notes" aria-label="Run note" rows="2" maxlength="2000" placeholder="e.g. Diwali bonus approved by the director on 3 Nov"><?= e($run['notes'] ?? '') ?></textarea><button class="btn ghost sm"><?= icon('check', 'sm') ?> Save note</button></form>
 </div><?php endif ?>
 <?php if ($st === 'draft' && $edited && !$team): ?>
 <dialog class="modal" id="pay-regen"><form method="post" action="<?= e(url('/payroll/runs/'.$run['id'].'/generate')) ?>" class="form"><?= csrf_field() ?>

@@ -172,7 +172,6 @@ button.crm-go{border:0;background:none;cursor:pointer;font:inherit;padding:0}
 .crm-items .li-rm .btn:hover{color:var(--red-d)}
 .crm-addline{display:flex;align-items:center;justify-content:center;gap:.4rem;width:100%;margin-top:8px;padding:12px;border:1.5px dashed color-mix(in srgb,var(--primary) 35%,var(--border));border-radius:14px;background:none;color:var(--link);font:inherit;font-weight:650;cursor:pointer;transition:.15s}
 .crm-addline:hover{background:var(--lav-s);border-color:var(--primary)}
-.crm-sum{position:sticky;top:90px}
 .crm-sum-rows{display:grid;grid-template-columns:1fr auto;gap:10px 16px;font-size:.92rem;margin:4px 0 16px}
 .crm-sum-rows>:nth-child(even){text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .crm-sum-total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;background:var(--g-blue);color:#fff;border-radius:16px;padding:16px 18px;box-shadow:0 14px 28px -18px rgba(9,102,244,.9)}

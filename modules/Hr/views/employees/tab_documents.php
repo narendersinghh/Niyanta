@@ -21,8 +21,8 @@
   <form class="card form" method="post" enctype="multipart/form-data" action="<?= e(url('/hr/employees/'.$emp['id'].'/documents')) ?>"><?= csrf_field() ?>
     <div class="hr-side-head"><span class="hr-ic mint"><?= icon('shield') ?></span><div><h3 class="mb0">Secure upload</h3><div class="xs muted">Private · encrypted storage path</div></div></div>
     <p class="small muted mb0">Files are stored privately and only HR and <?= e(explode(' ', $emp['name'])[0]) ?> can open them. PDF, images or Word up to <?= (int) setting('storage.max_upload_mb', 10) ?> MB.</p>
-    <div class="field"><label>Category *</label><select name="category" required><?php foreach ($cats as $k => $l): ?><option value="<?= e($k) ?>"<?= selected($k, old('category')) ?>><?= e($l) ?></option><?php endforeach ?></select><?= error_for('category') ?></div>
-    <div class="field"><label>File *</label><input type="file" class="hr-file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx"><?= error_for('file') ?></div>
+    <div class="field"><label for="ed-cat">Category *</label><select id="ed-cat" name="category" required><?php foreach ($cats as $k => $l): ?><option value="<?= e($k) ?>"<?= selected($k, old('category')) ?>><?= e($l) ?></option><?php endforeach ?></select><?= error_for('category') ?></div>
+    <div class="field"><label for="ed-file">File *</label><input id="ed-file" type="file" class="hr-file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx"><?= error_for('file') ?></div>
     <div class="form-actions"><button class="btn primary"><?= icon('upload', 'sm') ?> Upload</button></div>
   </form>
   <?php endif ?>

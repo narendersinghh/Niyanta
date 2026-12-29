@@ -114,7 +114,6 @@ a.tile:hover{transform:translateY(-2px);color:var(--text)}
 .pay-manual td{background:color-mix(in srgb,var(--lemon-s) 45%,transparent)}
 .pay-edit-card.ded .card-head h3{color:var(--red-d)}
 .pay-add{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:12px}
-.pay-live{position:sticky;top:84px}
 .pay-live .pay-line{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)}
 .pay-changes{margin:4px 0 0;padding-left:16px}
 @media (max-width:720px){.pay-live{position:static}.pay-edit-table .pay-amt{max-width:none}}

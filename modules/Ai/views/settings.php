@@ -90,7 +90,7 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
     <input type="hidden" name="preset" value="<?= e($curPreset) ?>">
     <div class="ai-presets" role="group" aria-label="Provider">
     <?php foreach ($presets as $k => [$name, $prov, $purl, $list, $color, $needsKey, $hint]): ?>
-      <button type="button" class="ai-preset<?= $k === $curPreset ? ' on' : '' ?>" style="--c:var(--<?= e($color) ?>)" data-preset="<?= e($k) ?>" data-provider="<?= e($prov) ?>" data-url="<?= e($purl) ?>" data-models="<?= e(json_encode($list)) ?>" data-name="<?= e(preg_replace('/\s*\(.*\)$/', '', $name)) ?>" data-hint="<?= e($hint) ?>" data-needs-key="<?= $needsKey ? '1' : '0' ?>">
+      <button type="button" class="ai-preset<?= $k === $curPreset ? ' on' : '' ?>" data-preset="<?= e($k) ?>" data-provider="<?= e($prov) ?>" data-url="<?= e($purl) ?>" data-models="<?= e(json_encode($list)) ?>" data-name="<?= e(preg_replace('/\s*\(.*\)$/', '', $name)) ?>" data-hint="<?= e($hint) ?>" data-needs-key="<?= $needsKey ? '1' : '0' ?>">
         <span class="ai-preset-mark"><?= e(mb_strtoupper(mb_substr($name, 0, 1))) ?></span><span><b><?= e($name) ?></b><small><?= e($prov === 'anthropic' ? 'Messages API' : ($prov === 'mock' ? 'Offline test' : 'OpenAI-compatible')) ?></small></span>
       </button>
     <?php endforeach ?>

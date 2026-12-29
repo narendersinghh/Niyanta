@@ -99,7 +99,7 @@ hr{border:0;border-top:1px solid var(--border);margin:1.2rem 0}
 .tile .tile-sub,.tile .tile-unit{color:var(--muted)}
 .tile .corner{display:none}
 .tile.dark{--a:#0966F4;--as:rgba(255,255,255,.07);background:#0966F4;border-color:transparent;color:#fff}
-.tile.dark .lbl,.tile.dark .tile-sub,.tile.dark .tile-unit{color:rgba(255,255,255,.72)}
+.tile.dark .lbl,.tile.dark .tile-sub,.tile.dark .tile-unit{color:rgba(255,255,255,.95)}
 .tile.bg-lav{--a:var(--lav);--as:var(--lav-s)}.tile.bg-mint{--a:var(--lav);--as:var(--lav-s)}.tile.bg-lemon,.tile.bg-pink{--a:var(--peach);--as:var(--peach-s)}.tile.bg-peach{--a:var(--peach);--as:var(--peach-s)}.tile.bg-sky{--a:var(--lav);--as:var(--lav-s)}.tile:is(.bg-peach,.bg-lemon,.bg-pink) .tile-ic{color:#14141C}
 .tile[class*=bg-]{background:var(--surface);color:var(--text)}
 .tile.dark .tile-ic{background:rgba(255,255,255,.14);box-shadow:none}
@@ -603,3 +603,5 @@ details.dd[aria-busy=true]>summary{opacity:.55;cursor:progress;pointer-events:no
 /* welcome section: text and picture side by side down to small tablets, below each other on phones */
 @media (min-width:561px) and (max-width:900px){.dash .dash-hero{grid-template-columns:minmax(0,1fr) auto}.dash .dash-hero .illus{width:230px!important;margin:-14px -10px -24px 0!important}}
 @media (max-width:560px){.dash .dash-hero{padding:22px 20px;gap:.6rem}.dash .dash-hero h1{font-size:1.45rem}.icon-btn .bell-n{top:-8px}}
+/* small controls get a bigger tap area on touch screens */
+@media (max-width:900px),(pointer:coarse){:is(.tick,.td-tick,.link-btn,.rf-chip button){position:relative}:is(.tick,.td-tick,.link-btn,.rf-chip button)::after{content:"";position:absolute;inset:-9px}summary:not(.btn):not([class*=ic]){min-height:24px}}
