@@ -85,6 +85,9 @@ return [
       foreach (['niyanta-tracker-1.4.0-win-x64.msi', 'niyanta-tracker-1.4.0-win-x64.zip'] as $n) {
         $r = http('GET', '/time/desktop/download/'.$n);
         assert_true($r->status() === 200 && str_starts_with((string) ($r->headers()['Content-Disposition'] ?? ''), 'attachment;') && ($r->headers()['Content-Length'] ?? '') === (string) strlen($bin[$n]), $n.' downloads: '.$r->status()); }
+      act_as((int) $GLOBALS['ADMIN_ID']); http('POST', "/login-as/$emp"); \Core\Auth::forget(); \Core\Gate::flush();
+      assert_true(\Core\Auth::id() === $emp && !str_contains($h2 = (string) http('GET', '/time')->body(), 'install.sh?k=') && !str_contains($h2, '?k='), 'no personal key for a Super Admin logged in as the person');
+      act_as($emp);
       $f = DesktopInstall::files();
       assert_true($f['windows_msi']['sha512'] === hash('sha512', $bin['niyanta-tracker-1.4.0-win-x64.msi']) && $f['windows_zip']['sha512'] === hash('sha512', $bin['niyanta-tracker-1.4.0-win-x64.zip']), 'MSI and zip sha512 although no update file lists them');
 
