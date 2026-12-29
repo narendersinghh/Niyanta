@@ -64,23 +64,30 @@ final class Tracker {
    * sleep or replayed from the offline queue never stretches the entry over the gap), else at now (a read: the web pages,
    * the app's state poll). A healthy entry that started before today is split at every midnight up to the last moment the
    * app was seen ($alive or its last heartbeat). Open days before today with nothing running are closed.
+   * Returns whether there was something to look at under the user lock (false: the running entry is as it was).
    */
-  public static function settle(int $uid, ?string $alive = null, ?int $from = null): void {
-    /* fast path (every poll and page view): nothing running and no open day before today means nothing to settle, so no transaction or user lock */
-    if (!DB::value('SELECT EXISTS(SELECT 1 FROM time_entries WHERE user_id=? AND is_running=1) OR EXISTS(SELECT 1 FROM attendance WHERE user_id=? AND clock_out IS NULL AND clock_in IS NOT NULL AND work_date<?)', [$uid, $uid, date('Y-m-d')])) { return; }
-    DB::transaction(static function () use ($uid, $alive, $from): void {
+  public static function settle(int $uid, ?string $alive = null, ?int $from = null): bool {
+    /* what a running entry needs: 'stale' (stop it), 'split' (it crosses midnight) or null (healthy); with the last moment the app was seen */
+    $need = static function (?array $run) use ($alive, $from): array {
+      if (!$run) { return [null, 0]; }
+      $now = time(); $mid = strtotime('today');
+      $seen = max(strtotime($run['last_heartbeat_at'] ?: $run['started_at']), $alive ? min($now, (int) strtotime($alive)) : 0);
+      return [TimeService::stale($run, $from ?? ($alive ? $seen : $now)) ? 'stale' : (strtotime($run['started_at']) < $mid && $seen >= $mid ? 'split' : null), $seen]; };
+    /* fast path (every poll, heartbeat and page view): one query, and with a healthy or no entry and no open day before today no transaction or user lock */
+    $r = DB::first('SELECT te.id, te.is_running, te.started_at, te.last_heartbeat_at, te.created_at, EXISTS(SELECT 1 FROM attendance WHERE user_id=? AND clock_out IS NULL AND clock_in IS NOT NULL AND work_date<?) AS open_day FROM (SELECT 1 AS one) x LEFT JOIN time_entries te ON te.user_id=? AND te.is_running=1 ORDER BY te.id DESC LIMIT 1', [$uid, date('Y-m-d'), $uid]);
+    if (!(int) $r['open_day'] && $need($r['id'] !== null ? $r : null)[0] === null) { return false; }
+    DB::transaction(static function () use ($uid, $need): void {
       AttendanceService::lock($uid);
-      $now = time(); $today = date('Y-m-d', $now); $mid = strtotime($today.' 00:00:00');
+      $today = date('Y-m-d');
       $run = DB::first('SELECT * FROM time_entries WHERE user_id=? AND is_running=1 ORDER BY id DESC LIMIT 1', [$uid]);
-      if ($run) {
-        $hb = strtotime($run['last_heartbeat_at'] ?: $run['started_at']);
-        $seen = max($hb, $alive ? min($now, (int) strtotime($alive)) : 0);
-        if (TimeService::stale($run, $from ?? ($alive ? $seen : $now))) { TimeService::stop($uid, null, 'stale', true); }
-        elseif (strtotime($run['started_at']) < $mid && $seen >= $mid) { self::split($uid, $run, $seen); } }
+      [$do, $seen] = $need($run);
+      if ($do === 'stale') { TimeService::stop($uid, null, 'stale', true); }
+      elseif ($do === 'split') { self::split($uid, $run, $seen); }
       foreach (DB::all('SELECT * FROM attendance WHERE user_id=? AND clock_out IS NULL AND clock_in IS NOT NULL AND work_date<?', [$uid, $today]) as $r) {
         if (DB::value('SELECT 1 FROM time_entries WHERE user_id=? AND is_running=1 AND started_at<? LIMIT 1', [$uid, date('Y-m-d', strtotime($r['work_date'].' +1 day')).' 00:00:00'])) { continue; }
         AttendanceService::autoCloseRow($r);
-        Audit::log('attendance.auto_close', 'attendance', (int) $r['id'], ['reason' => 'day over'], $uid); } }); }
+        Audit::log('attendance.auto_close', 'attendance', (int) $r['id'], ['reason' => 'day over'], $uid); } });
+    return true; }
 
   /** Midnight while tracking: end the entry and the day at 00:00 and continue on the same project/task in the new day, up to $seen. */
   private static function split(int $uid, array $run, int $seen): void {

@@ -699,4 +699,18 @@ return [
     $st = json_decode(http('GET', '/time/status')->body(), true);
     assert_true($st['running']['device'] === 'Office PC' && $st['running']['here'] === null, 'web: device shown, no here: '.json_encode($st['running'] ?? null));
     Settings::set('attendance.screenshots_enabled', '0'); },
+  'settling a healthy running entry changes nothing and takes no user lock; a stale one is stopped' => function () {
+    ['emp' => $emp, 'a' => $a] = trk_fixture(); $now = date('Y-m-d H:i:s');
+    DB::query('DELETE FROM time_entries WHERE user_id=?', [$emp]); DB::query('DELETE FROM attendance WHERE user_id=?', [$emp]);
+    assert_true(!Tracker::settle($emp), 'nothing running');
+    $id = DB::insert('time_entries', ['user_id' => $emp, 'project_id' => $a, 'started_at' => $now, 'last_heartbeat_at' => $now, 'is_running' => 1, 'status' => 'draft', 'source' => 'desktop', 'created_at' => $now]);
+    $row = DB::find('time_entries', $id);
+    assert_true(!Tracker::settle($emp) && !Tracker::settle($emp, $now, time()), 'healthy');
+    assert_eq($row, DB::find('time_entries', $id), 'untouched');
+    DB::insert('attendance', ['user_id' => $emp, 'work_date' => date('Y-m-d', strtotime('-1 day')), 'clock_in' => date('Y-m-d 09:00:00', strtotime('-1 day')), 'status' => 'present']);
+    assert_true(Tracker::settle($emp), 'an open earlier day is looked at');
+    assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM attendance WHERE user_id=? AND clock_out IS NULL AND work_date<?', [$emp, date('Y-m-d')]), 'and closed');
+    DB::update('time_entries', ['started_at' => date('Y-m-d H:i:s', time() - 3600), 'last_heartbeat_at' => date('Y-m-d H:i:s', time() - 1800), 'created_at' => date('Y-m-d H:i:s', time() - 3600)], 'id=?', [$id]);
+    assert_true(Tracker::settle($emp), 'stale'); assert_eq(0, (int) DB::value('SELECT is_running FROM time_entries WHERE id=?', [$id]), 'stopped');
+    DB::query('DELETE FROM time_entries WHERE user_id=?', [$emp]); DB::query('DELETE FROM attendance WHERE user_id=?', [$emp]); },
 ];

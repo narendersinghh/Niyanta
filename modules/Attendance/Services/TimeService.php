@@ -236,8 +236,7 @@ final class TimeService {
       if ($end - $live > $cap) {
         $span = max(1, max(0, $active) + max(0, $idle)); $to = max($hb, $live + $cap); $f = max(0.0, min(1.0, ($to - ($end - $span)) / $span));
         $active = (int) round(max(0, $active) * $f); $idle = (int) round(max(0, $idle) * $f); $end = $to; $cut = true; }
-      Tracker::settle($uid, date('Y-m-d H:i:s', $end), $end - max(0, $active) - max(0, $idle));
-      $e = DB::first('SELECT * FROM time_entries WHERE user_id=? AND is_running=1 ORDER BY id DESC LIMIT 1', [$uid]);
+      if (Tracker::settle($uid, date('Y-m-d H:i:s', $end), $end - max(0, $active) - max(0, $idle))) { $e = DB::first('SELECT * FROM time_entries WHERE user_id=? AND is_running=1 ORDER BY id DESC LIMIT 1', [$uid]); }
       if (!$e) { return null; }
       $last = strtotime($e['last_heartbeat_at'] ?: $e['started_at']);
       $since = max(0, $end - $last) + 5 + max(1, (int) \Core\Settings::get('attendance.idle_minutes', 5)) * 60;
