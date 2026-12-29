@@ -156,8 +156,7 @@
 .board .kdrop{flex:1;min-height:150px;display:flex;flex-direction:column;gap:8px;border-radius:14px;transition:background .15s}
 .board .kcol.over{outline:0}
 .board .kcol.over .kdrop{background:color-mix(in srgb,var(--sc) 10%,transparent)}
-.kcard{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px 12px 12px 16px;border-radius:14px;box-shadow:0 1px 2px rgba(23,22,46,.06);transition:box-shadow .15s,transform .15s}
-.kcard::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--pc,var(--border))}
+.kcard{position:relative;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;box-shadow:0 1px 2px rgba(23,22,46,.06);transition:box-shadow .15s,transform .15s}
 .kcard:hover{box-shadow:0 12px 24px -14px rgba(23,22,46,.35)}
 .kcard.locked{cursor:default}
 .kcard.saving{opacity:.6;pointer-events:none}
@@ -208,7 +207,6 @@ select.status-select{width:auto;padding:5px 30px 5px 12px;border-radius:99px;fon
 .ms-meta .progress{flex:1;min-width:120px}
 .cr-list{display:grid;gap:12px}
 .cr-item{padding:16px 18px;border-radius:18px;border:1px solid var(--border);background:var(--surface);display:grid;gap:10px}
-.cr-item.st-pending{border-left:4px solid var(--lemon)}
 .cr-item form{margin:0}
 .cr-impact{display:flex;gap:.5rem;flex-wrap:wrap}
 .cr-impact span{display:inline-flex;align-items:center;gap:.35rem;font-size:.8rem;font-weight:650;padding:5px 11px;border-radius:12px;background:var(--surface-2)}

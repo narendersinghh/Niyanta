@@ -26,8 +26,8 @@
 .ai-hist-menu[hidden]{display:none}
 .ai-hist-title{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:700;padding:6px 10px 4px}
 .ai-hist-item{display:flex;align-items:center;border-radius:10px}
-.ai-hist-item:hover,.ai-hist-item.on{background:var(--surface-2)}
-.ai-hist-item.on{box-shadow:inset 3px 0 0 var(--lav)}
+.ai-hist-item:hover{background:var(--surface-2)}
+.ai-hist-item.on{background:var(--lav-s)}
 .ai-hist-open{flex:1;min-width:0;text-align:left;background:none;border:0;padding:8px 10px;cursor:pointer;color:var(--text);font:inherit}
 .ai-hist-open b{display:block;font-size:.85rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ai-hist-open small{color:var(--muted);font-size:.72rem}

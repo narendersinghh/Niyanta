@@ -46,7 +46,7 @@ $pendingRows = array_values(array_filter($p['items'], static fn ($r) => $r['stat
   <ul class="lv-list" aria-label="Leave requests">
     <?php foreach ($p['items'] as $r): $id = (int) $r['id']; [$bt, $bw] = $balLine($r); $ov = $overlaps[$id] ?? []; $hist = $history[$id] ?? []; $edits = array_values(array_filter($hist, static fn ($h) => $h['action'] === 'edit')); $last = $edits ? end($edits) : null;
       $data = LC::dialogData($r, $r['status'] === 'pending' ? $bt : ''); $detail = url(LC::url($id)); $cxl = $r['status'] === 'approved' && $r['cancel_requested_at']; ?>
-    <li class="lv-item<?= $r['status'] === 'pending' ? ' is-pending' : '' ?><?= $cxl ? ' is-cxl' : '' ?>">
+    <li class="lv-item">
       <?php if ($r['status'] === 'pending'): ?><label class="lv-pick"><input type="checkbox" name="ids[]" value="<?= $id ?>" form="lv-bulk" data-lv-pick><span class="sr">Select request of <?= e($r['name']) ?></span></label><?php else: ?><span class="lv-pick" aria-hidden="true"></span><?php endif ?>
       <div class="lv-who"><?= avatar($r['name'], $r['avatar']) ?><div class="lv-wt"><a class="b lv-name" href="<?= e($detail) ?>"><?= e($r['name']) ?></a><div class="xs muted truncate"><?= e(trim(($r['designation'] ?? '').($r['department'] ? ' · '.$r['department'] : ''), ' ·') ?: 'Employee') ?></div><div class="xs muted" title="<?= e(fdatetime($r['created_at'])) ?>"><?= $r['created_by'] && (int) $r['created_by'] !== (int) $r['user_id'] ? 'Booked by an approver' : 'Applied' ?> <?= e(fdate($r['created_at'], 'd M')) ?>, <?= e(ago($r['created_at'])) ?></div></div></div>
       <div class="lv-what">

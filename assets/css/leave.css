@@ -101,8 +101,6 @@ dialog.lv-modal[open]{display:flex;flex-direction:column}
 .lv-item{display:grid;grid-template-columns:auto minmax(170px,230px) 1fr auto;gap:14px;align-items:start;padding:14px 6px 14px 12px;border-top:1px solid var(--border)}
 .lv-mine .lv-item{grid-template-columns:1fr auto}
 .lv-item:first-child{border-top:0}
-.lv-item.is-pending{box-shadow:inset 3px 0 0 var(--lemon)}
-.lv-item.is-cxl{box-shadow:inset 3px 0 0 var(--peach)}
 .lv-pick{padding-top:10px}
 .lv-pick input{width:18px;height:18px;accent-color:var(--primary)}
 .lv-who{display:flex;gap:10px;align-items:flex-start;min-width:0}
