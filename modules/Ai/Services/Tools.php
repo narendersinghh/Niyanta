@@ -320,7 +320,7 @@ final class Tools {
     return ['query' => $q, 'count' => count($rows), 'people' => array_map(static fn ($r) => ['name' => $r['name'], 'designation' => $r['designation'], 'department' => $r['department'], 'manager' => $r['manager'], 'email' => $r['email']] + ($full ? ['employee_code' => $r['employee_code'], 'status' => $r['status'], 'joined_on' => $r['joined_on'], 'url' => '/hr/employees/'.$r['id']] : []), $rows)]; }
 
   private static function t_projects_overview(array $u, array $a): array {
-    $st = (string) ($a['status'] ?? 'open');
+    $st = self::str($a, 'status') ?: 'open';
     [$page, $limit, $off] = self::paging($a);
     $p = [];
     $w = ' WHERE 1=1'.Scope::where(Scope::projectIds($u), 'p.id', $p);
@@ -390,7 +390,7 @@ final class Tools {
     $p = [];
     $fin = Scope::can('crm.finance.view', $u);
     $w = ' FROM clients c WHERE 1=1'.self::clientWhere($u, 'c.id', $p);
-    $st = (string) ($a['status'] ?? 'all');
+    $st = self::str($a, 'status') ?: 'all';
     if (in_array($st, ['lead', 'active', 'on_hold', 'inactive'], true)) { $w .= ' AND c.status=?'; $p[] = $st; }
     [$page, $limit, $off] = self::paging($a);
     $total = (int) DB::value('SELECT COUNT(*)'.$w, $p);
@@ -414,7 +414,7 @@ final class Tools {
   private static function t_invoices(array $u, array $a): array {
     $p = [];
     $sql = 'SELECT i.id, i.number, i.title, i.issue_date, i.due_date, i.status, i.currency, i.total, i.amount_paid, COALESCE(NULLIF(c.company,\'\'), c.name) AS client FROM invoices i JOIN clients c ON c.id=i.client_id WHERE 1=1'.self::clientWhere($u, 'i.client_id', $p);
-    $st = (string) ($a['status'] ?? 'all');
+    $st = self::str($a, 'status') ?: 'all';
     if ($st === 'unpaid') { $sql .= " AND i.status IN ('sent','partial','overdue')"; }
     elseif (in_array($st, ['draft', 'sent', 'partial', 'paid', 'overdue', 'cancelled'], true)) { $sql .= ' AND i.status=?'; $p[] = $st; }
     if (($cl = self::str($a, 'client', 100)) !== '') { $sql .= ' AND (c.name LIKE ? OR c.company LIKE ?)'; $l = '%'.DB::like($cl).'%'; array_push($p, $l, $l); }
@@ -432,7 +432,7 @@ final class Tools {
   private static function t_quotations(array $u, array $a): array {
     $p = [];
     $sql = 'SELECT q.id, q.number, q.title, q.issue_date, q.valid_until, q.status, q.currency, q.total, COALESCE(NULLIF(c.company,\'\'), c.name) AS client FROM quotations q JOIN clients c ON c.id=q.client_id WHERE 1=1'.self::clientWhere($u, 'q.client_id', $p);
-    $st = (string) ($a['status'] ?? 'all');
+    $st = self::str($a, 'status') ?: 'all';
     if (in_array($st, ['draft', 'sent', 'accepted', 'rejected', 'expired'], true)) { $sql .= ' AND q.status=?'; $p[] = $st; }
     if (($cl = self::str($a, 'client', 100)) !== '') { $sql .= ' AND (c.name LIKE ? OR c.company LIKE ?)'; $l = '%'.DB::like($cl).'%'; array_push($p, $l, $l); }
     $rows = DB::all($sql.' ORDER BY q.issue_date DESC, q.id DESC LIMIT 30', $p);
