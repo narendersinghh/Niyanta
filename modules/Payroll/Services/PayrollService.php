@@ -80,6 +80,31 @@ final class PayrollService {
   public const OT_RATES = ['1' => '1x hourly rate', '1.5' => '1.5x hourly rate', '2' => '2x hourly rate', 'manual' => 'Manual multiplier'];
 
   /** Flexible hours mode (setting payroll.flex_mode): monthly (default), weekly or daily (no flexibility). */
+  /** Short days: [hours one day may miss and still count as full, short days in a row that may be rounded up (0 = no limit)] for a period starting $from. Used from payroll.day_gap_from (December 2026) on. */
+  public static function dayGap(string $from): array {
+    if (substr($from, 0, 7) < (string) (Settings::get('payroll.day_gap_from', '2026-12') ?: '2026-12')) { return [0.0, 0]; }
+    $n = static fn (string $k, int $def, int $max): int => ($v = Settings::get($k, $def)) === null || $v === '' ? $def : max(0, min($max, (int) $v));
+    return [$n('payroll.day_gap_minutes', 30, 480) / 60, $n('payroll.day_gap_days', 2, 31)]; }
+
+  /** "Up to 30 min, 2 days in a row" or "Off". */
+  public static function dayGapLabel(string $from): string { [$g, $n] = self::dayGap($from); return $g > 0 ? 'Up to '.(int) round($g * 60).' min'.($n ? ', '.$n.' day'.($n === 1 ? '' : 's').' in a row' : '') : 'Off'; }
+
+  /**
+   * Hours that make short days full (pure): a day worked at most $gap hours less than expected counts as a full day. Of short days in a row only the
+   * first $max are rounded up, the real hours count from the next one until a full day. Days off, leave and days without any time neither count nor
+   * end the row. [Y-m-d => hours added].
+   */
+  public static function dayRounding(array $expected, array $worked, float $gap, int $max): array {
+    $out = []; $row = 0;
+    if ($gap <= 0) { return $out; }
+    foreach ($expected as $d => $x) {
+      $w = (float) ($worked[$d] ?? 0);
+      if (!$x || $w <= 0) { continue; }
+      $miss = $x - $w;
+      if ($miss < 0.0005) { $row = 0; continue; }
+      if ((!$max || ++$row <= $max) && $miss <= $gap + 0.0005) { $out[$d] = $miss; } }
+    return $out; }
+
   /** Company grace time in minutes (setting payroll.grace_minutes, 0 = off). */
   public static function graceDefault(): int { $v = Settings::get('payroll.grace_minutes', 90); return $v === null || $v === '' ? 90 : max(0, min(1440, (int) $v)); }
 
@@ -187,27 +212,31 @@ final class PayrollService {
   /**
    * Payable and overtime hours from expected and worked hours per date (pure). The cap depends on the flexible hours mode:
    * monthly: min(worked, expected) over the whole period; weekly: per ISO week (clipped to the period) min(worked, expected)
-   * summed; daily: per day min(worked, expected) summed. Overtime = the hours above the cap at the same granularity.
+   * summed; daily: per day min(worked, expected) summed, and time on days without expected hours (day off, holiday, leave) fills hours missing on
+   * other days. Overtime = the hours above the cap at the same granularity. 'rounded' = missing hours that short days ($gap from dayGap()) make up;
+   * they are not part of 'payable' and never become overtime.
    * Dates with a null expectation (outside employment) and worked dates outside the plan are ignored.
    */
-  public static function payable(array $expected, array $worked, string $mode): array {
-    $b = [];
+  public static function payable(array $expected, array $worked, string $mode, array $gap = [0.0, 0]): array {
+    $b = []; $off = 0.0; $up = self::dayRounding($expected, $worked, ...$gap);
     foreach ($expected as $d => $x) {
       if ($x === null) { continue; }
       $k = match ($mode) { 'daily' => $d, 'weekly' => date('o-W', strtotime($d)), default => 'm' };
       $b[$k]['e'] = ($b[$k]['e'] ?? 0.0) + (float) $x;
-      $b[$k]['w'] = ($b[$k]['w'] ?? 0.0) + (float) ($worked[$d] ?? 0.0); }
-    $r = ['expected' => 0.0, 'worked' => 0.0, 'payable' => 0.0, 'overtime' => 0.0];
-    foreach ($b as $v) { $r['expected'] += $v['e']; $r['worked'] += $v['w']; $r['payable'] += min($v['w'], $v['e']); $r['overtime'] += max(0.0, $v['w'] - $v['e']); }
+      $b[$k]['w'] = ($b[$k]['w'] ?? 0.0) + (float) ($worked[$d] ?? 0.0); $b[$k]['u'] = ($b[$k]['u'] ?? 0.0) + ($up[$d] ?? 0.0);
+      if ((float) $x <= 0) { $off += (float) ($worked[$d] ?? 0.0); } }
+    $r = ['expected' => 0.0, 'worked' => 0.0, 'payable' => 0.0, 'overtime' => 0.0, 'rounded' => 0.0];
+    foreach ($b as $v) { $r['expected'] += $v['e']; $r['worked'] += $v['w']; $r['payable'] += min($v['w'], $v['e']); $r['overtime'] += max(0.0, $v['w'] - $v['e']); $r['rounded'] += min($v['u'], max(0.0, $v['e'] - $v['w'])); }
+    if ($mode === 'daily' && $off > 0) { $fill = min($off, max(0.0, $r['expected'] - $r['payable'])); $r['payable'] += $fill; $r['overtime'] -= $fill; $r['rounded'] = min($r['rounded'], max(0.0, $r['expected'] - $r['payable'])); }
     return array_map(static fn ($v) => round($v, 2), $r) + ['mode' => isset(self::FLEX[$mode]) ? $mode : 'monthly']; }
 
   /** Hours breakdown of each user for compute(): plan + worked hours + flex mode + overtime setting. */
   public static function hoursBreakdown(array $userIds, string $from, string $to): array {
     $plan = self::hoursPlan($userIds, $from, $to);
     $byDay = self::approvedHoursByDay(array_keys($plan), $from, $to);
-    $mode = self::flexMode(); $ot = self::overtimeMultiplier();
+    $mode = self::flexMode(); $ot = self::overtimeMultiplier(); $gap = self::dayGap($from);
     $out = [];
-    foreach ($plan as $u => $p) { $out[$u] = self::payable($p['days'], $byDay[$u] ?? [], $mode) + ['expected_full' => $p['expected_full'], 'scheduled_full' => $p['scheduled_full'], 'scheduled_in' => $p['scheduled_in'], 'ot_multiplier' => $ot]; }
+    foreach ($plan as $u => $p) { $out[$u] = self::payable($p['days'], $byDay[$u] ?? [], $mode, $gap) + ['expected_full' => $p['expected_full'], 'scheduled_full' => $p['scheduled_full'], 'scheduled_in' => $p['scheduled_in'], 'ot_multiplier' => $ot]; }
     return $out; }
 
   /** Hours per working day of each user (their HR schedule, else the company setting). */
@@ -282,9 +311,9 @@ final class PayrollService {
       $paid = $rate > 0 ? round($workingDays * $base / $rate, 1) : 0.0; }
     else { $paid = max(0.0, round($workingDays - $unpaid, 1)); $base = $workingDays > 0 ? round($rate * $paid / $workingDays, 2) : 0.0; }
     if ($mult && $ot > 0 && $hr) { $otPay = round($ot * $hr * $mult, 2); }
-    $cov = $tracked ? round((float) ($hx['covered'] ?? 0), 2) : 0.0; $reg = $tracked ? round((float) ($hx['regularised'] ?? 0), 2) : 0.0;
-    $extra = ($reg > 0 ? ' + '.$h($reg).' h grace time' : '').($cov > 0 ? ' + '.$h($cov).' h paid leave' : '');
-    $earn = [['name' => $hourly ? 'Base pay ('.$h($tracked ? (float) $hx['payable'] : $hours).' h)' : ($tracked ? ($extra !== '' ? 'Basic pay ('.$h((float) $hx['payable'] - $cov - $reg).' h tracked'.$extra.' of '.$h((float) $hx['expected']).' h)' : 'Basic pay ('.$h((float) $hx['payable']).' of '.$h((float) $hx['expected']).' h tracked)') : 'Basic pay'), 'amount' => $base, 'code' => 'base']];
+    $cov = $tracked ? round((float) ($hx['covered'] ?? 0), 2) : 0.0; $reg = $tracked ? round((float) ($hx['regularised'] ?? 0), 2) : 0.0; $up = $tracked ? round((float) ($hx['topped'] ?? 0), 2) : 0.0;
+    $extra = ($up > 0 ? ' + '.$h($up).' h for short days' : '').($reg > 0 ? ' + '.$h($reg).' h grace time' : '').($cov > 0 ? ' + '.$h($cov).' h paid leave' : '');
+    $earn = [['name' => $hourly ? 'Base pay ('.$h($tracked ? (float) $hx['payable'] : $hours).' h)' : ($tracked ? ($extra !== '' ? 'Basic pay ('.$h((float) $hx['payable'] - $cov - $reg - $up).' h tracked'.$extra.' of '.$h((float) $hx['expected']).' h)' : 'Basic pay ('.$h((float) $hx['payable']).' of '.$h((float) $hx['expected']).' h tracked)') : 'Basic pay'), 'amount' => $base, 'code' => 'base']];
     if ($otPay > 0) { $earn[] = ['name' => 'Overtime ('.$h($ot).' h × '.self::multLabel($mult).')', 'amount' => $otPay, 'code' => 'overtime']; }
     $ded = [];
     $allow = 0.0; $totalDed = 0.0;
@@ -300,7 +329,7 @@ final class PayrollService {
     $totalDed = round($totalDed, 2);
     return ['pay_type' => $comp['pay_type'], 'rate' => $rate, 'working_days' => $workingDays, 'paid_days' => $hourly ? 0.0 : $paid, 'unpaid_leave_days' => $hourly ? 0.0 : $unpaid,
       'worked_hours' => $hourly || $tracked ? round($hours, 2) : 0.0, 'expected_hours' => $tracked ? round((float) $hx['expected'], 2) : null, 'payable_hours' => $tracked ? round((float) $hx['payable'], 2) : null,
-      'covered_hours' => $cov, 'regularised_hours' => $reg, 'overtime_hours' => round($ot, 2), 'overtime_pay' => $otPay, 'hour_rate' => $hr === null ? null : round($hr, 4), 'flex_mode' => $tracked ? ($hx['mode'] ?? 'monthly') : null,
+      'covered_hours' => $cov, 'regularised_hours' => $reg, 'rounded_hours' => $up, 'overtime_hours' => round($ot, 2), 'overtime_pay' => $otPay, 'hour_rate' => $hr === null ? null : round($hr, 4), 'flex_mode' => $tracked ? ($hx['mode'] ?? 'monthly') : null,
       'missing_pay' => $tracked && !$hourly ? max(0.0, round($rate - $base, 2)) : 0.0, 'base_pay' => $base, 'earnings' => $earn, 'deductions' => $ded, 'reimbursement_total' => $reimb, 'gross' => $gross, 'total_deductions' => $totalDed,
       'net' => max(0.0, round($gross - $totalDed, 2)), 'flagged' => $totalDed > $gross]; }
 
@@ -336,7 +365,9 @@ final class PayrollService {
     if ($hx !== null) {
       if (isset($ov['payable'])) { $hx['payable'] = round(max(0.0, (float) $ov['payable']), 2); }
       if (isset($ov['overtime'])) { $hx['overtime'] = round(max(0.0, (float) $ov['overtime']), 2); }
-      $hx['covered'] = 0.0; $hx['regularised'] = 0.0;
+      $hx['covered'] = 0.0; $hx['regularised'] = 0.0; $hx['topped'] = 0.0;
+      /* short days counted as full days (see dayRounding()), before grace time and paid leave */
+      if (!$hourly && !isset($ov['payable']) && ($r = round((float) ($hx['rounded'] ?? 0), 2)) > 0) { $hx['topped'] = $r; $hx['payable'] = round((float) $hx['payable'] + $r, 2); }
       /* grace time: up to calc['grace'] hours of a monthly shortage count as worked, before paid leave covers the rest; not when HR set the payable hours */
       if (!$hourly && !isset($ov['payable']) && ($g = (float) ($calc['grace'] ?? 0)) > 0) {
         $r = round(min($g, max(0.0, (float) $hx['expected'] - (float) $hx['payable'])), 2);

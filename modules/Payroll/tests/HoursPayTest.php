@@ -33,7 +33,7 @@ return [
     $w = PayrollService::payable($exp, $worked, 'weekly');
     assert_eq(54.0, $w['payable'], 'week 1: 49 worked, 44 expected; week 2: 10 of 16'); assert_eq(5.0, $w['overtime']);
     $d = PayrollService::payable($exp, $worked, 'daily');
-    assert_eq(50.0, $d['payable'], 'per day: 8+6+8+8+8+4+0+8+0'); assert_eq(9.0, $d['overtime'], '4 (Mon) + 3 (Sunday off) + 2 (next Mon)');
+    assert_eq(53.0, $d['payable'], 'per day: 8+6+8+8+8+4+0+8+0, and the 3 h of the Sunday fill missing hours'); assert_eq(6.0, $d['overtime'], '4 (Mon) + 2 (next Mon)');
     $split = PayrollService::payable(['2036-09-29' => 8, '2036-09-30' => 8], ['2036-09-29' => 10, '2036-09-30' => 8], 'weekly');
     assert_eq(16.0, $split['payable'], 'a week cut by month end is capped at the expected hours of its days in the month'); assert_eq(2.0, $split['overtime']); },
 

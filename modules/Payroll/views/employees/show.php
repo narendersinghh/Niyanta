@@ -51,7 +51,7 @@ $num = static fn ($v) => rtrim(rtrim(number_format((float) $v, 2), '0'), '.');
         <div class="pay-line"><span>Pay basis</span><span><?= $current['pay_type'] === 'hourly' ? 'Hourly rate × hours' : ($hl ? 'Salary from tracked time' : 'Monthly salary by days') ?></span></div>
         <?php if ($hl): ?>
         <div class="pay-line"><span>Flexible hours</span><span><?= e(PayrollService::FLEX_SHORT[$est['flex_mode']] ?? '') ?></span></div>
-        <?php if ($current['pay_type'] === 'monthly'): ?><div class="pay-line"><span>Grace time</span><span><?= e(PayrollService::graceLabel($grace)) ?></span></div><?php endif ?>
+        <?php if ($current['pay_type'] === 'monthly'): ?><div class="pay-line"><span>Short days</span><span><?= e(PayrollService::dayGapLabel(date('Y-m-01'))) ?></span></div><div class="pay-line"><span>Grace time</span><span><?= e(PayrollService::graceLabel($grace)) ?></span></div><?php endif ?>
         <div class="pay-line"><span>Extra hours</span><span><?= e(($m = PayrollService::overtimeMultiplier()) ? 'Paid at '.PayrollService::multLabel($m) : PayrollService::EXTRA_SHORT[PayrollService::extraMode()]) ?></span></div>
         <div class="pay-line"><span>Expected hours</span><span><?= e($hn($est['expected_hours'])) ?></span></div>
         <div class="pay-line"><span><?= $current['pay_type'] === 'hourly' ? 'Hourly rate' : 'Hourly rate this month' ?></span><span><?= e(money(round((float) $est['hour_rate'], 2))) ?></span></div>

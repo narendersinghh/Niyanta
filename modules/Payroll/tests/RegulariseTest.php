@@ -4,6 +4,28 @@ use Modules\Payroll\Services\PayrollService;
 
 /** Grace time: up to N minutes of a monthly shortage count as worked (company setting, 90 by default; per salary revision: custom or off). */
 return [
+  'short days: a day short by up to the gap is a full day, only the first two of a row; days off do not end the row, a full day does' => function () {
+    $e = ['2036-09-01' => 7, '2036-09-02' => 7, '2036-09-03' => 7, '2036-09-04' => 7, '2036-09-05' => 7, '2036-09-06' => 0, '2036-09-07' => 0, '2036-09-08' => 7, '2036-09-09' => 7];
+    $r = static fn (array $w, float $g = 0.5, int $n = 2) => array_map(static fn ($x) => round($x, 2), PayrollService::dayRounding($e, array_combine(array_slice(array_keys($e), 0, count($w)), $w), $g, $n));
+    assert_eq(['2036-09-01' => 0.5], $r([6.5]), '6.5 of 7 is a full day'); assert_eq([], $r([6.4]), 'more than 30 minutes short'); assert_eq([], $r([6.5], 0.0), 'off');
+    assert_eq(['2036-09-01' => 0.5, '2036-09-02' => 0.25], $r([6.5, 6.75, 6.5, 6.5]), 'the third and fourth in a row are not rounded');
+    assert_eq(['2036-09-01' => 0.5, '2036-09-02' => 0.5, '2036-09-04' => 0.5], $r([6.5, 6.5, 7, 6.5]), 'a full day starts a new row');
+    assert_eq(['2036-09-04' => 0.5, '2036-09-05' => 0.5], $r([7, 7, 7, 6.5, 6.5, 3, 0, 6.5, 6.5]), 'a weekend, also a worked one, does not end the row');
+    assert_eq(4, count($r([6.5, 6.5, 6.5, 6.5], 0.5, 0)), '0 = no limit'); assert_eq(1, count($r([5, 6.5, 6.5])), 'a much shorter day is part of the row'); assert_eq(1, count($r([0, 0, 0, 6.5])), 'days without time are not'); },
+
+  'short days: they fill missing hours only, never extra hours; payslip, employee override and months before the rule' => function () {
+    $e = ['2036-09-01' => 7, '2036-09-02' => 7, '2036-09-03' => 7];
+    $x = PayrollService::payable($e, ['2036-09-01' => 6.5, '2036-09-02' => 7, '2036-09-03' => 7], 'monthly', [0.5, 2]); assert_eq([20.5, 0.5, 0.0], [$x['payable'], $x['rounded'], $x['overtime']]);
+    $x = PayrollService::payable($e, ['2036-09-01' => 6.5, '2036-09-02' => 9, '2036-09-03' => 7], 'monthly', [0.5, 2]); assert_eq([21.0, 0.0, 1.5], [$x['payable'], $x['rounded'], $x['overtime']], 'the longer day makes it up, the rest is real extra time');
+    $x = PayrollService::payable($e + ['2036-09-07' => 0], ['2036-09-01' => 6.5, '2036-09-02' => 7, '2036-09-03' => 4, '2036-09-07' => 3], 'daily', [0.5, 2]); assert_eq([20.5, 0.5, 0.0], [$x['payable'], $x['rounded'], $x['overtime']], 'daily: Sunday time counts, then the short day');
+    $c = static fn (string $t) => ['comp' => ['pay_type' => $t, 'amount' => 2100], 'wd' => 3, 'unpaid' => 0, 'hours' => 19.0, 'components' => [], 'reimb' => 0, 'grace' => 0.5, 'hx' => ['expected' => 21.0, 'worked' => 19.0, 'payable' => 19.0, 'overtime' => 0.0, 'rounded' => 1.0, 'mode' => 'monthly']];
+    $s = PayrollService::computeSlip($c('monthly')); assert_eq([20.5, 1.0, 0.5, 2050.0], [(float) $s['payable_hours'], (float) $s['rounded_hours'], (float) $s['regularised_hours'], (float) $s['base_pay']], 'short days, then grace time');
+    assert_true(str_contains($s['earnings'][0]['name'], '19 h tracked + 1 h for short days + 0.5 h grace time of 21 h'), $s['earnings'][0]['name']);
+    assert_eq(19.0, (float) PayrollService::computeSlip($c('hourly'))['payable_hours'], 'hourly pay: real hours'); assert_eq(18.0, (float) PayrollService::computeSlip($c('monthly'), ['hours' => ['payable' => 18.0]])['payable_hours'], 'HR override wins');
+    assert_eq([0.0, 0], PayrollService::dayGap('2026-11-01'), 'not before December 2026'); assert_eq([0.5, 2], PayrollService::dayGap('2026-12-01'), 'default');
+    Settings::set('payroll.day_gap_minutes', '20'); Settings::set('payroll.day_gap_days', '3'); assert_eq('Up to 20 min, 3 days in a row', PayrollService::dayGapLabel('2026-12-01'));
+    Settings::set('payroll.day_gap_minutes', '0'); assert_eq('Off', PayrollService::dayGapLabel('2026-12-01')); Settings::set('payroll.day_gap_minutes', ''); Settings::set('payroll.day_gap_days', ''); },
+
   'regularise: a shortage within the limit is paid in full, a bigger one is reduced by the limit, paid leave covers the rest' => function () {
     $hx = static fn (float $p) => ['expected' => 160.0, 'worked' => $p, 'payable' => $p, 'overtime' => 0.0, 'mode' => 'monthly'];
     $calc = static fn (float $p, float $g) => ['comp' => ['pay_type' => 'monthly', 'amount' => 16000], 'wd' => 20, 'unpaid' => 0, 'hours' => $p, 'components' => [], 'reimb' => 0, 'hx' => $hx($p), 'grace' => $g];

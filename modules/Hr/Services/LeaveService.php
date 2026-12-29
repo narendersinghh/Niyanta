@@ -515,7 +515,7 @@ final class LeaveService {
     return $commit ? DB::transaction($fn) : $fn(); }
 
   /**
-   * Flexible hours: settle a past month (Y-m) for people payroll does not settle (no monthly salary set). Hours still missing after grace time are
+   * Flexible hours: settle a past month (Y-m) for people payroll does not settle (no monthly salary set). Hours still missing after short days are rounded up and grace time are
    * taken from the shortage-cover type in half days, up to the balance, whether or not leave was requested; hours made up on other days (a
    * Sunday, longer days) cost nothing. People who never tracked time are skipped. Months before hr.leave.auto_shortage_from (when the rule
    * started) and months settled after flexible hours were switched off only charge flexible leave taken (or what was charged already).
@@ -541,10 +541,10 @@ final class LeaveService {
     $pay = array_merge($pay, array_map('intval', DB::column("SELECT s.user_id FROM payslips s JOIN payroll_runs r ON r.id=s.run_id WHERE r.period_month=? AND s.pay_type='monthly'", [$from])));
     if (!($all = array_values(array_diff($all, $pay)))) { return []; }
     $plan = $P::hoursPlan($all, $from, $to); $worked = $P::approvedHoursByDay($all, $from, $to); $hpd = $P::hoursPerDay($all); $grace = $P::graceSettings($all);
-    $mode = $P::flexMode() === 'weekly' ? 'weekly' : 'monthly'; $out = [];
+    $mode = $P::flexMode() === 'weekly' ? 'weekly' : 'monthly'; $gap = $P::dayGap($from); $out = [];
     foreach ($all as $u) {
-      $x = $P::payable($plan[$u]['days'] ?? [], $worked[$u] ?? [], $mode); $h = (float) ($hpd[$u] ?? self::companyHours()); $before = $had[$u] ?? 0.0;
-      $short = round(max(0.0, $x['expected'] - $x['payable'] - $P::graceMinutes($grace[$u] ?? null) / 60), 2);
+      $x = $P::payable($plan[$u]['days'] ?? [], $worked[$u] ?? [], $mode, $gap); $h = (float) ($hpd[$u] ?? self::companyHours()); $before = $had[$u] ?? 0.0;
+      $short = round(max(0.0, $x['expected'] - $x['payable'] - $x['rounded'] - $P::graceMinutes($grace[$u] ?? null) / 60), 2);
       $cap = isset($track[$u]) ? $short : min($short, max($taken[$u] ?? 0.0, $flex && !$auto ? 0.0 : $before) * $h);
       $days = self::shortageCover($u, $ym, $cap, $h, false)['days'];
       if (abs($days - $before) < 0.001) { continue; }

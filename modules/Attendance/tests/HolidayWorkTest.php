@@ -42,6 +42,18 @@ return [
     assert_eq('holiday', A::month($u, $ym)['days'][$f['d']]['status'], 'a holiday again'); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM attendance WHERE user_id=?', [$f['man']]));
     http('POST', '/time/entries', ['user_id' => $f['man'], 'date' => $f['other'], 'start_time' => '09:00', 'duration' => '7:00']); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM attendance WHERE user_id=?', [$f['man']]), 'other days are as before'); },
 
+  'time logged by hand on a Sunday or an approved leave day is a worked day in attendance and counts in full; an ordinary day shows its hours too' => function () {
+    $f = hw_fx(); $id = make_user('employee', 'sun@holunit.test', ['joined_on' => '2020-01-01', 'name' => 'Suna Holunit']); $u = DB::first('SELECT * FROM users WHERE id=?', [$id]);
+    $sun = date('Y-m-d', strtotime($f['d'].' -3 days')); $lv = $f['other']; $day = date('Y-m-d', strtotime($f['d'].' +2 days')); $t = (int) DB::value('SELECT id FROM leave_types WHERE active=1 AND paid=1 ORDER BY id LIMIT 1');
+    DB::insert('leave_requests', ['user_id' => $id, 'leave_type_id' => $t, 'start_date' => $lv, 'end_date' => $lv, 'days' => 1, 'half_day' => 0, 'flex' => 1, 'reason' => 'x', 'status' => 'approved', 'created_at' => date('Y-m-d H:i:s')]);
+    $log = static fn (string $d) => http('POST', '/time/entries', ['user_id' => $id, 'date' => $d, 'start_time' => '09:00', 'duration' => '5:00', 'billable' => '0']);
+    $at = static fn (string $d): array => array_intersect_key(A::month($u, substr($d, 0, 7))['days'][$d], ['status' => 1, 'worked' => 1]);
+    assert_eq('weekend', $at($sun)['status']); assert_eq('leave', $at($lv)['status']); foreach ([$sun, $lv, $day] as $d) { $log($d); }
+    foreach ([$sun, $lv, $day] as $d) { assert_eq(['status' => 'present', 'worked' => 18000], $at($d), $d); assert_eq([$d => 5.0], PayrollService::approvedHoursByDay([$id], $d, $d)[$id], 'counts'); }
+    assert_eq(['Worked on a day off', 'Worked on a leave day'], DB::column('SELECT note FROM attendance WHERE user_id=? ORDER BY work_date', [$id]));
+    foreach (DB::column('SELECT id FROM time_entries WHERE user_id=?', [$id]) as $e) { http('POST', "/time/entries/$e/delete"); }
+    assert_eq(['weekend', 'leave', 'absent'], [$at($sun)['status'], $at($lv)['status'], $at($day)['status']], 'as before without the time'); },
+
   'flexible hours: holiday work above the expected hours becomes extra hours' => function () {
     $f = hw_fx(); $ym = date('Y-m', strtotime('first day of last month')); $h = $ym.'-02'; $was = Settings::get('payroll.extra_hours');
     $id = DB::insert('holidays', ['holiday_date' => $h, 'name' => 'Holunit Extra', 'optional' => 0]); LeaveService::flush(); Settings::set('payroll.extra_hours', 'leave');
