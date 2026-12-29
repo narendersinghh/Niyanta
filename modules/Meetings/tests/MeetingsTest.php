@@ -392,7 +392,7 @@ return [
     assert_eq('inbox not configured', Inbox::run()); },
 
   'few action items: steps kept, related ones merged, never more than the limit, old summaries still read' => function () {
-    $j = static fn (array $items) => Summarizer::decode(json_encode(['overview' => 'x', 'action_items' => $items]))['action_items'];
+    $j = static fn (array $items) => Summarizer::decode(json_encode(['overview' => 'x', 'decisions' => [], 'client_requests' => [], 'open_questions' => [], 'next_meeting' => '', 'action_items' => $items]))['action_items'];
     $a = $j([['text' => 'Finish the homepage', 'steps' => ['Share the draft', '', 'Fix the banner', 'finish the homepage'], 'owner' => 'Maya', 'due' => '2026-11-20'], 'Send the invoice', ['task' => 'TBD'], ['text' => 'Follow up']]);
     assert_eq([['Finish the homepage', ['Share the draft', 'Fix the banner']], ['Send the invoice', []]], array_map(static fn ($x) => [$x['text'], $x['steps']], $a), 'steps read, empty and vague ones dropped');
     $a = $j([['text' => 'Update homepage banner', 'owner' => 'Maya', 'due' => '2026-11-22'], ['text' => 'Update the homepage banner', 'owner' => 'Maya', 'due' => '2026-11-20'], ['text' => 'Update homepage banner', 'owner' => 'Kiran']]);
@@ -558,4 +558,42 @@ return [
     assert_true(str_starts_with((string) DB::value("SELECT value FROM settings WHERE `key`='meetings.imap_password'"), 'enc:'), 'IMAP password stored encrypted');
     assert_true(Inbox::configured());
     Settings::setMany(['meetings.imap_host' => '', 'meetings.imap_password' => null]); },
+
+  'sent twice or from an old page: dismiss, cancel and action items never undo or repeat what happened; dates half typed are refused' => function () {
+    $f = mt_fx(); mt_ai(false); act_as($f['mgr']); $now = date('Y-m-d H:i:s');
+    $sum = json_encode(['overview' => 'x', 'decisions' => [], 'client_requests' => [], 'open_questions' => [], 'next_meeting' => '', 'action_items' => [['text' => 'Write the twice test plan', 'steps' => [], 'owner' => '', 'due' => '']]]);
+    $t = DB::insert('meeting_transcripts', ['owner_id' => $f['mgr'], 'source' => 'paste', 'title' => 'Twice', 'transcript' => 'Notes twice', 'chars' => 11, 'client_id' => $f['c'], 'project_id' => $f['orbit'], 'reasons' => '[]', 'participants' => '[]', 'status' => 'to_sort', 'summary_status' => 'done', 'summary' => $sum, 'created_at' => $now]);
+    $st = static fn () => DB::value('SELECT status FROM meeting_transcripts WHERE id=?', [$t]);
+    http('POST', '/meetings/'.$t.'/dismiss'); assert_eq('dismissed', $st()); assert_true(str_contains((string) http('GET', '/meetings/'.$t)->body(), 'Back to To sort'), 'can be undone');
+    http('POST', '/meetings/'.$t.'/dismiss'); assert_eq('to_sort', $st());
+    $a = MeetingService::createLog(DB::find('meeting_transcripts', $t)); http('POST', '/meetings/'.$t.'/dismiss'); assert_eq('linked', $st(), 'a logged meeting is not dismissed');
+    $in = ['items' => [['on' => '1', 'kind' => 'task', 'title' => 'Write the twice test plan', 'due' => '2026-02-31']]];
+    http('POST', '/meetings/'.$t.'/actions', $in); http('POST', '/meetings/'.$t.'/actions', $in);
+    assert_eq([['due_date' => null]], DB::all("SELECT due_date FROM tasks WHERE title='Write the twice test plan'"), 'one task, no impossible date');
+    $ev = ['title' => 'Cancel twice', 'occurred_at' => date('Y-m-d\TH:i', strtotime('+2 days')), 'client_id' => $f['c'], 'project_id' => $f['orbit']];
+    http('POST', '/meetings/new', $ev); $id = (int) DB::value("SELECT id FROM client_activities WHERE title='Cancel twice'"); $ms = static fn () => DB::value('SELECT meeting_status FROM client_activities WHERE id=?', [$id]) ?? '';
+    foreach ([1, 2] as $x) { http('POST', '/meetings/event/'.$id.'/cancel', ['do' => 'cancel']); assert_eq('cancelled', $ms(), 'cancel '.$x); }
+    foreach ([1, 2] as $x) { http('POST', '/meetings/event/'.$id.'/cancel', ['do' => 'restore']); assert_true($ms() !== 'cancelled', 'restore '.$x); }
+    $n = (int) DB::value('SELECT COUNT(*) FROM client_activities');
+    foreach (['0026-11-20T10:00', '20266-11-20T10:00'] as $d) { http('POST', '/meetings/new', ['title' => 'Bad year', 'occurred_at' => $d] + $ev); } assert_eq($n, (int) DB::value('SELECT COUNT(*) FROM client_activities')); },
+
+  'uploading notes again: a dismissed copy is logged when a client is chosen now; a colleague\'s private copy is not opened' => function () {
+    $f = mt_fx(); mt_ai(false); act_as($f['mgr']);
+    $text = "Maya Meetunit: The lighthouse launch plan is ready for the second upload.\nPriya Sharma: Great, send the lighthouse numbers tomorrow please.";
+    http('POST', '/meetings/upload', ['mt_text' => $text, 'title' => 'Lighthouse']); $id = (int) DB::value("SELECT id FROM meeting_transcripts WHERE title='Lighthouse'");
+    assert_true($id > 0); DB::update('meeting_transcripts', ['status' => 'dismissed'], 'id=?', [$id]);
+    http('POST', '/meetings/upload', ['mt_text' => $text, 'title' => 'Lighthouse', 'client_id' => $f['c2']]);
+    assert_eq(['linked', $f['c2']], array_values(DB::first('SELECT status, client_id FROM meeting_transcripts WHERE id=?', [$id])));
+    $own = "Olga Meetunit: The private windmill notes stay with me until they are sorted.\nOlga Meetunit: Nothing else to add about the windmill.";
+    act_as($f['outsider']); http('POST', '/meetings/upload', ['mt_text' => $own, 'title' => 'Windmill']); $id = (int) DB::value("SELECT id FROM meeting_transcripts WHERE title='Windmill'");
+    act_as($f['mate']); $to = (string) (http('POST', '/meetings/upload', ['mt_text' => $own, 'title' => 'Windmill'])->headers()['Location'] ?? '');
+    assert_true($to !== '' && !str_contains($to, '/meetings/'.$id), 'not a page that answers 404: '.$to); },
+
+  'summaries stopped by the AI budget are retried by themselves once there is budget again' => function () {
+    $f = mt_fx(); mt_ai(true); act_as($f['mgr']); DB::query("UPDATE meeting_transcripts SET summary_status='skipped' WHERE summary_status='new'");
+    $r = MeetingService::ingest(['title' => 'Budget stop', 'text' => 'Maya Meetunit: We decided to wait for the budget of next month.', 'participants' => []], ['source' => 'paste', 'owner_id' => $f['mgr'], 'user' => mt_user($f['mgr'])]);
+    DB::insert('ai_usage', ['provider' => 'mock', 'model' => 'x', 'feature' => 'chat', 'input_tokens' => 500, 'output_tokens' => 0, 'status' => 'ok', 'created_at' => date('Y-m-d H:i:s')]); Settings::set('ai.monthly_token_budget', '100');
+    $st = static fn () => DB::value('SELECT summary_status FROM meeting_transcripts WHERE id=?', [$r['id']]);
+    Summarizer::runQueue(); assert_eq('failed', $st()); Summarizer::runQueue(); assert_eq('failed', $st(), 'still no budget');
+    Settings::set('ai.monthly_token_budget', '0'); Summarizer::runQueue(); assert_eq('done', $st()); },
 ];

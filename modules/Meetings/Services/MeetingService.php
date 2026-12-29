@@ -84,7 +84,7 @@ final class MeetingService {
     if ($hash) { DB::query('INSERT IGNORE INTO meeting_hashes (hash, transcript_id) VALUES (?,?)', [$hash, $old['id']]); }
     $t = DB::find('meeting_transcripts', (int) $old['id']);
     if (!$t['activity_id'] && !empty($meta['activity_id'])) { self::link($t, (int) $meta['activity_id']); }
-    elseif (!$t['activity_id'] && $t['status'] === 'to_sort' && (!empty($meta['project_id']) || !empty($meta['client_id'])) && (!empty($meta['confirmed']) || !empty($meta['auto']))) {
+    elseif (!$t['activity_id'] && ($t['status'] === 'to_sort' || !empty($meta['confirmed'])) && (!empty($meta['project_id']) || !empty($meta['client_id'])) && (!empty($meta['confirmed']) || !empty($meta['auto']))) { /* a dismissed copy is logged when a person chooses the client now */
       $det = Detector::detect(['user' => $meta['user'] ?? null, 'project_id' => $meta['project_id'] ?? null, 'client_id' => $meta['client_id'] ?? null, 'title' => $t['title'], 'text' => (string) $t['transcript']]);
       if ($det['client_id'] || $det['project_id']) { DB::update('meeting_transcripts', ['client_id' => $det['client_id'], 'project_id' => $det['project_id'], 'confidence' => $det['confidence'], 'reasons' => json_encode($det['reasons'])], 'id=?', [$t['id']]); self::createLog(DB::find('meeting_transcripts', (int) $t['id'])); } }
     $t = DB::find('meeting_transcripts', (int) $old['id']);

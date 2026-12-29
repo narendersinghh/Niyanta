@@ -56,10 +56,11 @@ final class Schedule {
     $title = trim((string) ($in['title'] ?? ''));
     $e = [];
     if ($title === '') { $e['title'] = 'Give the meeting a title, e.g. Weekly sync or Design review.'; }
-    $at = strtotime((string) ($in['occurred_at'] ?? ''));
+    $time = static fn ($v): ?int => is_string($v) && ($x = strtotime($v)) && date('Y', $x) >= 2000 && date('Y', $x) < 2100 ? $x : null; /* the year half typed (0026, 20266) is not a date */
+    $at = $time($in['occurred_at'] ?? null);
     if (!$at) { $e['occurred_at'] = 'Choose the date and time.'; }
     $dur = (int) ($in['duration_min'] ?? 30); if (!isset(self::DURATIONS[$dur])) { $dur = 30; }
-    $fu = trim((string) ($in['follow_up_at'] ?? '')); $fut = $fu !== '' ? strtotime($fu) : null;
+    $fu = trim((string) ($in['follow_up_at'] ?? '')); $fut = $fu !== '' ? $time($fu) : null;
     if ($fu !== '' && !$fut) { $e['follow_up_at'] = 'Enter a valid follow-up date.'; }
     if (mb_strlen((string) ($in['body'] ?? '')) > 5000) { $e['body'] = 'Keep the agenda under 5000 characters.'; }
     $link = trim((string) ($in['join_url'] ?? '')); $url = $link !== '' ? GoogleCalendar::link($link) : null;
@@ -117,9 +118,9 @@ final class Schedule {
   public static function update(int $id, array $d, array $u): array {
     $old = self::find($id) ?? throw new ValidationException(['title' => 'Meeting not found.']);
     $before = array_map('intval', DB::column('SELECT user_id FROM meeting_attendees WHERE activity_id=? AND user_id IS NOT NULL', [$id]));
-    DB::transaction(static function () use ($id, $d): void {
+    DB::transaction(static function () use ($id, $d, $old): void {
       DB::update('client_activities', ['title' => $d['title'], 'body' => $d['body'], 'occurred_at' => $d['occurred_at'], 'ends_at' => $d['ends_at'], 'follow_up_at' => $d['follow_up_at'], 'project_id' => $d['project_id'] ?: null, 'client_id' => $d['client_id'] ?: null], 'id=?', [$id]);
-      if (!$d['follow_up_at']) { DB::update('client_activities', ['follow_up_done' => 0], 'id=?', [$id]); }
+      if ($d['follow_up_at'] !== $old['follow_up_at']) { DB::update('client_activities', ['follow_up_done' => 0], 'id=?', [$id]); } /* a new follow-up date is open again */
       self::syncAttendees($id, $d['users'] ?? [], $d['contacts'] ?? [], $d['client_id'] ?: null);
       self::plan($id, $d); });
     $a = self::find($id);

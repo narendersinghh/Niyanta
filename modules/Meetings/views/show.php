@@ -11,6 +11,7 @@ $canMake = $canEdit && ($taskOk || $todoOk); $open = count(array_diff_key($items
 $made = static fn (array $d) => '<a href="'.e(url($d[0] === 'task' ? '/tasks/'.(int) $d[1] : '/todos')).'">'; /* [kind, id, title (newer entries)] */
 $before = array_filter($actions, 'is_string', ARRAY_FILTER_USE_KEY);
 $head = $canDelete ? '<form method="post" action="'.e(url('/meetings/'.$id.'/delete')).'" data-confirm="Delete this transcript? The meeting log and its summary stay.">'.csrf_field().'<button class="btn ghost">'.icon('trash', 'sm').' Delete transcript</button></form>' : '';
+if ($canEdit && $t['status'] === 'dismissed') { $head = '<form method="post" action="'.e(url('/meetings/'.$id.'/dismiss')).'">'.csrf_field().'<button class="btn">'.icon('refresh', 'sm').' Back to To sort</button></form>'.$head; }
 if ($logUrl) { $head = '<a class="btn primary" href="'.e(url($logUrl)).'">'.icon('activity', 'sm').' Open the log</a>'.$head; }
 ?>
 <div class="mt">

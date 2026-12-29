@@ -67,7 +67,7 @@ elseif ($canEdit && !$cancelled && !$a['transcript_id']) { $head .= '<a class="b
 <?= partial('meetings::partials/new_meeting', ['ctx' => ['return' => 'event'], 'form' => $form, 'm' => $a, 'people' => $people]) ?>
 <dialog class="modal" id="mt-cancel" aria-labelledby="mt-cancel-t">
   <div class="modal-head"><h3 id="mt-cancel-t"><?= $cancelled ? 'Restore meeting' : 'Cancel meeting' ?></h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
-  <form class="modal-body form" method="post" action="<?= e(url('/meetings/event/'.$id.'/cancel')) ?>"><?= csrf_field() ?>
+  <form class="modal-body form" method="post" action="<?= e(url('/meetings/event/'.$id.'/cancel')) ?>"><?= csrf_field() ?><input type="hidden" name="do" value="<?= $cancelled ? 'restore' : 'cancel' ?>">
     <p class="small muted mb0"><?= $cancelled ? 'The meeting is planned again and attendees are told.' : 'The meeting stays here marked as cancelled. Team attendees are told'.($a['google_event_id'] ? ' and it is removed from Google Calendar' : '').'.' ?></p>
     <div class="field"><label for="mt-cancel-note">Note to attendees</label><input id="mt-cancel-note" type="text" name="note" maxlength="500" placeholder="Optional, e.g. Client asked to move it to next week"></div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Back</button><button class="btn <?= $cancelled ? 'primary' : 'danger' ?>"><?= icon($cancelled ? 'refresh' : 'x', 'sm') ?> <?= $cancelled ? 'Restore meeting' : 'Cancel meeting' ?></button></div>

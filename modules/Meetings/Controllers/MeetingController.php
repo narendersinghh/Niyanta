@@ -101,6 +101,7 @@ final class MeetingController extends Controller {
     $doc = Attach::fromRequest($this->request, $u) ?? throw new ValidationException(['mt_text' => 'Paste notes, choose a file or pick a Fireflies meeting.']);
     $r = MeetingService::upload($u, $doc, $this->request->all());
     if (isset($r['logged'])) { $this->flash('This meeting is already logged as "'.$r['logged']['title'].'". Opened it instead.', 'info'); return $this->redirect('/meetings/'.$r['logged']['transcript_id']); }
+    if ($r['duplicate'] && !MA::canSee($u, DB::find('meeting_transcripts', $r['id']))) { $this->flash('A colleague already added the notes of this meeting. Yours were merged with that copy.', 'info'); return $this->toList(); }
     $this->flash($r['duplicate'] ? 'Merged with the copy of this meeting that arrived earlier.' : ($r['created_log'] ? 'Meeting logged.' : 'Saved to To sort: pick the client and project.'));
     return $this->redirect('/meetings/'.$r['id']); }
 
@@ -129,6 +130,7 @@ final class MeetingController extends Controller {
 
   public function dismiss(int $id): Response {
     $t = $this->editable($id);
+    if (!in_array($t['status'], ['to_sort', 'dismissed'], true)) { $this->flash('These notes are already in a meeting log.', 'info'); return $this->toList(); } /* sorted meanwhile, e.g. from an old page */
     DB::update('meeting_transcripts', ['status' => $t['status'] === 'dismissed' ? 'to_sort' : 'dismissed', 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     Audit::log('meetings.transcript.dismiss', 'meeting', $id);
     $this->flash($t['status'] === 'dismissed' ? 'Back in To sort.' : 'Dismissed. You still find it under Meetings.');
@@ -161,15 +163,18 @@ final class MeetingController extends Controller {
     $pick = $this->request->arr('items');
     if (!$pick) { throw new ValidationException(['items' => 'Tick at least one action item.']); }
     $pid = $t['project_id'] ? (int) $t['project_id'] : null;
-    $now = date('Y-m-d H:i:s'); $made = ['task' => 0, 'todo' => 0];
+    $now = date('Y-m-d H:i:s'); $made = [];
     $jobs = [];
     foreach ($pick as $i => $row) {
       $i = (int) $i;
       if (!isset($items[$i]) || isset($done[$i]) || !is_array($row) || empty($row['on'])) { continue; }
       $jobs[] = ['of' => [$i], 'kind' => ($row['kind'] ?? 'task') === 'todo' ? 'todo' : 'task', 'who' => (int) ($row['assignee'] ?? 0) ?: null, 'text' => trim((string) ($row['title'] ?? '')) ?: $items[$i]['text'],
-        'steps' => array_values(array_filter((array) ($items[$i]['steps'] ?? []), 'is_string')), 'owner' => (string) ($items[$i]['owner'] ?? ''), 'due' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($row['due'] ?? '')) ? (string) $row['due'] : '']; }
+        'steps' => array_values(array_filter((array) ($items[$i]['steps'] ?? []), 'is_string')), 'owner' => (string) ($items[$i]['owner'] ?? ''), 'due' => preg_match('/^(20\d\d)-(\d\d)-(\d\d)$/', is_string($row['due'] ?? null) ? $row['due'] : '', $dm) && checkdate((int) $dm[2], (int) $dm[3], (int) $dm[1]) ? $row['due'] : '']; }
     if (count($jobs) > 1 && $this->request->str('one') !== '') { $jobs = [['of' => array_merge(...array_column($jobs, 'of'))] + Summarizer::combine($jobs) + $jobs[0]]; }
     DB::transaction(function () use ($jobs, &$done, $pid, $u, $now, &$made, $t) {
+      $made = ['task' => 0, 'todo' => 0];
+      $done = json_decode((string) DB::value('SELECT actions FROM meeting_transcripts WHERE id=? FOR UPDATE', [$t['id']]), true) ?: []; /* sent twice: the second request sees what the first one made */
+      $jobs = array_filter($jobs, static fn ($j) => !array_intersect($j['of'], array_keys($done)));
       foreach ($jobs as $j) {
         $kind = $j['kind']; $who = $j['who']; $due = $j['due'] ?: null; $title = mb_substr($j['text'], 0, 255);
         $desc = ($j['steps'] ? "Steps:\n- ".implode("\n- ", $j['steps'])."\n\n" : '').'From the meeting "'.$t['title'].'"'.($t['meeting_at'] ? ' on '.fdate($t['meeting_at']) : '').'. '.url('/meetings/'.$t['id']);
