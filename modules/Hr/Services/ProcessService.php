@@ -332,11 +332,13 @@ final class ProcessService {
     $ctx = $up ?? ['user_id' => $req['user_id'], 'task_id' => $req['task_id'], 'company_doc_id' => null];
     if (!self::canModerateUpload($ctx + ['company_doc_id' => null])) { throw new HttpException(403, 'You cannot decide this request.'); }
     if (!in_array($decision, ['approve', 'reject'], true)) { throw new ValidationException(['decision' => 'Choose approve or reject.']); }
-    if ($decision === 'approve') {
-      if ($up) { self::deleteUpload($up, 'request', $note); }
-      DB::update('hr_delete_requests', ['status' => 'approved', 'decided_by' => self::me(), 'decided_at' => self::now(), 'decision_note' => $note !== '' ? mb_substr($note, 0, 500) : 'Deleted'], 'id=?', [(int) $req['id']]); }
-    else {
-      DB::update('hr_delete_requests', ['status' => 'rejected', 'decided_by' => self::me(), 'decided_at' => self::now(), 'decision_note' => $note !== '' ? mb_substr($note, 0, 500) : null], 'id=?', [(int) $req['id']]); }
+    $yes = $decision === 'approve';
+    DB::transaction(static function () use ($req, $up, $yes, $note): void {
+      /* only the first of two people deciding at the same moment gets the row */
+      if (!DB::update('hr_delete_requests', ['status' => $yes ? 'approved' : 'rejected', 'decided_by' => self::me(), 'decided_at' => self::now(), 'decision_note' => $note !== '' ? mb_substr($note, 0, 500) : ($yes ? 'Deleted' : null)], "id=? AND status='pending'", [(int) $req['id']])) {
+        $now = DB::find('hr_delete_requests', (int) $req['id']) ?? $req;
+        throw \Core\AlreadyDone::by('deletion request', $now['status'], $now['decided_by'] ?? null, $now['decided_at'] ?? null); }
+      if ($yes && $up) { self::deleteUpload($up, 'request', $note); } });
     Audit::log('hr.upload.delete_request.'.($decision === 'approve' ? 'approve' : 'reject'), 'employee', (int) $req['user_id'], ['request_id' => (int) $req['id'], 'file' => $req['file_name'], 'note' => $note ?: null]);
     [, $url] = $up ? self::uploadContext($up) : ['', '/hr/me'];
     Notify::user((int) $req['requested_by'], $decision === 'approve' ? 'File deleted: '.$req['file_name'] : 'Deletion request declined: '.$req['file_name'], $decision === 'approve' ? 'HR deleted the file as you asked. You can upload the right one now.' : 'HR kept the file.'.($note !== '' ? ' Note: '.$note : ''), $url, false, 'trash'); }
