@@ -103,6 +103,14 @@ return [
     assert_eq($before, DB::value("SELECT GROUP_CONCAT(name ORDER BY id) FROM roles"), 'data restored');
     assert_true(!is_file(NY_ROOT.'/storage/maintenance.flag'), 'maintenance off');
     foreach (DB::all("SELECT * FROM backups WHERE note='unit' OR note LIKE 'Safety backup before restoring%'") as $x) { BackupService::delete($x); } },
+  'restoring a backup made before an update brings the database back to what this version needs' => function () {
+    $b = BackupService::create('database', 'unit'); $f = NY_ROOT.'/modules/Admin/migrations/2099_01_01_000001_unit.php'; if (!is_dir(dirname($f))) { mkdir(dirname($f)); }
+    file_put_contents($f, "<?php return ['up' => ['CREATE TABLE unit_new (id INT PRIMARY KEY)', 'ALTER TABLE roles ADD unit_col INT NULL']];");
+    try {
+      \Core\Migrator::migrate(); DB::query('INSERT INTO unit_new VALUES (1)'); $r = BackupService::restore($b);
+      assert_true($r['ok'], 'restore ok: '.($r['error'] ?? '')); assert_eq([], \Core\Migrator::pending(), 'nothing left to run'); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM unit_new')); DB::value('SELECT unit_col FROM roles LIMIT 1');
+      assert_true(str_contains((string) DB::value('SELECT @@sql_mode'), 'STRICT_TRANS_TABLES'), 'strict mode is back'); }
+    finally { @unlink($f); DB::query('DROP TABLE IF EXISTS unit_new'); try { DB::query('ALTER TABLE roles DROP COLUMN unit_col'); } catch (\Throwable) {} DB::delete('migrations', "migration='2099_01_01_000001_unit'"); foreach (DB::all("SELECT * FROM backups WHERE note='unit' OR note LIKE 'Safety backup before restoring%'") as $x) { BackupService::delete($x); } } },
   'an interrupted backup is cleaned up after a day, a running one is left alone' => function () {
     $mk = static fn (string $at) => DB::insert('backups', ['filename' => 'niyanta-full-cut'.md5($at).'.zip', 'type' => 'full', 'status' => 'running', 'created_at' => $at]);
     $old = $mk(date('Y-m-d H:i:s', strtotime('-2 days'))); $new = $mk(date('Y-m-d H:i:s')); $p = BackupService::path(DB::find('backups', $old)); $sql = str_replace(['-full-', '.zip'], ['-db-', '.sql.gz'], $p);
