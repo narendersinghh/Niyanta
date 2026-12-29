@@ -355,15 +355,17 @@ final class TimeService {
    */
   public static function addManual(array $actor, array $owner, array $d): array {
     $uid = (int) $owner['id']; $other = $uid !== (int) $actor['id'];
-    $row = self::manualData($owner, $d);
-    self::checkOpen($uid, $row['started_at'], $other);
-    $day = substr($row['started_at'], 0, 10);
-    $status = $other ? 'approved' : ManualTime::status($uid, $day, (int) $row['duration_seconds']);
-    $id = DB::transaction(static function () use ($uid, $row, $status, $day): int {
+    /* checked under the person's lock: a form sent twice at once finds the first entry and is refused as an overlap */
+    [$id, $row, $day, $status] = DB::transaction(static function () use ($uid, $owner, $d, $other): array {
+      AttendanceService::lock($uid);
+      $row = self::manualData($owner, $d);
+      self::checkOpen($uid, $row['started_at'], $other);
+      $day = substr($row['started_at'], 0, 10);
+      $status = $other ? 'approved' : ManualTime::status($uid, $day, (int) $row['duration_seconds']);
       $id = DB::insert('time_entries', $row + ['user_id' => $uid, 'source' => 'manual', 'status' => $status, 'created_at' => date('Y-m-d H:i:s')]);
       Timesheets::sync($uid, self::weekStart($day));
       AttendanceService::resync($uid, $day);
-      return $id; });
+      return [$id, $row, $day, $status]; });
     Audit::log('time.manual_create', 'time_entry', $id, ['duration' => $row['duration_seconds']] + ($other ? ['for' => $uid] : []) + ($status === 'pending' ? ['pending' => true] : []));
     if ($status === 'pending') { ManualTime::ask($owner, $id, $row); return ['id' => $id, 'status' => $status, 'message' => 'Time entry added ('.hours($row['duration_seconds']).') and sent for approval. '.ManualTime::note($uid, $day)]; }
     if ($other) { \Core\Notify::user($uid, 'Time added by '.$actor['name'], hours($row['duration_seconds']).' was added to your timesheet for '.fdate($day).'.', '/time/daily?date='.$day, false, 'clock'); }

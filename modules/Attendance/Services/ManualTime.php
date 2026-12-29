@@ -61,11 +61,13 @@ final class ManualTime {
     $pid = $e['project_id'] ? (int) $e['project_id'] : ($e['task_id'] ? (int) DB::value('SELECT project_id FROM tasks WHERE id=?', [$e['task_id']]) : 0);
     return $pid && (int) DB::value('SELECT manager_id FROM projects WHERE id=?', [$pid]) === (int) $u['id']; }
 
+  private static function waiting(array $e): void { if ($e['status'] !== 'pending') { throw \Core\AlreadyDone::by('time entry', $e['status'] === 'rejected' ? 'rejected' : 'approved', $e['reviewed_by'] ?? null, $e['reviewed_at'] ?? null); } }
+
   /** Approve ($to 'approved') or reject ($to 'rejected', reason required) a pending manual entry; the owner is told. */
   public static function decide(array $by, int $id, string $to, ?string $note = null): array {
     if (!in_array($to, ['approved', 'rejected'], true)) { throw new \DomainException('Choose approve or reject.'); }
     $e = DB::first('SELECT * FROM time_entries WHERE id=? LIMIT 1', [$id]) ?? throw new \DomainException('Time entry not found.');
-    if ($e['status'] !== 'pending') { throw \Core\AlreadyDone::by('time entry', $e['status'] === 'rejected' ? 'rejected' : 'approved', $e['reviewed_by'] ?? null, $e['reviewed_at'] ?? null); }
+    self::waiting($e);
     if (!self::canDecide($by, $e)) { Audit::log('access.denied', 'time_entry', $id, ['area' => 'time.manual_approval'], (int) $by['id']); throw new \DomainException('You cannot approve this time entry.'); }
     $d = substr($e['started_at'], 0, 10);
     if (Timesheets::payrollLocked($d)) { throw new \DomainException('Payroll for that month is finalized, so its time can no longer change.'); }
@@ -73,6 +75,8 @@ final class ManualTime {
     if ($to === 'rejected' && $note === '') { throw new \DomainException('Add a reason so the employee knows why.'); }
     $uid = (int) $e['user_id'];
     DB::transaction(static function () use ($id, $to, $note, $by, $uid, $d): void {
+      AttendanceService::lock($uid);
+      self::waiting(DB::first('SELECT * FROM time_entries WHERE id=? FOR UPDATE', [$id]) ?? throw new \DomainException('Time entry not found.')); /* two approvers at once: the first one decides */
       DB::update('time_entries', ['status' => $to, 'review_note' => $note !== '' ? mb_substr($note, 0, 500) : null, 'reviewed_by' => (int) $by['id'], 'reviewed_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
       Timesheets::sync($uid, TimeService::weekStart($d));
       AttendanceService::resync($uid, $d); });

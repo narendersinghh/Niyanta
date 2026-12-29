@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Attendance\Controllers;
 use Core\{Audit, DB, Response};
-use Modules\Attendance\Services\{DesktopApp, DesktopInstall, EntryReview, ManualTime, Monitoring, Timesheets, Tracker, TimeService as T};
+use Modules\Attendance\Services\{AttendanceService, DesktopApp, DesktopInstall, EntryReview, ManualTime, Monitoring, Timesheets, Tracker, TimeService as T};
 
 /**
  * Time Tracking page (read-only live status, desktop app downloads, week entries), manual corrections, monitoring consent
@@ -65,19 +65,21 @@ final class TimeController extends BaseController {
     $d = $this->validate($this->entryRules());
     $owner = $this->owner((int) $e['user_id']);
     return $this->act(static function () use ($u, $owner, $d, $e, $id): string {
-      $row = T::manualData($owner, $d, $id);
       $uid = (int) $owner['id']; $other = $uid !== (int) $u['id'];
-      if ($other || T::weekStart(substr($row['started_at'], 0, 10)) !== T::weekStart(substr($e['started_at'], 0, 10))) { self::checkOpen($uid, $row['started_at'], $other); }
-      if ($e['source'] !== 'manual' && ($row['started_at'] !== $e['started_at'] || $row['ended_at'] !== $e['ended_at'])) { $row['source'] = 'manual'; }
-      if ($e['source'] !== 'manual' && ($row['started_at'] === $e['started_at'] && $row['ended_at'] === $e['ended_at'])) { $row['duration_seconds'] = (int) $e['duration_seconds']; }
-      /* manual time edited by its owner: over the monthly limit it waits for approval again */
-      $manual = ($row['source'] ?? $e['source']) === 'manual';
-      $status = !$other && $manual ? ManualTime::status($uid, substr($row['started_at'], 0, 10), (int) $row['duration_seconds'], $id) : ($e['status'] === 'pending' && $manual ? 'pending' : 'approved');
-      if ($status === 'pending') { $row += ['review_note' => null, 'reviewed_by' => null, 'reviewed_at' => null]; }
-      DB::transaction(static function () use ($uid, $row, $e, $id, $status): void {
+      [$row, $status] = DB::transaction(static function () use ($uid, $other, $owner, $d, $e, $id): array {
+        AttendanceService::lock($uid);
+        $row = T::manualData($owner, $d, $id);
+        if ($other || T::weekStart(substr($row['started_at'], 0, 10)) !== T::weekStart(substr($e['started_at'], 0, 10))) { self::checkOpen($uid, $row['started_at'], $other); }
+        if ($e['source'] !== 'manual' && ($row['started_at'] !== $e['started_at'] || $row['ended_at'] !== $e['ended_at'])) { $row['source'] = 'manual'; }
+        if ($e['source'] !== 'manual' && ($row['started_at'] === $e['started_at'] && $row['ended_at'] === $e['ended_at'])) { $row['duration_seconds'] = (int) $e['duration_seconds']; }
+        /* manual time edited by its owner: over the monthly limit it waits for approval again */
+        $manual = ($row['source'] ?? $e['source']) === 'manual';
+        $status = !$other && $manual ? ManualTime::status($uid, substr($row['started_at'], 0, 10), (int) $row['duration_seconds'], $id) : ($e['status'] === 'pending' && $manual ? 'pending' : 'approved');
+        if ($status === 'pending') { $row += ['review_note' => null, 'reviewed_by' => null, 'reviewed_at' => null]; }
         DB::update('time_entries', $row + ['status' => $status], 'id=?', [$id]);
         foreach (array_unique([T::weekStart(substr($e['started_at'], 0, 10)), T::weekStart(substr($row['started_at'], 0, 10))]) as $w) { Timesheets::sync($uid, $w); }
-        foreach (array_unique([substr($e['started_at'], 0, 10), substr($row['started_at'], 0, 10)]) as $dt) { \Modules\Attendance\Services\AttendanceService::resync($uid, $dt); } });
+        foreach (array_unique([substr($e['started_at'], 0, 10), substr($row['started_at'], 0, 10)]) as $dt) { AttendanceService::resync($uid, $dt); }
+        return [$row, $status]; });
       Audit::log('time.entry_update', 'time_entry', $id, ['before' => ['start' => $e['started_at'], 'end' => $e['ended_at'], 'project' => $e['project_id']], 'after' => ['start' => $row['started_at'], 'end' => $row['ended_at'], 'project' => $row['project_id']]] + ($other ? ['for' => $uid] : []));
       if ($status === 'pending') {
         if ($e['status'] !== 'pending') { ManualTime::ask($owner, $id, $row); }
@@ -87,7 +89,7 @@ final class TimeController extends BaseController {
 
   public function deleteEntry(int $id): Response {
     $e = $this->ownEditable($id);
-    DB::transaction(static function () use ($e, $id): void { DB::delete('time_entries', 'id=?', [$id]); Timesheets::sync((int) $e['user_id'], T::weekStart(substr($e['started_at'], 0, 10))); \Modules\Attendance\Services\AttendanceService::resync((int) $e['user_id'], substr($e['started_at'], 0, 10)); });
+    DB::transaction(static function () use ($e, $id): void { DB::delete('time_entries', 'id=?', [$id]); Timesheets::sync((int) $e['user_id'], T::weekStart(substr($e['started_at'], 0, 10))); AttendanceService::resync((int) $e['user_id'], substr($e['started_at'], 0, 10)); });
     Audit::log('time.entry_delete', 'time_entry', $id, ['start' => $e['started_at'], 'duration' => $e['duration_seconds']] + ((int) $e['user_id'] !== $this->uid() ? ['for' => (int) $e['user_id']] : []));
     $this->flash('Time entry deleted.');
     return $this->back(); }

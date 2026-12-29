@@ -68,6 +68,22 @@ return [
     act_as($emp);
     assert_eq('approved', mt_add($d, '17:00', '18:00')['status'] ?? null, 'no limit: approved'); },
 
+  'manual time waiting for approval: rejecting the whole day or the entry keeps the week total in step; the second approver is told it is done' => function () {
+    $mgr = make_user('manager', 'mgr2@mtunit.test'); $emp = make_user('employee', 'wait@mtunit.test', ['manager_id' => $mgr]);
+    Settings::set('attendance.manual_limit_hours', '1');
+    try {
+      $d = date('Y-m-d', strtotime('-1 day')); $ws = TimeService::weekStart($d);
+      $cache = static fn (): int => (int) DB::value('SELECT total_seconds FROM timesheets WHERE user_id=? AND week_start=?', [$emp, $ws]);
+      act_as($emp);
+      mt_add($d, '09:00', '10:00'); $b = mt_add($d, '10:00', '11:00'); $c = mt_add($d, '11:00', '12:00');
+      assert_eq(['pending', 'pending', 3600], [$b['status'], $c['status'], $cache()], 'waiting time is not in the week');
+      \Modules\Attendance\Services\EntryReview::reject(mt_user($mgr), (int) $b['id'], 'Not agreed');
+      assert_eq([Timesheets::summary($emp, $ws)['total'], 7200], [$cache(), $cache()], 'rejected entry shows in the week like any rejected time');
+      assert_throws(\Core\AlreadyDone::class, fn () => ManualTime::decide(mt_user($mgr), (int) $b['id'], 'approved'), 'second approver');
+      \Modules\Attendance\Services\EntryReview::day(mt_user($mgr), $emp, $d, 'rejected', 'Wrong day');
+      assert_eq([Timesheets::summary($emp, $ws)['total'], 10800], [$cache(), $cache()], 'whole day rejected'); }
+    finally { Settings::set('attendance.manual_limit_hours', '0'); } },
+
   'editing only the text of a tracked entry keeps its seconds, source, project and finished task; a changed end keeps the start' => function () {
     ['pid' => $pid] = mt_fixture();
     $emp = make_user('employee', 'keep@mtunit.test', ['name' => 'Zz Manual Keep']); $now = date('Y-m-d H:i:s'); $d = date('Y-m-d', strtotime('-1 day'));
