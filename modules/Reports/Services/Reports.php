@@ -71,12 +71,12 @@ final class Reports {
     foreach (DB::all("SELECT u.id, u.name, u.avatar, u.designation, r.name AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.status='active' AND (".implode(' OR ', $w).')'.($id ? ' AND u.id=?' : '').' ORDER BY u.name', $id ? [$id] : []) as $u) { $rows[(int) $u['id']] = self::roles($u); }
     if (!$rows) { return []; }
     [$own, $oa] = Metrics::own($id); $now = self::now(); $m = []; $time = self::on('time');
-    $work = $pr || self::on('todos'); $teams = []; foreach (self::members($p) as $i => $x) { if ($x['manager_id'] && isset($rows[$x['manager_id']])) { $teams[$x['manager_id']][$i] = $x; } }
+    $work = $pr || self::on('todos'); $teams = []; $all = null; foreach (self::members($p, null, $all) as $i => $x) { if ($x['manager_id'] && isset($rows[$x['manager_id']])) { $teams[$x['manager_id']][$i] = $x; } }
     if ($pr) {
       $m['projects'] = Metrics::projects($p, 'o.uid', "JOIN ($own) o ON o.pid=p.id", $oa); $m['delivery'] = Metrics::delivery($p, 'o.uid', "JOIN ($own) o ON o.pid=p.id", $oa);
       $m['tasks'] = Metrics::tasks($p, 'o.uid', "JOIN ($own) o ON o.pid=t.project_id", $oa);
       if ($time) { $m['team_hours'] = Metrics::hours($p, 'o.uid', "JOIN ($own) o ON o.pid=".self::PID, $oa); } }
-    if ($time) { $m['hours'] = Metrics::hours($p, 'te.user_id', '', [], $id ? 'te.user_id=?' : '1=1', $id ? [$id] : []); }
+    if ($time) { $m['hours'] = $all ?? Metrics::hours($p, 'te.user_id', '', [], $id ? 'te.user_id=?' : '1=1', $id ? [$id] : []); }
     if ($cl) {
       $m['clients'] = DB::pairs("SELECT cm.user_id, COUNT(*) FROM client_managers cm JOIN clients c ON c.id=cm.client_id WHERE c.status<>'inactive'".($id ? ' AND cm.user_id=?' : '').' GROUP BY cm.user_id', $id ? [$id] : []);
       $m['logs'] = Metrics::logs($p, $id); }
@@ -96,8 +96,8 @@ final class Reports {
     unset($r);
     return self::sort($rows); }
 
-  /** Everyone with an active account (super admins only when they have tasks or hours of their own). */
-  public static function members(Period $p, ?int $id = null): array {
+  /** Everyone with an active account (super admins only when they have tasks or hours of their own). $hours gets the tracked time of every person counted, for managers(). */
+  public static function members(Period $p, ?int $id = null, ?array &$hours = null): array {
     $rows = [];
     foreach (DB::all("SELECT u.id, u.name, u.avatar, u.designation, u.department, u.joined_on, u.manager_id, tm.name AS reports_to, r.name AS role, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN users tm ON tm.id=u.manager_id AND tm.status='active' WHERE u.status='active'".($id ? ' AND u.id=?' : '').' ORDER BY u.name', $id ? [$id] : []) as $u) { $rows[(int) $u['id']] = self::roles($u); }
     if (!$rows) { return []; }
@@ -254,7 +254,8 @@ final class Reports {
     if ($tab === 'members') { $d['also'] = self::isManager($id) ? 'managers' : null; }
     if ($tab === 'projects') {
       $d['milestones'] = DB::all('SELECT title, due_date, status, completed_at FROM milestones WHERE project_id=? ORDER BY position, due_date IS NULL, due_date, id', [$id]);
-      if (self::on('time')) { $d['total_seconds'] = (int) (DB::value('SELECT SUM('.\Modules\Attendance\Services\TimeService::secondsSql('te.').') FROM time_entries te LEFT JOIN tasks t ON t.id=te.task_id WHERE te.status NOT IN (\'rejected\',\'pending\') AND (te.project_id=? OR (te.project_id IS NULL AND t.project_id=?))', [$id, $id]) ?? 0); } }
+      if (self::on('time')) { $d['total_seconds'] = (int) (DB::value('SELECT SUM('.\Modules\Attendance\Services\TimeService::secondsSql('te.').") FROM time_entries te WHERE te.status NOT IN ('rejected','pending') AND te.project_id=?", [$id]) ?? 0)
+        + (int) (DB::value('SELECT STRAIGHT_JOIN SUM('.\Modules\Attendance\Services\TimeService::secondsSql('te.').") FROM tasks t JOIN time_entries te ON te.task_id=t.id WHERE t.project_id=? AND te.project_id IS NULL AND te.status NOT IN ('rejected','pending')", [$id]) ?? 0); } }
     if ($tab === 'clients') { $d['log'] = DB::all("SELECT a.type, a.title, a.occurred_at, u.name AS author, p.name AS project FROM client_activities a LEFT JOIN users u ON u.id=a.user_id LEFT JOIN projects p ON p.id=a.project_id WHERE a.client_id=? AND a.type NOT IN ('payment','assignment') AND COALESCE(a.meeting_status,'')<>'cancelled' AND a.occurred_at<=? ORDER BY a.occurred_at DESC, a.id DESC LIMIT 8", [$id, self::now()]); }
     return $d; }
 
