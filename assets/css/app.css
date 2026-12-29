@@ -207,7 +207,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
 .tabs a.active:hover,.tabs button.active:hover{background:var(--primary-2);color:#fff}
 .tabs a:focus-visible,.tabs button:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,transparent);outline-offset:2px}
 .tabs a:not(.active):hover,.tabs button:not(.active):hover{color:var(--text);background:var(--surface-3)}
-.tabs a.active .ic,.tabs button.active .ic{color:inherit}
+.tabs a.active .ic,.tabs button.active .ic,.tabs .active .muted{color:inherit}
 .dark-tabs a.active{background:var(--primary);color:#fff}
 .list{display:flex;flex-direction:column}
 .list-item{display:flex;align-items:center;gap:.8rem;padding:12px 0;border-bottom:1px solid var(--border)}

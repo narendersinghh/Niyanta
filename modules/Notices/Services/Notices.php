@@ -6,7 +6,7 @@ use Modules\Attendance\Services\Team;
 /** Who reads and who writes notices, SOPs and guidelines. People with notices.manage write for everyone, team leads (notices.team) for their own team members. */
 final class Notices {
   /** kind => [one, many, icon, colour, what it is for] */
-  public const KINDS = ['notice' => ['Notice', 'Notices', 'megaphone', 'peach', 'News or something to know now'], 'sop' => ['SOP', 'SOPs', 'clipboard', 'sky', 'Steps to follow for a piece of work'], 'guide' => ['Guideline', 'Guidelines', 'book', 'mint', 'Rules and tips to keep in mind']];
+  public const KINDS = ['notice' => ['Notice', 'Notices', 'megaphone', 'peach', 'News to know now'], 'sop' => ['SOP', 'SOPs', 'clipboard', 'sky', 'Steps to follow at work'], 'guide' => ['Guideline', 'Guidelines', 'book', 'mint', 'Rules and tips to keep in mind']];
 
   public static function manages(?array $u = null): bool { return Gate::allows('notices.manage', $u); }
 
@@ -36,17 +36,19 @@ final class Notices {
     $ids = Gate::allows('notices.team', $u) ? Team::ids((int) $u['id']) : [];
     return $ids ? DB::pairs('SELECT id, name FROM users WHERE id IN '.DB::in($ids).' ORDER BY name', $ids) : []; }
 
-  /** Rows for lists: $where on alias n, newest first, pinned on top; is_new = not opened yet by $uid although meant for them. */
-  public static function listSql(int $uid, string $where): string {
-    return "SELECT n.id, n.kind, n.title, LEFT(n.body_text, 400) AS body_text, n.audience, n.pinned, n.created_by, n.created_at, n.updated_at, a.name AS author, r.read_at,
+  /** [sql, params] for lists: $where on alias n, pinned on top, then the latest; is_new = meant for $uid, written by somebody else and not opened yet. */
+  public static function listSql(int $uid, string $where, array $p): array {
+    [$f, $fp] = self::forSql($uid);
+    return ["SELECT n.id, n.kind, n.title, LEFT(n.body_text, 400) AS body_text, n.audience, n.pinned, n.created_by, n.created_at, n.updated_at, a.name AS author, (r.read_at IS NULL AND (n.created_by IS NULL OR n.created_by<>?) AND $f) AS is_new,
       (SELECT COUNT(*) FROM files f WHERE f.entity_type='notice' AND f.entity_id=n.id) AS files, (SELECT COUNT(*) FROM notice_people c WHERE c.notice_id=n.id) AS people
-      FROM notices n LEFT JOIN users a ON a.id=n.created_by LEFT JOIN notice_reads r ON r.notice_id=n.id AND r.user_id=".$uid." WHERE $where ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC"; }
+      FROM notices n LEFT JOIN users a ON a.id=n.created_by LEFT JOIN notice_reads r ON r.notice_id=n.id AND r.user_id=".$uid." WHERE $where ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC", [$uid, ...$fp, ...$p]]; }
 
   /** Notices of one person for the page of that person, limited to what the viewer may see. */
   public static function ofPerson(int $uid, array $viewer): array {
     [$w, $p] = self::forSql($uid);
     if ($uid !== (int) $viewer['id']) { [$s, $sp] = self::scope($viewer); $w .= ' AND '.$s; $p = [...$p, ...$sp]; }
-    return DB::all(self::listSql($uid, $w).' LIMIT 100', $p); }
+    [$q, $p] = self::listSql($uid, $w, $p);
+    return DB::all($q.' LIMIT 100', $p); }
 
   private static function newSql(int $uid): array {
     [$w, $p] = self::forSql($uid);

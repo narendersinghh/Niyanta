@@ -15,7 +15,7 @@ return [
     $n = DB::find('notices', $id); assert_eq(['<p>Closed <b>all day</b></p>', 'all'], [str_replace(['<strong>', '</strong>'], ['<b>', '</b>'], $n['body_html']), $n['audience']], 'cleaned');
     foreach ([$p['emp'], $p['out'], $p['mgr']] as $u) { assert_eq('New notice: Office closed Friday', DB::value('SELECT title FROM notifications WHERE user_id=? AND url=?', [$u, '/notices/'.$id])); }
     act_as($p['out']); $b = (string) http('GET', '/notices')->body(); assert_true(str_contains($b, 'Office closed Friday') && str_contains($b, '>New<') && !str_contains($b, '/notices/create'));
-    $s = http('GET', '/notices/'.$id); assert_eq(200, $s->status()); assert_true(!str_contains((string) $s->body(), 'Who sees it') && !str_contains((string) $s->body(), '/edit')); assert_eq(1, (int) DB::value('SELECT COUNT(*) FROM notice_reads WHERE notice_id=? AND user_id=?', [$id, $p['out']]));
+    $s = http('GET', '/notices/'.$id); assert_eq(200, $s->status()); assert_true(!str_contains((string) $s->body(), 'Who sees it') && !str_contains((string) $s->body(), "/notices/$id/edit")); assert_eq(1, (int) DB::value('SELECT COUNT(*) FROM notice_reads WHERE notice_id=? AND user_id=?', [$id, $p['out']]));
     foreach ([['GET', '/notices/create'], ['POST', '/notices'], ['GET', "/notices/$id/edit"], ['POST', "/notices/$id"], ['POST', "/notices/$id/delete"]] as [$m, $u]) { assert_eq(403, http($m, $u)->status(), $u); } },
 
   'notices: a manager writes only for the own team and changes only the own ones' => function () {

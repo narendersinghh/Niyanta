@@ -19,7 +19,8 @@ final class NoticeController extends Controller {
     if ($mine) { $w .= ' AND n.created_by=?'; $p[] = $me; }
     $counts = array_map('intval', DB::pairs("SELECT n.kind, COUNT(*) FROM notices n WHERE $w GROUP BY n.kind", $p));
     if (isset(N::KINDS[$kind])) { $w .= ' AND n.kind=?'; $p[] = $kind; } else { $kind = ''; }
-    return $this->view('notices::index', ['title' => 'Notices & guides', 'list' => DB::paginate(N::listSql($me, $w), $p, per_page(20)), 'counts' => $counts, 'kind' => $kind, 'q' => $q, 'mine' => $mine, 'writes' => N::writes(), 'styles' => ['css/notices.css']]); }
+    [$sql, $p] = N::listSql($me, $w, $p);
+    return $this->view('notices::index', ['title' => 'Notices & guides', 'list' => DB::paginate($sql, $p, per_page(20)), 'counts' => $counts, 'kind' => $kind, 'q' => $q, 'mine' => $mine, 'writes' => N::writes(), 'styles' => ['css/notices.css']]); }
 
   public function show(int $id): Response {
     $n = $this->notice($id); $edit = N::canEdit($n); $me = $this->uid(); $to = $edit ? N::recipients($n) : [];
