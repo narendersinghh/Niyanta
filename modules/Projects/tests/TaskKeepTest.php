@@ -35,4 +35,10 @@ return [
     $c = DB::insert('change_requests', ['project_id' => $f['p'], 'title' => 'More pages', 'cost_impact' => 500, 'status' => 'pending', 'created_by' => $f['sa'], 'created_at' => date('Y-m-d H:i:s')]);
     foreach ([1, 2] as $x) { http('POST', '/change-requests/'.$c.'/status', ['status' => 'approved', 'apply' => '1']); }
     assert_eq(1500.0, (float) DB::value('SELECT budget FROM projects WHERE id=?', [$f['p']])); assert_eq('approved', DB::value('SELECT status FROM change_requests WHERE id=?', [$c])); },
+
+  'the client of a project is a link only for people who can open that client' => function () {
+    $f = tk_fx(); $m = make_user('manager', 'link@taskkeep.test'); $now = date('Y-m-d H:i:s'); $c = DB::insert('clients', ['name' => 'Linkcheck Client', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
+    $p = DB::insert('projects', ['name' => 'Linkcheck', 'status' => 'active', 'client_id' => $c, 'manager_id' => $m, 'created_by' => $f['sa'], 'color' => 'lav', 'created_at' => $now, 'updated_at' => $now]);
+    foreach ([[$m, false], [$f['sa'], true]] as [$u, $link]) { act_as($u); ProjectAccess::flush(); assert_eq($link ? 200 : 404, http('GET', '/clients/'.$c)->status());
+      foreach (['/projects', '/projects/'.$p, '/projects/'.$p.'?tab=log'] as $x) { $b = (string) http('GET', $x)->body(); assert_true(str_contains($b, 'Linkcheck Client'), $x); assert_eq($link, str_contains($b, '/clients/'.$c.'"'), $x.' as '.$u); } } },
 ];

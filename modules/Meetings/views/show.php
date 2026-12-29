@@ -70,7 +70,7 @@ if ($logUrl) { $head = '<a class="btn primary" href="'.e(url($logUrl)).'">'.icon
     <section class="card">
       <div class="card-head"><h3>Logged on</h3><?= Ui::confidence($t['confidence']) ?></div>
       <dl class="kv">
-        <dt>Client</dt><dd><?= $t['client_id'] ? '<a href="'.e(url('/clients/'.(int) $t['client_id'])).'">'.e($t['client_name']).'</a>' : '<span class="muted">-</span>' ?></dd>
+        <dt>Client</dt><dd><?= $t['client_id'] ? (!\Modules\Crm\Services\ClientAccess::linked(user(), (int) $t['client_id']) ? e($t['client_name']) : '<a href="'.e(url('/clients/'.(int) $t['client_id'])).'">'.e($t['client_name']).'</a>') : '<span class="muted">-</span>' ?></dd>
         <dt>Project</dt><dd><?= $t['project_id'] ? '<a href="'.e(url('/projects/'.(int) $t['project_id'])).'">'.e($t['project_name']).'</a>' : '<span class="muted">Non-project</span>' ?></dd>
         <dt>Log</dt><dd><?= $logUrl ? '<a href="'.e(url($logUrl)).'">'.e($t['log_title']).'</a>' : ($t['status'] === 'dismissed' ? 'Dismissed' : '<span class="pill pill-lemon">To sort</span>') ?></dd>
       </dl>

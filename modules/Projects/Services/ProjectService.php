@@ -61,7 +61,7 @@ final class ProjectService {
   /** Client name, linked to the client page only when Client Management is on and the user may open it. */
   public static function client(?int $id, ?string $name, string $fallback = 'Internal project'): string {
     if (!$id || !$name) { return '<span class="muted">'.e($fallback).'</span>'; }
-    return self::on('crm') ? '<a class="client-link" href="'.e(url('/clients/'.$id)).'">'.e($name).'</a>' : '<span>'.e($name).'</span>'; }
+    return self::on('crm') && \Modules\Crm\Services\ClientAccess::linked(\Core\Auth::user(), $id) ? '<a class="client-link" href="'.e(url('/clients/'.$id)).'">'.e($name).'</a>' : '<span>'.e($name).'</span>'; }
 
   /** Deadline countdown: [label, tone] where tone is red / lemon / mint / gray. */
   public static function countdown(?string $deadline, string $status = 'active'): array {
