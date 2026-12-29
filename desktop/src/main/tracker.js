@@ -172,12 +172,21 @@ class Tracker extends EventEmitter {
       const cached = store.get('bootCache');
       if (!cached) { this.error = e.message; this.offline = !!e.offline; this.changed(); clearTimeout(this._restoreRetry); this._restoreRetry = setTimeout(() => { if (!this.signedIn) this.restore(); }, 15000); return false; }
       this.offline = !!e.offline;
-      this.applyBoot(cached, true); }
+      const own = this.ownState(cached.user, +cached.savedAt || Date.parse((cached.state && cached.state.server_time) || '') || 0);
+      this.applyBoot(own ? Object.assign({}, cached, { state: own.snap }) : cached, own ? own.at : true); }
+    const live = !this.offline;
     this.start();
+    /* started from the cache: a full refresh soon after the connection is back */
+    if (!live) this.nextBoot = Date.now() + STATE_EVERY_MS;
     this.recover(this._session);
     this._session = null;
     this.afterUpdateRestart();
     return true; }
+
+  /** What this app last showed (saved with the session) when it is this person's and newer than `after` (ms), else null. */
+  ownState(user, after = 0) {
+    const s = this._session;
+    return s && s.snap && user && s.user === user.id && +s.snapAt > 0 && (+s.aliveAt || 0) >= after ? { snap: s.snap, at: +s.snapAt } : null; }
 
   async signIn({ url, email, password }) {
     this.busy = true; this.error = null; this.changed();
@@ -255,12 +264,16 @@ class Tracker extends EventEmitter {
   applyBoot(b, cached = false) {
     this.boot = { user: b.user, workspace: b.workspace, permissions: b.permissions, settings: b.settings, consent: b.consent, policy: b.policy, projects: b.projects || [] };
     clock24 = !!(b.workspace && b.workspace.clock === 24);
-    if (!cached) store.set('bootCache', Object.assign({}, this.boot, { state: b.state }));
+    if (!cached) store.set('bootCache', Object.assign({}, this.boot, { state: b.state, savedAt: Date.now() }));
     /* the window gets the project list again only when it changed (main.js send()) */
     const sig = JSON.stringify(this.boot.projects);
     if (sig !== this.projectsSig) { this.projectsSig = sig; this.projectsRev = (this.projectsRev || 0) + 1; }
     /* tracking actions still waiting in the queue: the local projection stays (the server has not seen them yet) */
-    if (b.state && !(this.snap && this.queue.jobs.some(j => j.type === 'action'))) this.setSnap(b.state, cached);
+    const waiting = this.queue.jobs.some(j => j.type === 'action');
+    /* the same on a start with such actions (a pause from quitting offline): what the app showed then, until they are sent */
+    const own = !cached && waiting && !this.snap ? this.ownState(b.user) : null;
+    if (own) this.setSnap(own.snap, own.at);
+    else if (b.state && !(this.snap && waiting)) this.setSnap(b.state, cached);
     if (this.selection.project_id === null) {
       const cur = this.snap && (this.snap.running || this.snap.last);
       const saved = store.get('selection');
@@ -321,18 +334,18 @@ class Tracker extends EventEmitter {
    * it becomes an empty today; tracking counts on at most until the app was last seen running (else 10 minutes after the
    * snapshot), never over the hours or days the app was closed, which the server does not count either.
    */
-  fromCache(state) {
+  fromCache(state, takenAt = 0) {
     const s = JSON.parse(JSON.stringify(state)); const today = this.dayKey();
     if (s.day && s.day.date && s.day.date !== today) {
       const last = s.running ? { project_id: s.running.project_id, project: s.running.project, task_id: s.running.task_id, task: s.running.task, description: s.running.description } : s.last;
       return [Object.assign(s, { state: 'not_started', label: 'Not started', day: { date: today, clock_in: null, clock_out: null, paused_since: null }, running: null, last: last || null, totals: { tracked: 0, active: 0, idle: 0, paused: 0, entries: 0 } }), Date.now(), 0]; }
-    const at = Date.parse(s.server_time || '') || Date.now(); const ss = this._session;
+    const at = takenAt || Date.parse(s.server_time || '') || Date.now(); const ss = this._session;
     const alive = ss && this.boot && this.boot.user && ss.user === this.boot.user.id ? +ss.aliveAt || 0 : 0;
     return [s, Math.min(at, Date.now()), Math.min(Date.now(), Math.max(at, alive || at + this.staleMs))]; }
 
   setSnap(state, cached = false) {
     const was = this.state;
-    if (cached) { [this.snap, this.snapAt, this.snapCap] = this.fromCache(state); }
+    if (cached) { [this.snap, this.snapAt, this.snapCap] = this.fromCache(state, cached === true ? 0 : cached); }
     else { this.snap = JSON.parse(JSON.stringify(state)); this.snapAt = Date.now(); this.snapCap = 0; }
     if (this.state !== 'tracking' && this.idleFrom) this.closeIdle(Date.now());
     if (was === 'tracking' && this.state === 'remote') this.movedAway(this.quietMove);
@@ -419,6 +432,7 @@ class Tracker extends EventEmitter {
     this.project(name, body);
     this.actionSeq++;
     this.localTracking = this.state === 'tracking';
+    this.saveSession(true);
     if (name !== 'pause') { this.autoPaused = false; this.idlePause = null; }
     if ((name === 'start' || name === 'resume') && this.consentNeeded()) this.emit('consent-needed');
     const job = { type: 'action', path: ACTIONS[name], json: Object.assign({}, body, { at: this.srv(atMs) }) };
@@ -500,12 +514,12 @@ class Tracker extends EventEmitter {
 
   /* ---------- crash / power-off resilience ---------- */
 
-  /** Saved every 15 s and on every state change: whether we are tracking and the last moment the app was alive. */
+  /** Saved every 15 s and on every state change: whether we are tracking, the last moment the app was alive and what it showed. */
   saveSession(force = false) {
     const now = Date.now();
     if (!this.signedIn || (!force && now - this.savedAt < SAVE_MS)) return;
     this.savedAt = now;
-    store.set('session', { user: this.boot.user.id, tracking: this.state === 'tracking', aliveAt: now, day: this.day || this.dayKey(now), device: os.hostname().slice(0, 90), slot: this.slot, meeting: this.meeting }); }
+    store.set('session', { user: this.boot.user.id, tracking: this.state === 'tracking', aliveAt: now, day: this.day || this.dayKey(now), device: os.hostname().slice(0, 90), slot: this.slot, meeting: this.meeting, snap: this.snap, snapAt: this.snapAt }); }
 
   /**
    * Start-up after the app was killed or the computer was switched off while tracking (a clean quit pauses first and saves

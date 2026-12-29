@@ -425,6 +425,42 @@ async function main() {
     clock += 3600000; t.tick(); await flush(); eq(t.state, 'paused', 'still paused behind the lock screen');
     sys.locked = false; run(t, 2); await wait(700); await flush();
     eq(t.state, 'tracking', 'Linux: continues after the unlock'); }
+  t.stop();
+
+  /* 25. the app is started again: what it showed last wins over the older cached start data and over a server that has not seen the queued actions yet */
+  const again = async (old, online, serverState) => {
+    old.stop(); old.queue.paused = true; clearTimeout(old.queue.timer); old.queue.persist();
+    const keep = JSON.parse(JSON.stringify(memStore));
+    server.online = online; server.log = []; server.answer = null; sys.idle = 0;
+    const x = new Tracker(() => {}); prev = x;
+    Object.assign(memStore, keep, { workspaceUrl: 'https://ws.test', token: 'nyt_test' });
+    const get = x.api.get.bind(x.api);
+    x.api.get = async (p, o) => (p === 'bootstrap' && server.online ? Object.assign({}, old.boot, { state: JSON.parse(JSON.stringify(serverState)) }) : get(p, o));
+    x.queue.paused = true;
+    const notices = []; const fl = x.flash.bind(x); x.flash = (m, ...a) => { notices.push(m); fl(m, ...a); };
+    await x.restore(); x.loops.forEach(clearInterval); x.nextBoot = x.nextState = x.nextUpdate = Infinity;
+    return Object.assign(x, { notices }); };
+  /* paused, quit, then started offline: the cached start data is from before the pause */
+  clock = RealDate.UTC(2026, 10, 9, 10, 0, 0);
+  t = make(); let base = JSON.parse(JSON.stringify(t.snap)); store.set('bootCache', Object.assign({}, t.boot, { state: base, savedAt: clock }));
+  run(t, 60); await t.action('pause'); await flush(); const tot25 = counter(t).total; await t.beforeQuit(100);
+  clock += 600000; t = await again(t, false);
+  eq([t.state, counter(t).total, counter(t).ticking], ['paused', tot25, false], 'paused, quit, started offline: still paused with the same day total');
+  t.stop(); t.queue.clear();
+  /* started (not in the cached data), crashed, started offline: the work is there and tracking continues */
+  t = make(); base = Object.assign(JSON.parse(JSON.stringify(t.snap)), { state: 'paused', label: 'Paused', running: null }); t.setSnap(base); store.set('bootCache', Object.assign({}, t.boot, { state: base, savedAt: clock }));
+  run(t, 5); await t.action('resume'); const from25 = counter(t).total; run(t, 300); await flush();
+  clock += 20000; t = await again(t, false); await flush();
+  eq([t.state, Math.abs(counter(t).total - from25 - 300) <= 16], ['tracking', true], `crashed while tracking, started offline: tracking, day total +${counter(t).total - from25} s`);
+  eq(t.queue.jobs.filter(j => j.type === 'action').map(j => j.path), ['pause', 'resume'], 'the gap is cut out (pause and resume queued)');
+  t.stop(); t.queue.clear();
+  /* quit offline: the pause waits in the queue; started online before it is sent: paused, no wrong message */
+  t = make(); base = JSON.parse(JSON.stringify(t.snap)); run(t, 30); server.online = false; await t.beforeQuit(100); const tot25b = counter(t).total;
+  clock += 300000; t = await again(t, true, base);
+  eq([t.state, counter(t).total], ['paused', tot25b], 'quit offline, started online with the pause still queued: paused');
+  run(t, 30); eq([counter(t).total, t.hb], [tot25b, { a: 0, i: 0 }], 'nothing is counted meanwhile');
+  server.answer = () => Object.assign({}, base, { state: 'paused', label: 'Paused', running: null }); t.queue.paused = false; t.queue.kick(0); await flush();
+  eq([t.state, t.queue.size, t.notices], ['paused', 0, []], 'after it was sent: paused, no notice about another device');
   t.stop(); }
 
 main().catch(e => { bad++; console.error('FAIL ' + (e && e.stack || e)); }).then(() => {
