@@ -89,6 +89,10 @@ const trayDir = () => app.isPackaged ? path.join(process.resourcesPath, 'tray') 
 /* A compact tool window: resizable a little (taller for long project lists), never maximized or full screen. */
 const SIZE = { width: 384, height: 700, minWidth: 360, minHeight: 600, maxWidth: 460, maxHeight: 900 };
 
+/** SIZE limited to a work area (default: the primary display, where the window opens). */
+function fitSize(area) {
+  try { return require('./screens').sizeFor(SIZE, area || screen.getPrimaryDisplay().workArea); } catch (e) { return SIZE; } }
+
 let windows = 0;
 function createWindow() {
   /* started hidden (at login, into the tray): the page stays inactive until it is shown, so its clock does not tick (a
@@ -97,7 +101,7 @@ function createWindow() {
      first 3 minutes after Windows booted counts as a start at login (into the tray) */
   const atLogin = process.argv.includes('--hidden') || (!!process.windowsStore && os.uptime() < 180);
   const hidden = atLogin && !windows++;
-  win = new BrowserWindow(Object.assign({}, SIZE, {
+  win = new BrowserWindow(Object.assign({}, fitSize(), {
     show: false, paintWhenInitiallyHidden: !hidden, resizable: true, maximizable: false, fullscreenable: false,
     title: 'Niyanta Tracker', icon: asset('renderer', 'icon.png'), autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#121212' : '#F5F6F8',
@@ -150,13 +154,16 @@ function showWindow() {
 
 /**
  * Keep the window on a display that exists: a monitor was unplugged, a laptop left its dock or the scaling changed while the
- * window was hidden in the tray. When less than a corner of it is visible on any display it is centred on the nearest one.
+ * window was hidden in the tray. When less than a corner of it is visible on any display it is centred on the nearest one; when
+ * it is taller than its display (or the title bar is above it) it is made to fit.
  */
 function onScreen() {
   if (!win || win.isDestroyed()) return;
   try {
     const b = win.getBounds();
-    const fit = require('./screens').fitWindow(b, screen.getAllDisplays().map(d => d.workArea), screen.getDisplayMatching(b).workArea);
+    const area = screen.getDisplayMatching(b).workArea, lim = fitSize(area);
+    win.setMinimumSize(lim.minWidth, lim.minHeight);
+    const fit = require('./screens').fitWindow(b, screen.getAllDisplays().map(d => d.workArea), area);
     if (fit) win.setBounds(fit); }
   catch (e) { errors.report('window', e, {}, 'warning'); } }
 

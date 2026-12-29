@@ -234,6 +234,11 @@ async function noticeChecks() {
   const main = { x: 2400, y: 200, width: 384, height: 700 }, primary = { x: 0, y: 0, width: 1920, height: 1040 };
   eq(sc.fitWindow(main, [primary], primary), { x: 768, y: 170, width: 384, height: 700 }, 'window on an unplugged monitor: centred on the remaining one');
   eq(sc.fitWindow({ x: 1800, y: 900, width: 384, height: 700 }, [primary], primary), null, 'window partly visible: left where it is');
+  const size = { width: 384, height: 700, minWidth: 360, minHeight: 600, maxWidth: 460, maxHeight: 900 }, small = { x: 0, y: 0, width: 911, height: 464 };
+  eq(sc.sizeFor(size, small), Object.assign({}, size, { height: 464, minHeight: 464 }), '1366x768 at 150%: the window opens as tall as the work area');
+  eq(sc.sizeFor(size, { x: 0, y: 0, width: 1920, height: 1040 }), size, 'normal display: the usual size');
+  eq(sc.fitWindow({ x: 263, y: -118, width: 384, height: 700 }, [small], small), { x: 263, y: 0, width: 384, height: 464 }, 'scaling raised: the window shrinks to the screen, title bar visible');
+  eq(sc.fitWindow({ x: 263, y: -118, width: 384, height: 400 }, [small], small), { x: 263, y: 0, width: 384, height: 400 }, 'title bar above the screen: moved down');
   eq(sc.fitWindow({ x: 3000, y: 0, width: 460, height: 900 }, [{ x: 0, y: 0, width: 1280, height: 680 }], { x: 0, y: 0, width: 1280, height: 680 }), { x: 410, y: 0, width: 460, height: 680 }, 'window taller than a small (scaled) display: fitted inside');
   const tr = strip(read('src/main/tracker.js'));
   ok(/toast\(\)\.hideNow\(\)[^]*captureAll/.test(tr), 'a notice still visible is removed before the next capture');
