@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const { app } = require('electron');
 const guard = require('./guard');
+const { writeFile } = require('./files');
 
 const MAX_JOBS = 2000;
 const MAX_AGE_MS = 24 * 3600 * 1000;
@@ -58,12 +59,8 @@ class Queue extends EventEmitter {
       for (const name of fs.readdirSync(this.dir)) if (!keep.has(name)) rmQuiet(path.join(this.dir, name));
     } catch (e) { /* best effort */ } }
 
-  persist() {
-    try {
-      fs.mkdirSync(path.dirname(this.file), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(this.file + '.tmp', JSON.stringify(this.jobs), { mode: 0o600 });
-      fs.renameSync(this.file + '.tmp', this.file);
-    } catch (e) { console.error('queue persist failed', e); } }
+  /** Written like the store's files: mode 600, retried and then written in place when Windows has the old file open. */
+  persist() { try { writeFile(this.file, JSON.stringify(this.jobs)); } catch (e) { console.error('queue persist failed', e); } }
 
   get size() { return this.jobs.length; }
   get pendingShots() { return this.jobs.filter(j => j.type === 'screenshot').length; }
@@ -186,8 +183,11 @@ class Queue extends EventEmitter {
       while (this.jobs.length && !this.paused) {
         const job = this.next();
         const drop = () => { const i = this.jobs.indexOf(job); if (i >= 0) this.jobs.splice(i, 1); };
+        /* emptied while this job was on its way (sign-out): its answer says nothing about what is queued now */
+        const gone = () => !this.jobs.includes(job);
         try {
           const res = await this.send(job);
+          if (gone()) continue;
           drop();
           rmQuiet(job.filePath);
           this.failures = 0; this.busy = false;
@@ -196,6 +196,7 @@ class Queue extends EventEmitter {
           this.emit('done', job, res);
           this.emit('change');
         } catch (err) {
+          if (gone()) continue;
           if (err.status === 401) { this.paused = true; this.emit('unauthorized', err); break; }
           if (err.retryable) {
             job.tries++;
