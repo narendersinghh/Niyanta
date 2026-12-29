@@ -25,11 +25,11 @@
 .mp-w .card-head{margin-bottom:12px}
 .mp-w-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:stretch}.mp-w-grid>.mp-list{grid-auto-rows:1fr}.mp-w-grid>.mp-list li:first-child{padding-top:9px}
 .mp-w-grid.one{grid-template-columns:minmax(0,1fr)}
-.mp-hero{border-radius:18px;padding:16px 18px;display:grid;gap:8px;min-width:0}
-.mp-hero.live{outline:2px solid #14AA87;outline-offset:2px}
+.mp-hero{border-radius:18px;padding:16px 18px;display:grid;gap:8px;min-width:0;align-content:start;background:linear-gradient(145deg,var(--lav-s),color-mix(in srgb,var(--sky-s) 65%,var(--lav-s)));border:1.5px solid color-mix(in srgb,var(--primary) 38%,transparent);box-shadow:0 16px 30px -22px color-mix(in srgb,var(--primary) 70%,transparent)}.mp-hero :is(.mp-tag,.mp-hero-m){color:color-mix(in srgb,var(--text) 78%,transparent)}.mp-hero .mp-rsvp{background:var(--surface)}.mp-hero .mp-rsvp button{color:var(--text)}.mp-hero .mp-rsvp button:hover{background:var(--surface-2)}
+.mp-hero.live{background:var(--mint-s);border-color:#14AA87}
 .mp-hero-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.mp-rel{display:inline-flex;padding:4px 11px;border-radius:99px;background:var(--lemon-s);color:var(--lemon-d);font-size:.8rem;font-weight:750;font-variant-numeric:tabular-nums}
-.mp-hero.live .mp-rel{background:var(--mint-s);color:var(--mint-d)}
+.mp-rel{display:inline-flex;padding:4px 11px;border-radius:99px;background:var(--primary);color:#fff;font-size:.8rem;font-weight:750;font-variant-numeric:tabular-nums}
+.mp-hero.live .mp-rel{background:#0A7F70;color:#fff}
 .mp-tag{font-size:.78rem;color:var(--muted);font-weight:600}
 .mp-hero-t{margin:0;font-size:1.15rem;line-height:1.3;overflow-wrap:anywhere}
 .mp-hero-t a{color:inherit}
@@ -80,5 +80,5 @@ a.mp-t[href]:hover{color:var(--link)}
 .mp-int{margin:-4px 0 0}
 .mp-int[hidden]{display:none}
 .mt-people-grid.mp-one{grid-template-columns:1fr}
-@media (max-width:900px){.mp-w-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px),(min-width:1201px){.mp-w-grid{grid-template-columns:minmax(0,1fr);gap:12px}.mp-w-grid>.mp-list{grid-auto-rows:auto}}
 @media (max-width:640px){.mp-row{gap:8px 10px}.mp-row .mp-rsvp{order:9;flex:1 1 100%}.mp-row .mp-rsvp button,.mp-invite .mp-rsvp button{flex:1;justify-content:center}.mp-invite .mp-rsvp{flex:1 1 100%}.mp-hero{padding:14px}.mp-hero-a .mp-join{flex:1 1 100%;justify-content:center}.mp-hero-a .mp-rsvp{flex:1 1 100%}.mp-hero-a .mp-rsvp button{flex:1;justify-content:center}}

@@ -25,6 +25,10 @@ return [
     assert_true($i !== false && $j > $i, 'before the attention section'); $h = substr($b, $i, $j - $i);
     assert_true(str_contains($h, date('l, d F Y')) && str_contains($h, 'class="illus') && str_contains($h, 'happening across your workspace'), 'date, picture and sentence'); },
 
+  'layout: the timer beside the greeting, attention and numbers above the work cards' => function () {
+    act_as(make_user('employee', 'layout@dash.test')); $b = (string) http('GET', '/')->body(); $t = strpos($b, 'side-timer');
+    assert_true($t > strpos($b, 'dash-hero') && $t < strpos($b, 'class="grid g-side"') && !str_contains($b, 'dash-top one'), 'timer in the first row'); assert_eq(1, substr_count($b, 'side-timer'), 'only once'); },
+
   'cards: work waiting before information, empty cards last' => function () {
     act_as((int) DB::value("SELECT id FROM users WHERE email='emp@dash.test'")); $b = (string) http('GET', '/')->body();
     preg_match_all('#<div class="dw" style="order:(\d+)">#', $b, $m); $o = array_map('intval', $m[1]);

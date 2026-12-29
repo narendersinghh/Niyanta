@@ -51,7 +51,7 @@ return [
   },
   'widgets' => [
     /* the next meeting above everything else; without one a quiet line further down */
-    ['zone' => 'top', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string|array => Upcoming::widget($u, true)],
+    ['zone' => 'side', 'order' => 1, 'feature' => 'meetings', 'render' => static fn (array $u): string|array => Upcoming::widget($u, true)],
     ['zone' => 'main', 'order' => 60, 'feature' => 'meetings', 'render' => static fn (array $u): string|array => Upcoming::widget($u, false)],
     ['zone' => 'side', 'order' => 26, 'perm' => 'meetings.use', 'feature' => 'meetings', 'render' => static function (array $u): string|array {
       [$w, $p] = MeetingAccess::scope($u, 'mt');

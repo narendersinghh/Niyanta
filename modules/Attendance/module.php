@@ -88,7 +88,7 @@ return [
   },
   'widgets' => [
     ['zone' => 'kpis', 'order' => 20, 'perm' => 'attendance.track', 'feature' => 'attendance', 'render' => [Widgets::class, 'kpi']],
-    ['zone' => 'side', 'order' => 9, 'perm' => 'attendance.track', 'feature' => 'attendance', 'render' => [Widgets::class, 'side']],
+    ['zone' => 'hero', 'order' => 9, 'perm' => 'attendance.track', 'feature' => 'attendance', 'render' => [Widgets::class, 'side']],
     ['zone' => 'main', 'order' => 40, 'perm' => 'attendance.view_all', 'feature' => 'attendance', 'render' => [Widgets::class, 'team']],
     ['order' => 14, 'feature' => 'attendance', 'render' => [Widgets::class, 'review']],
   ],
