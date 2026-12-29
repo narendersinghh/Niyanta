@@ -16,7 +16,7 @@ return [
     $u = make_user('employee', 'off1@otunit.test');
     Settings::set('attendance.offline_minutes', '120');
     assert_eq(7200, T::offlineCap());
-    $id = ot_entry($u, 3 * 3600, 2 * 3600);
+    $id = ot_entry($u, 3 * 3600, 2 * 3600 - 30); /* 30 s under the limit: the test itself takes time */
     T::staleTimers();
     $r = ot_row($id);
     assert_true(!$r['is_running'] && $r['stale_at'], 'stopped for silence, marked stale');

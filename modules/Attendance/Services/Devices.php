@@ -18,7 +18,7 @@ final class Devices {
     $range = [$uid, $date.' 00:00:00', date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00'];
     $sm = HubController::meetingFlag('screenshots') ? 's.meeting=0' : '1'; $am = HubController::meetingFlag('activity_slots') ? 'a.meeting=0' : '1';
     $d = [];
-    foreach ($entries as $e) { $k = (int) ($e['agent_token_id'] ?? 0); $d[$k]['secs'] = ($d[$k]['secs'] ?? 0) + (int) $e['dur']; }
+    foreach ($entries as $e) { $k = (int) ($e['agent_token_id'] ?? 0); $d[$k]['secs'] = ($d[$k]['secs'] ?? 0) + ($e['status'] === 'pending' ? 0 : (int) $e['dur']); }
     foreach (DB::all("SELECT 'sh' AS w, COALESCE(s.agent_token_id, te.agent_token_id, 0) AS k, COUNT(*) AS n, SUM(CASE WHEN $sm THEN s.activity_pct END) AS a, COUNT(CASE WHEN $sm AND s.activity_pct IS NOT NULL THEN 1 END) AS s FROM screenshots s LEFT JOIN time_entries te ON te.id=s.time_entry_id WHERE s.user_id=? AND s.taken_at>=? AND s.taken_at<? GROUP BY k
       UNION ALL SELECT 'sl', COALESCE(a.agent_token_id, te.agent_token_id, 0), COUNT(*), SUM(CASE WHEN $am THEN LEAST(a.active_seconds, a.slot_seconds) END), SUM(CASE WHEN $am THEN a.slot_seconds END) FROM activity_slots a LEFT JOIN time_entries te ON te.id=a.time_entry_id WHERE a.user_id=? AND a.slot_start>=? AND a.slot_start<? GROUP BY 2", [...$range, ...$range]) as $r) {
       $k = (int) $r['k'];

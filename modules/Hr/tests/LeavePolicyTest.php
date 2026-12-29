@@ -1,6 +1,6 @@
 <?php
 use Core\{DB, Settings};
-use Modules\Hr\Services\{HolidayService, LeaveService};
+use Modules\Hr\Services\{HolidayService, LeaveChanges, LeaveService};
 
 /** Users for the policy tests (joined dates drive proration and service eligibility). */
 function lp_fixture(): array {
@@ -198,4 +198,40 @@ return [
     $own = http('GET', '/hr/leave/ledger?user='.$hr);
     assert_true(str_contains($own->body(), 'My leave ledger'), 'employees only see their own ledger');
     assert_eq(200, http('GET', '/hr/holidays')->status()); },
+  'last year is closed: its leave is approved, edited, booked and returned in the new year\'s balance' => function () {
+    ['a' => $a, 'hr' => $hr] = lp_fixture();
+    $y = (int) date('Y'); $was = LeaveService::$flexible; LeaveService::$flexible = false;
+    $t = lp_type(['code' => 'CLY', 'annual_quota' => 10, 'carry_forward' => 'all']); $now = date('Y-m-d H:i:s');
+    try {
+      DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,10,0)', [$a, $t, $y - 1]);
+      LeaveService::ledger($a, $t, $y - 1, 'allocation', 10, (string) ($y - 1));
+      $d = ($y - 1).'-12-'; $days = LeaveService::requestDaysFor($a, $d.'08', $d.'12', false);
+      $id = DB::insert('leave_requests', ['user_id' => $a, 'leave_type_id' => $t, 'start_date' => $d.'08', 'end_date' => $d.'12', 'half_day' => 0, 'days' => $days, 'status' => 'pending', 'created_at' => $now]);
+      LeaveService::carryForward($y - 1);
+      assert_eq([0.0, 10.0], [(float) lp_bal($a, $t, $y - 1)['allocated'], (float) lp_bal($a, $t, $y)['allocated']], 'moved to the new year');
+      $left = static function () use ($a, $t, $y): float { $b = lp_bal($a, $t, $y); assert_eq(lp_ledger_sum($a, $t, $y), (float) $b['allocated'] - (float) $b['used'], 'ledger matches'); assert_eq(0.0, (float) lp_bal($a, $t, $y - 1)['used'], 'closed year untouched'); return (float) $b['allocated'] - (float) $b['used']; };
+      act_as($hr); $me = DB::first('SELECT * FROM users WHERE id=?', [$hr]);
+      assert_true(!str_contains((string) http('GET', '/hr/leave/requests/'.$id)->body(), 'not enough to approve'), 'page shows the balance that will be used');
+      LeaveChanges::decide($id, true, '', $me);
+      assert_eq(10.0 - $days, $left(), 'approved');
+      LeaveChanges::edit($id, ['leave_type_id' => $t, 'start_date' => $d.'08', 'end_date' => $d.'09', 'half_day' => false, 'reason' => ''], 'Shorter', $me);
+      $two = LeaveService::requestDaysFor($a, $d.'08', $d.'09', false);
+      assert_eq(10.0 - $two, $left(), 'edited');
+      $b = LeaveChanges::book($a, ['leave_type_id' => $t, 'start_date' => $d.'15', 'end_date' => $d.'16', 'half_day' => false], $me);
+      LeaveChanges::revoke($b, 'Wrong', $me); LeaveChanges::revoke($id, 'Wrong', $me);
+      assert_eq(10.0, $left(), 'returned'); }
+    finally { LeaveService::$flexible = $was; DB::delete('leave_requests', 'leave_type_id=?', [$t]); DB::update('leave_types', ['active' => 0], 'id=?', [$t]); } },
+  'yearly quota is also given when the balance row already exists (leave booked ahead); balances set by HR stay' => function () {
+    ['a' => $a, 'b' => $b, 'c' => $c, 'hr' => $hr] = lp_fixture();
+    $t = lp_type(['code' => 'AHD', 'annual_quota' => 12]);
+    LeaveService::recordUsage(['id' => 0, 'user_id' => $a, 'leave_type_id' => $t, 'start_date' => '2034-01-03', 'end_date' => '2034-01-04', 'days' => 2, 'half_day' => 0]);
+    LeaveService::adjust($b, $t, 2034, 1.5, 'Bonus day', $hr);
+    DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,2034,5,0)', [$c, $t]);
+    foreach ([1, 2] as $run) {
+      LeaveService::allocateYear(2034);
+      assert_eq([12.0, 2.0], array_map('floatval', array_values(lp_bal($a, $t, 2034))), 'quota added once');
+      assert_eq(13.5, (float) lp_bal($b, $t, 2034)['allocated'], 'on top of an adjustment');
+      assert_eq(5.0, (float) lp_bal($c, $t, 2034)['allocated'], 'set by hand: kept'); }
+    assert_eq(10.0, lp_ledger_sum($a, $t, 2034), 'ledger matches');
+    DB::update('leave_types', ['active' => 0], 'id=?', [$t]); },
 ];

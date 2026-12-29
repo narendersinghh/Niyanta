@@ -100,8 +100,8 @@ final class HubController extends BaseController {
     $m = (string) $this->request->query('month', '');
     $month = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $m) && $m <= date('Y-m') ? $m : date('Y-m');
     $from = $month.'-01'; $to = date('Y-m-d', strtotime($from.' +1 month'));
-    $days = DB::pairs('SELECT DATE(started_at) AS d, SUM('.T::secondsSql().') AS s FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<? GROUP BY DATE(started_at)', [$target, $from.' 00:00:00', $to.' 00:00:00']);
-    $added = array_map('intval', DB::pairs("SELECT DATE(started_at) AS d, SUM(duration_seconds) FROM time_entries WHERE user_id=? AND source='manual' AND started_at>=? AND started_at<? GROUP BY DATE(started_at)", [$target, $from.' 00:00:00', $to.' 00:00:00']));
+    $days = DB::pairs('SELECT DATE(started_at) AS d, SUM('.T::secondsSql().') AS s FROM time_entries WHERE user_id=? AND status<>\'pending\' AND started_at>=? AND started_at<? GROUP BY DATE(started_at)', [$target, $from.' 00:00:00', $to.' 00:00:00']);
+    $added = array_map('intval', DB::pairs("SELECT DATE(started_at) AS d, SUM(duration_seconds) FROM time_entries WHERE user_id=? AND source='manual' AND status<>'pending' AND started_at>=? AND started_at<? GROUP BY DATE(started_at)", [$target, $from.' 00:00:00', $to.' 00:00:00']));
     foreach (\Modules\Attendance\Services\AttendanceService::addedTime($target, $from, date('Y-m-d', strtotime($to.' -1 day'))) as $d => $a) { $days[$d] = (int) ($days[$d] ?? 0) + $a['secs']; $added[$d] = ($added[$d] ?? 0) + $a['secs']; }
     $att = DB::pairs("SELECT work_date, status FROM attendance WHERE user_id=? AND work_date>=? AND work_date<? AND status IN ('leave','holiday','absent','half_day')", [$target, $from, $to]);
     $hol = feature_on('leave') ? DB::pairs('SELECT holiday_date, MIN(name) FROM holidays WHERE holiday_date>=? AND holiday_date<? AND optional=0 GROUP BY holiday_date', [$from, $to]) : [];

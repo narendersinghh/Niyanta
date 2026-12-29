@@ -41,7 +41,7 @@ final class ReimbursementController extends Controller {
     return $this->redirect('/reimbursements'); }
 
   private function reviewable(int $id): array {
-    $r = $this->findOr404('reimbursements', $id);
+    $r = DB::first('SELECT * FROM reimbursements WHERE id=? FOR UPDATE', [$id]) ?? $this->abort(404, 'Record not found.'); /* the second of two approvers waits and is told */
     if ($r['status'] !== 'pending') { throw \Core\AlreadyDone::by('claim', $r['status'], $r['reviewed_by'] ?? null, $r['reviewed_at'] ?? null); }
     if ((int) $r['user_id'] === $this->uid() && !Auth::isSuperAdmin()) { throw new \DomainException('You cannot review your own claim.'); }
     return $r; }
@@ -68,9 +68,10 @@ final class ReimbursementController extends Controller {
     if ((int) $r['user_id'] !== $this->uid()) { $this->abort(403, 'You can only withdraw your own claims.'); }
     if ($r['status'] !== 'pending') { $this->flash('Only pending claims can be withdrawn.', 'error'); return $this->back(); }
     $fileIds = DB::column("SELECT id FROM files WHERE module='payroll' AND entity_type='reimbursement' AND entity_id=?", [$id]);
-    DB::transaction(static function () use ($id, $fileIds): void {
-      DB::delete('reimbursements', "id=? AND status='pending'", [$id]);
+    $gone = DB::transaction(static function () use ($id, $fileIds): bool {
+      if (!DB::delete('reimbursements', "id=? AND status='pending'", [$id])) { return false; }
       foreach ($fileIds as $f) { Storage::remove((int) $f); }
-      Audit::log('payroll.reimbursement.withdraw', 'reimbursement', $id); });
-    $this->flash('Claim withdrawn.');
+      Audit::log('payroll.reimbursement.withdraw', 'reimbursement', $id);
+      return true; });
+    $this->flash($gone ? 'Claim withdrawn.' : 'Only pending claims can be withdrawn.', $gone ? 'success' : 'error');
     return $this->redirect('/reimbursements'); } }

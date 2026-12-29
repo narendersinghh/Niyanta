@@ -27,11 +27,11 @@ final class TimeService {
     $hb = "COALESCE({$t}last_heartbeat_at, {$t}started_at)"; $s = self::STALE_SECONDS;
     return "CASE WHEN {$t}is_running=1 THEN GREATEST(0, TIMESTAMPDIFF(SECOND, {$t}started_at, IF($hb < NOW() - INTERVAL $s SECOND AND NOT ({$t}last_heartbeat_at <=> {$t}started_at AND {$t}created_at >= NOW() - INTERVAL $s SECOND), $hb, NOW())) - CAST({$t}discarded_seconds AS SIGNED)) ELSE {$t}duration_seconds END"; }
 
-  /** Seconds tracked by a user between two dates (inclusive), optionally by entry status. Running entries count up to now. */
+  /** Seconds tracked by a user between two dates (inclusive), optionally by entry status (without one: everything but manual time still waiting for approval). Running entries count up to now. */
   public static function secondsForUser(int $userId, string $from, string $to, ?string $status = null): int {
     $sql = 'SELECT COALESCE(SUM('.self::secondsSql().'),0) FROM time_entries WHERE user_id=? AND started_at>=? AND started_at<?';
     $p = [$userId, $from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00'];
-    if ($status !== null) { $sql .= ' AND status=?'; $p[] = $status; }
+    if ($status !== null) { $sql .= ' AND status=?'; $p[] = $status; } else { $sql .= " AND status<>'pending'"; }
     return (int) DB::value($sql, $p); }
 
   /** Approved hours (for hourly payroll). */
@@ -120,16 +120,17 @@ final class TimeService {
 
   /**
    * Validate project/task ids against visibility. Returns [project_id|null, task_id|null].
-   * New time cannot go to a project of an inactive client; $keep (the project an edited entry already has) stays allowed.
+   * New time cannot go to a project of an inactive client; $keep / $keepTask (what an edited entry already has) stay allowed, also after the
+   * person left the project or the task moved, and stay as they are while projects are switched off.
    */
-  public static function checkTarget(array $user, ?int $pid, ?int $tid, ?int $keep = null): array {
+  public static function checkTarget(array $user, ?int $pid, ?int $tid, ?int $keep = null, ?int $keepTask = null): array {
     $pid = $pid ?: null; $tid = $tid ?: null;
-    if (!feature_on('projects')) { return [null, null]; }
-    if ($pid && !self::projectVisible($user, $pid)) { throw new \DomainException('You cannot log time on that project.'); }
+    if (!feature_on('projects')) { return [$keep, $keepTask]; }
+    if ($pid && $pid !== $keep && !self::projectVisible($user, $pid)) { throw new \DomainException('You cannot log time on that project.'); }
     if ($pid && $pid !== $keep && !DB::value('SELECT 1 FROM projects p WHERE p.id=? AND '.self::activeSql('p'), [$pid])) { throw new \DomainException('This project is inactive because its client is inactive. Time cannot be logged on it.'); }
     if ($tid) {
       if (!$pid) { throw new \DomainException('Choose the project of the task.'); }
-      if (!DB::value('SELECT 1 FROM tasks WHERE id=? AND project_id=? LIMIT 1', [$tid, $pid])) { throw new \DomainException('That task does not belong to the selected project.'); } }
+      if (($pid !== $keep || $tid !== $keepTask) && !DB::value('SELECT 1 FROM tasks WHERE id=? AND project_id=? LIMIT 1', [$tid, $pid])) { throw new \DomainException('That task does not belong to the selected project.'); } }
     return [$pid, $tid]; }
 
   /** Start an entry (one running entry per user). $at pins the start second (project switch: same second the previous entry ended). */
@@ -262,7 +263,7 @@ final class TimeService {
       AttendanceService::lock($uid);
       $now = time(); $kept = 0;
       foreach (array_slice($spans, 0, 50) as $sp) {
-        $f = is_array($sp) ? strtotime((string) ($sp['from'] ?? '')) : false; $t = is_array($sp) ? strtotime((string) ($sp['to'] ?? '')) : false;
+        [$f, $t] = array_map(static fn ($k) => is_array($sp) && is_string($sp[$k] ?? null) ? strtotime($sp[$k]) : false, ['from', 'to']);
         if (!$f || !$t) { continue; }
         $t = min($t, $now);
         if ($t <= $f || $f < $now - 7 * 86400 || $t - $f > 86400) { continue; }
@@ -353,25 +354,30 @@ final class TimeService {
    */
   public static function addManual(array $actor, array $owner, array $d): array {
     $uid = (int) $owner['id']; $other = $uid !== (int) $actor['id'];
-    $row = self::manualData($owner, $d);
-    self::checkOpen($uid, $row['started_at'], $other);
-    $day = substr($row['started_at'], 0, 10);
-    $status = $other ? 'approved' : ManualTime::status($uid, $day, (int) $row['duration_seconds']);
-    $id = DB::transaction(static function () use ($uid, $row, $status, $day): int {
+    /* checked under the person's lock: a form sent twice at once finds the first entry and is refused as an overlap */
+    [$id, $row, $day, $status] = DB::transaction(static function () use ($uid, $owner, $d, $other): array {
+      AttendanceService::lock($uid);
+      $row = self::manualData($owner, $d);
+      self::checkOpen($uid, $row['started_at'], $other);
+      $day = substr($row['started_at'], 0, 10);
+      $status = $other ? 'approved' : ManualTime::status($uid, $day, (int) $row['duration_seconds']);
       $id = DB::insert('time_entries', $row + ['user_id' => $uid, 'source' => 'manual', 'status' => $status, 'created_at' => date('Y-m-d H:i:s')]);
       Timesheets::sync($uid, self::weekStart($day));
       AttendanceService::resync($uid, $day);
-      return $id; });
+      return [$id, $row, $day, $status]; });
     Audit::log('time.manual_create', 'time_entry', $id, ['duration' => $row['duration_seconds']] + ($other ? ['for' => $uid] : []) + ($status === 'pending' ? ['pending' => true] : []));
     if ($status === 'pending') { ManualTime::ask($owner, $id, $row); return ['id' => $id, 'status' => $status, 'message' => 'Time entry added ('.hours($row['duration_seconds']).') and sent for approval. '.ManualTime::note($uid, $day)]; }
     if ($other) { \Core\Notify::user($uid, 'Time added by '.$actor['name'], hours($row['duration_seconds']).' was added to your timesheet for '.fdate($day).'.', '/time/daily?date='.$day, false, 'clock'); }
     return ['id' => $id, 'status' => $status, 'message' => 'Time entry added ('.hours($row['duration_seconds']).')'.($other ? ' for '.$owner['name'] : '').'.']; }
 
-  /** Validate & normalise manual entry input. Returns row data. */
+  /** Validate & normalise manual entry input ($ignoreId: the entry being edited; the form has no seconds, so a time left as it was keeps them). Returns row data. */
   public static function manualData(array $user, array $d, ?int $ignoreId = null): array {
-    $keep = $ignoreId ? (int) DB::value('SELECT project_id FROM time_entries WHERE id=?', [$ignoreId]) : null;
-    [$pid, $tid] = self::checkTarget($user, $d['project_id'] ? (int) $d['project_id'] : null, $d['task_id'] ? (int) $d['task_id'] : null, $keep ?: null);
+    $old = $ignoreId ? DB::first('SELECT project_id, task_id, started_at, ended_at FROM time_entries WHERE id=?', [$ignoreId]) : null;
+    [$pid, $tid] = self::checkTarget($user, $d['project_id'] ? (int) $d['project_id'] : null, $d['task_id'] ? (int) $d['task_id'] : null, (int) ($old['project_id'] ?? 0) ?: null, (int) ($old['task_id'] ?? 0) ?: null);
     $start = strtotime($d['date'].' '.$d['start_time']);
+    if ($old && $d['date'].' '.substr($d['start_time'], 0, 5) === substr($old['started_at'], 0, 16)) { $start = strtotime($old['started_at']); }
+    if ($old && $old['ended_at'] && $d['end_time'] && $start === strtotime($old['started_at']) && substr($d['end_time'], 0, 5) === substr($old['ended_at'], 11, 5)) {
+      return ['project_id' => $pid, 'task_id' => $tid, 'description' => $d['description'] ?: null, 'started_at' => $old['started_at'], 'ended_at' => $old['ended_at'], 'duration_seconds' => strtotime($old['ended_at']) - $start, 'billable' => (int) $d['billable']]; }
     if ($d['end_time']) { $end = strtotime($d['date'].' '.$d['end_time']); if ($end <= $start) { $end += 86400; } }
     elseif ($d['duration']) {
       if (!preg_match('/^(\d{1,2})(?::([0-5]\d))?$|^(\d+(?:\.\d+)?)h?$/', (string) $d['duration'], $m)) { throw new \DomainException('Duration must look like 1:30 or 1.5.'); }

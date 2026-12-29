@@ -158,6 +158,9 @@ final class LeaveService {
   public static function yearClosed(int $userId, int $typeId, int $year): bool {
     return (bool) DB::value("SELECT 1 FROM leave_ledger l JOIN leave_types t ON t.id=l.leave_type_id WHERE l.user_id=? AND l.leave_type_id=? AND l.year=? AND l.kind IN ('carry_forward','expiry') AND l.period=? AND t.carry_forward<>'none' LIMIT 1", [$userId, $typeId, $year, (string) ($year + 1)]); }
 
+  /** The balance year leave of $year is charged to and returned to: the next one when $year is closed for this person and type. */
+  public static function chargeYear(int $userId, int $typeId, int $year): int { return $year < (int) date('Y') && self::yearClosed($userId, $typeId, $year) ? $year + 1 : $year; }
+
   /** Leave days of [$a, $b] inside a flexible request [$from, $to]: every working day counts 1 (Saturday too); a request only on off days or holidays counts its dates. */
   private static function flexDays(int $userId, string $from, string $to, string $a, string $b): float {
     $work = 0; $in = 0; $all = 0;
@@ -232,21 +235,26 @@ final class LeaveService {
     return DB::query('INSERT IGNORE INTO leave_ledger (user_id, leave_type_id, year, kind, days, period, ref_id, note, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
       [$userId, $typeId, $year, $kind, round($days, 2), $period, $ref, $note === null ? null : mb_substr($note, 0, 255), $by, date('Y-m-d H:i:s')])->rowCount() > 0; }
 
-  private static function ensureRow(int $userId, int $typeId, int $year): void { DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,0)', [$userId, $typeId, $year]); }
+  public static function ensureRow(int $userId, int $typeId, int $year): void { DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,0)', [$userId, $typeId, $year]); }
 
-  /** Allocate yearly balances for every active, eligible user: yearly types from their personal quota override, else annual_quota; other types start at 0. Idempotent: existing rows are kept. */
+  /** Allocate yearly balances for every active, eligible user: yearly types from their personal quota override, else annual_quota; other types start at 0.
+   * Idempotent: existing rows are kept, except that a yearly type whose balance exists without its quota (leave booked, carried forward or extra
+   * hours credited before the allocation) gets the quota added. Balances set by HR (more than the ledger explains) or accruing monthly are not touched. */
   public static function allocateYear(int $year): int {
     $rows = DB::all("SELECT u.id AS uid, t.id AS tid, t.allowance, t.employment_types, COALESCE(q.annual_quota, t.annual_quota) AS quota, COALESCE(p.employment_type,'full_time') AS et
       FROM users u CROSS JOIN leave_types t LEFT JOIN employee_leave_quotas q ON q.user_id=u.id AND q.leave_type_id=t.id LEFT JOIN employee_profiles p ON p.user_id=u.id
-      LEFT JOIN leave_balances b ON b.user_id=u.id AND b.leave_type_id=t.id AND b.year=? WHERE u.status='active' AND t.active=1 AND b.user_id IS NULL", [$year]);
+      LEFT JOIN leave_balances b ON b.user_id=u.id AND b.leave_type_id=t.id AND b.year=? WHERE u.status='active' AND t.active=1 AND (b.user_id IS NULL OR (t.allowance='yearly' AND COALESCE(q.annual_quota, t.annual_quota)>0
+        AND NOT EXISTS (SELECT 1 FROM leave_ledger l WHERE l.user_id=u.id AND l.leave_type_id=t.id AND l.year=b.year AND l.kind IN ('allocation','opening','accrual'))
+        AND b.allocated<=(SELECT COALESCE(SUM(l2.days),0) FROM leave_ledger l2 WHERE l2.user_id=u.id AND l2.leave_type_id=t.id AND l2.year=b.year AND l2.kind NOT IN ('usage','shortage'))))", [$year]);
     $n = 0;
     foreach ($rows as $r) {
       if (!self::typeAllows($r, $r['et'])) { continue; }
       $alloc = $r['allowance'] === 'yearly' ? (float) $r['quota'] : 0.0;
       $ok = DB::transaction(static function () use ($r, $alloc, $year): bool {
-        if (!DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,?,0)', [$r['uid'], $r['tid'], $year, $alloc])->rowCount()) { return false; }
-        if ($alloc != 0) { self::ledger((int) $r['uid'], (int) $r['tid'], $year, 'allocation', $alloc, (string) $year, null, 'Yearly quota for '.$year); }
-        return true; });
+        $new = DB::query('INSERT IGNORE INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,?,0)', [$r['uid'], $r['tid'], $year, $alloc])->rowCount() > 0;
+        $entry = $alloc != 0 && self::ledger((int) $r['uid'], (int) $r['tid'], $year, 'allocation', $alloc, (string) $year, null, 'Yearly quota for '.$year);
+        if (!$new && $entry) { DB::query('UPDATE leave_balances SET allocated=allocated+? WHERE user_id=? AND leave_type_id=? AND year=?', [$alloc, $r['uid'], $r['tid'], $year]); }
+        return $new || $entry; });
       $n += $ok ? 1 : 0; }
     return $n; }
 
@@ -402,10 +410,26 @@ final class LeaveService {
       self::ledger($userId, $typeId, $year, 'adjustment', $delta, null, null, $reason, $by);
       return $alloc; }); }
 
+  /**
+   * Set a balance's allocation to $days (HR profile form) or, with $delta, move an existing one by $days (never below zero). The real change
+   * goes to the ledger: the first value set by hand counts as the opening balance, so the yearly quota is not added on top. Returns the change.
+   */
+  public static function setAllocated(int $userId, int $typeId, int $year, float $days, string $note, ?int $by, bool $delta = false): float {
+    return DB::transaction(static function () use ($userId, $typeId, $year, $days, $note, $by, $delta): float {
+      if (!$delta) { self::ensureRow($userId, $typeId, $year); }
+      $was = DB::value('SELECT allocated FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=? FOR UPDATE', [$userId, $typeId, $year]);
+      if ($was === null || $was === false) { return 0.0; }
+      $new = round(max(0.0, $delta ? (float) $was + $days : $days), 2); $d = round($new - (float) $was, 2);
+      if ($d == 0) { return 0.0; }
+      DB::update('leave_balances', ['allocated' => $new], 'user_id=? AND leave_type_id=? AND year=?', [$userId, $typeId, $year]);
+      $open = !$delta && !DB::value("SELECT 1 FROM leave_ledger WHERE user_id=? AND leave_type_id=? AND year=? AND kind IN ('opening','allocation') LIMIT 1", [$userId, $typeId, $year]);
+      self::ledger($userId, $typeId, $year, $open ? 'opening' : 'adjustment', $d, $open ? 'open' : null, null, $note, $by);
+      return $d; }); }
+
   /** Book an approved request against the balance (used += days) with a ledger entry; flexible leave (flex=1) is not charged. Call inside the approval transaction. */
   public static function recordUsage(array $lr, ?int $by = null): void {
     if (!empty($lr['flex'])) { return; }
-    $year = (int) substr($lr['start_date'], 0, 4);
+    $year = self::chargeYear((int) $lr['user_id'], (int) $lr['leave_type_id'], (int) substr($lr['start_date'], 0, 4));
     DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,?) ON DUPLICATE KEY UPDATE used=used+VALUES(used)', [$lr['user_id'], $lr['leave_type_id'], $year, $lr['days']]);
     self::ledger((int) $lr['user_id'], (int) $lr['leave_type_id'], $year, 'usage', -(float) $lr['days'], null, (int) $lr['id'], date('d M', strtotime($lr['start_date'])).($lr['end_date'] !== $lr['start_date'] ? ' - '.date('d M', strtotime($lr['end_date'])) : '').((int) ($lr['half_day'] ?? 0) ? ' (half day)' : ''), $by); }
 
@@ -429,6 +453,7 @@ final class LeaveService {
   /** Balance problem for a paid request, or null when it fits (available = allocated - used - pending). */
   public static function balanceError(int $userId, array $t, int $year, float $days): ?string {
     if ((int) $t['paid'] !== 1 || self::flexible()) { return null; }
+    $year = self::chargeYear($userId, (int) $t['id'], $year);
     $bal = array_column(self::balances($userId, $year), null, 'id')[(int) $t['id']] ?? null;
     if (!$bal || !$bal['allocated_row']) { return $t['allowance'] === 'monthly' ? 'You have no '.$t['name'].' balance for '.$year.' yet. It builds up by '.self::days($t['monthly_accrual']).' every month.' : 'No '.$t['name'].' balance has been allocated to you for '.$year.'. Contact HR.'; }
     if ($days > (float) $bal['available']) { return 'Insufficient '.$t['name'].' balance: '.self::days($bal['available']).' available (incl. pending requests), '.self::num($days).' requested.'; }

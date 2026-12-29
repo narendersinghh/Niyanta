@@ -27,6 +27,7 @@ final class EntryReview {
   public static function reject(array $by, int $id, string $note): array {
     $note = self::note($note);
     $e = self::guard($by, $id);
+    if ($e['status'] === 'pending') { return ManualTime::decide($by, $id, 'rejected', $note); }
     if ($e['status'] === 'rejected' && $e['review_note'] === $note) { throw \Core\AlreadyDone::by('entry', 'rejected', $e['reviewed_by'] ?? null, $e['reviewed_at'] ?? null); }
     self::set([$id], 'rejected', $by, $note);
     Audit::log('time.entry_reject', 'time_entry', $id, ['user_id' => (int) $e['user_id'], 'date' => substr($e['started_at'], 0, 10), 'seconds' => (int) $e['duration_seconds'], 'note' => $note], (int) $by['id']);
@@ -36,6 +37,7 @@ final class EntryReview {
   /** Approve a rejected entry again; the owner is notified. */
   public static function approve(array $by, int $id): array {
     $e = self::guard($by, $id);
+    if ($e['status'] === 'pending') { return ManualTime::decide($by, $id, 'approved'); }
     if ($e['status'] !== 'rejected') { throw \Core\AlreadyDone::by('entry', 'approved', $e['reviewed_by'] ?? null, $e['reviewed_at'] ?? null); }
     self::set([$id], 'approved', $by, null);
     Audit::log('time.entry_approve', 'time_entry', $id, ['user_id' => (int) $e['user_id'], 'date' => substr($e['started_at'], 0, 10), 'was' => $e['review_note']], (int) $by['id']);
@@ -47,7 +49,7 @@ final class EntryReview {
    * One notification and one audit entry for the day. Returns the number of entries changed.
    */
   public static function day(array $by, int $uid, string $date, string $to, ?string $note = null): int {
-    if (!in_array($to, ['approved', 'rejected'], true) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { throw new \DomainException('Choose approve or reject for a valid day.'); }
+    if (!in_array($to, ['approved', 'rejected'], true) || !\Modules\Attendance\Controllers\BaseController::isDay($date)) { throw new \DomainException('Choose approve or reject for a valid day.'); }
     if (!Timesheets::canReview($by, $uid)) { Audit::log('access.denied', 'user', $uid, ['area' => 'time.review_day', 'date' => $date], (int) $by['id']); throw new \DomainException('You cannot review this person\'s time.'); }
     if (Timesheets::payrollLocked($date)) { throw new \DomainException('Payroll for that month is finalized, so its time can no longer change.'); }
     $note = $to === 'rejected' ? self::note((string) $note) : null;
@@ -56,6 +58,7 @@ final class EntryReview {
     $ids = array_map(static fn ($r) => (int) $r['id'], $to === 'approved' ? array_filter($rows, static fn ($r) => $r['status'] === 'rejected') : $rows);
     if (!$ids) { throw new \Core\AlreadyDone('Every entry of this day is already approved. Nothing was changed.'); }
     self::set($ids, $to, $by, $note);
+    if (in_array('pending', array_column($rows, 'status'), true)) { Timesheets::sync($uid, TimeService::weekStart($date)); AttendanceService::resync($uid, $date); } /* manual time that waited was not in the totals yet */
     $secs = (int) array_sum(array_map(static fn ($r) => in_array((int) $r['id'], $ids, true) ? (int) $r['duration_seconds'] : 0, $rows));
     Audit::log('time.day_'.($to === 'approved' ? 'approve' : 'reject'), 'user', $uid, ['date' => $date, 'entries' => $ids, 'seconds' => $secs, 'note' => $note], (int) $by['id']);
     self::tell($rows[0], $by, $to, count($ids), $secs, $note, true);

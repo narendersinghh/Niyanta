@@ -33,7 +33,12 @@ return [
     assert_eq(5400, $s['days'][$d], 'and leaves it out of the day total');
     foreach ([$mgr, $hr, $pm] as $u) { assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'Manual time to approve%'", [$u]), "approver $u asked"); }
     assert_eq(0, (int) DB::value("SELECT COUNT(*) FROM notifications WHERE user_id IN (?,?) AND title LIKE 'Manual time to approve%'", [$emp, $other]), 'not the owner or outsiders');
-    assert_true(str_contains((string) http('GET', '/time/daily?date='.$d)->body(), 'Awaiting approval'), 'the owner sees it waiting');
+    $day = (string) http('GET', '/time/daily?date='.$d)->body();
+    assert_true(str_contains($day, 'Awaiting approval'), 'the owner sees it waiting');
+    assert_true(str_contains($day, 'class="ds-total"><b>'.hours(5400).'<'), 'the day leaves it out of its total too');
+    assert_eq(5400, TimeService::secondsForUser($emp, $d, $d), 'and the dashboard');
+    $mo = (string) http('GET', '/time/monthly?month='.substr($d, 0, 7))->body();
+    assert_true(str_contains($mo, hours(5400)) && !str_contains($mo, hours(9000)), 'and the month');
     assert_true(ManualTime::canDecide(mt_user($pm), $b) && ManualTime::canDecide(mt_user($mgr), $b) && ManualTime::canDecide(mt_user($hr), $b), 'PM, reviewer and HR may decide');
     assert_true(!ManualTime::canDecide(mt_user($emp), $b) && !ManualTime::canDecide(mt_user($other), $b), 'never the owner or an outsider');
     assert_eq(1, ManualTime::count(mt_user($pm)), 'PM badge');
@@ -62,4 +67,46 @@ return [
     Settings::set('attendance.manual_limit_hours', '0');
     act_as($emp);
     assert_eq('approved', mt_add($d, '17:00', '18:00')['status'] ?? null, 'no limit: approved'); },
+
+  'manual time waiting for approval: rejecting the whole day or the entry keeps the week total in step; the second approver is told it is done' => function () {
+    $mgr = make_user('manager', 'mgr2@mtunit.test'); $emp = make_user('employee', 'wait@mtunit.test', ['manager_id' => $mgr]);
+    Settings::set('attendance.manual_limit_hours', '1');
+    try {
+      $d = date('Y-m-d', strtotime('-1 day')); $ws = TimeService::weekStart($d);
+      $cache = static fn (): int => (int) DB::value('SELECT total_seconds FROM timesheets WHERE user_id=? AND week_start=?', [$emp, $ws]);
+      act_as($emp);
+      mt_add($d, '09:00', '10:00'); $b = mt_add($d, '10:00', '11:00'); $c = mt_add($d, '11:00', '12:00');
+      assert_eq(['pending', 'pending', 3600], [$b['status'], $c['status'], $cache()], 'waiting time is not in the week');
+      \Modules\Attendance\Services\EntryReview::reject(mt_user($mgr), (int) $b['id'], 'Not agreed');
+      assert_eq([Timesheets::summary($emp, $ws)['total'], 7200], [$cache(), $cache()], 'rejected entry shows in the week like any rejected time');
+      assert_throws(\Core\AlreadyDone::class, fn () => ManualTime::decide(mt_user($mgr), (int) $b['id'], 'approved'), 'second approver');
+      \Modules\Attendance\Services\EntryReview::day(mt_user($mgr), $emp, $d, 'rejected', 'Wrong day');
+      assert_eq([Timesheets::summary($emp, $ws)['total'], 10800], [$cache(), $cache()], 'whole day rejected'); }
+    finally { Settings::set('attendance.manual_limit_hours', '0'); } },
+
+  'editing only the text of a tracked entry keeps its seconds, source, project and finished task; a changed end keeps the start' => function () {
+    ['pid' => $pid] = mt_fixture();
+    $emp = make_user('employee', 'keep@mtunit.test', ['name' => 'Zz Manual Keep']); $now = date('Y-m-d H:i:s'); $d = date('Y-m-d', strtotime('-1 day'));
+    $task = DB::insert('tasks', ['project_id' => $pid, 'title' => 'Zz finished task', 'status' => 'done', 'created_at' => $now]);
+    $add = static fn (string $a, string $b, int $secs, int $idle) => DB::insert('time_entries', ['user_id' => $emp, 'project_id' => $pid, 'task_id' => $task, 'started_at' => "$d $a", 'ended_at' => "$d $b", 'duration_seconds' => $secs, 'idle_seconds' => $idle, 'discarded_seconds' => $idle, 'status' => 'approved', 'is_running' => 0, 'source' => 'agent', 'billable' => 1, 'created_at' => $now]);
+    $add('09:00:05', '10:15:41', 4536, 0); $id = $add('10:15:41', '11:30:20', 3879, 600);
+    act_as($emp);
+    http('POST', '/time/entries/'.$id, ['date' => $d, 'start_time' => '10:15', 'end_time' => '11:30', 'project_id' => $pid, 'task_id' => $task, 'description' => 'Wrote the report', 'billable' => 1]);
+    $e = DB::find('time_entries', $id);
+    assert_eq(['Wrote the report', 'agent', "$d 10:15:41", "$d 11:30:20", 3879, $pid, $task], [$e['description'], $e['source'], $e['started_at'], $e['ended_at'], (int) $e['duration_seconds'], (int) $e['project_id'], (int) $e['task_id']], 'only the text changed (the person is no longer on the project, the previous entry ends in the same minute)');
+    http('POST', '/time/entries/'.$id, ['date' => $d, 'start_time' => '10:15', 'end_time' => '11:00', 'project_id' => $pid, 'task_id' => $task, 'billable' => 1]);
+    $e = DB::find('time_entries', $id);
+    assert_eq(['manual', "$d 10:15:41", "$d 11:00:00", 2659], [$e['source'], $e['started_at'], $e['ended_at'], (int) $e['duration_seconds']], 'a changed end');
+    http('POST', '/time/entries/'.$id, ['date' => $d, 'start_time' => '10:00', 'end_time' => '11:00', 'project_id' => $pid, 'billable' => 1]);
+    assert_eq("$d 10:15:41", DB::value('SELECT started_at FROM time_entries WHERE id=?', [$id]), 'overlaps are still refused'); },
+  'HR can still correct the time of someone who has left, but not add new time' => function () {
+    ['hr' => $hr] = mt_fixture();
+    $emp = make_user('employee', 'left@mtunit.test', ['name' => 'Zz Manual Left']); $d = date('Y-m-d', strtotime('-1 day'));
+    act_as($emp);
+    $e = mt_add($d, '09:00', '10:00');
+    DB::update('users', ['status' => 'inactive'], 'id=?', [$emp]);
+    act_as($hr);
+    http('POST', '/time/entries/'.$e['id'], ['date' => $d, 'start_time' => '09:00', 'end_time' => '09:30', 'billable' => 1]);
+    assert_eq(1800, (int) DB::value('SELECT duration_seconds FROM time_entries WHERE id=?', [$e['id']]), 'corrected');
+    assert_eq(404, http('POST', '/time/entries', ['date' => $d, 'start_time' => '11:00', 'end_time' => '12:00', 'billable' => 1, 'user_id' => $emp])->status()); },
 ];

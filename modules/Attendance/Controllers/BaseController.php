@@ -25,7 +25,9 @@ abstract class BaseController extends Controller {
 
   protected function weekParam(): string { return \Modules\Attendance\Services\TimeService::weekStart(preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $this->request->query('week', '')) ? $this->request->query('week') : null); }
 
-  protected function dateParam(string $k, string $d): string { $v = (string) $this->request->query($k, ''); return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) ? $v : $d; }
+  protected function dateParam(string $k, string $d): string { $v = (string) $this->request->query($k, ''); return self::isDay($v) ? $v : $d; }
+  /** A date that exists: MySQL refuses the others ("2026-02-31") with an error. */
+  public static function isDay(string $v): bool { return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $v, $m) && (int) $m[1] > 0 && checkdate((int) $m[2], (int) $m[3], (int) $m[1]); }
 
   /**
    * Time hub member scope: the person shown (?user=, default self) and the people the viewer may pick.
@@ -70,7 +72,7 @@ abstract class BaseController extends Controller {
       $r['dur'] = \Modules\Attendance\Services\TimeService::elapsed($r);
       $r['idle'] = min($r['dur'], max(0, (int) $r['idle_seconds'] - (int) $r['discarded_seconds']));
       $r['end'] = $r['is_running'] || !$r['ended_at'] ? date('Y-m-d H:i:s') : $r['ended_at'];
-      $total += $r['dur']; $idle += $r['idle'];
+      if ($r['status'] !== 'pending') { $total += $r['dur']; $idle += $r['idle']; } /* manual time waiting for approval is shown, not counted */
       $first ??= $r['started_at']; $last = max((string) $last, $r['end']); }
     unset($r);
     $active = $total - $idle;
