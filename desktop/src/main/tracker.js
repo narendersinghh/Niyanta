@@ -20,6 +20,9 @@
  * countdown, "Break over" offers Resume) or a 10-minute snooze.
  * Heartbeats (at most every 60 s) keep the running entry alive on the server; the local session (tracking or not, last alive
  * time, the open slot) is saved every 15 s so a crash or power cut is recovered on the next start (see recover()).
+ * Clock: everything is timed on this computer's clock and sent on the server's (srv(), api.js clockSkew), so a computer whose
+ * clock is minutes off neither starts entries early nor sends heartbeats the server takes for old ones; the day changes at
+ * the workspace's midnight. A clock that is set back while the app runs moves every pending time with it (clockBack()).
  * Two computers, one login: only the device that started (resumed, took over) tracking tracks; the server says so in every
  * state answer (running.here; older servers do not send it and nothing changes). On the other computer the state is 'remote': no timer, no activity sampling,
  * heartbeats, screenshots, idle auto-pause or meeting mode; a notice "Tracking on <device>" offers "Track on this computer
@@ -226,7 +229,7 @@ class Tracker extends EventEmitter {
    */
   async signOut() {
     if (this.state === 'tracking') await this.action('pause', {}, { quiet: true, durable: 8000 });
-    try { await this.api.post('logout', { at: new Date().toISOString() }, { timeout: 5000 }); } catch (e) { /* token is dropped locally anyway */ }
+    try { await this.api.post('logout', { at: this.srv() }, { timeout: 5000 }); } catch (e) { /* token is dropped locally anyway */ }
     this.signOutLocal(null); }
 
   signOutLocal(message) {
@@ -265,16 +268,22 @@ class Tracker extends EventEmitter {
       else if (saved && b.user && saved.user === b.user.id && this.projectById(saved.project_id)) this.selection = { project_id: saved.project_id, task_id: saved.task_id || null }; }
     this.changed(); }
 
-  /* ---------- the workspace's day ---------- */
+  /* ---------- the workspace's clock and day ---------- */
+
+  get skew() { return this.api.skew || 0; }
+  /** A time of this computer (ms) as the server's clock shows it, for everything that is sent. */
+  srv(ms = Date.now()) { return iso(ms + this.skew); }
 
   /** Calendar date (YYYY-MM-DD) in the workspace time zone (the server's day), or the computer's when that is unknown. */
   dayKey(ms = Date.now()) {
+    ms += this.skew;
     const tz = this.boot && this.boot.workspace && this.boot.workspace.timezone;
     try { return fmt('day', tz).format(ms); }
     catch (e) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; } }
 
   /** Seconds since midnight in the workspace time zone. */
   secondsIntoDay(ms = Date.now()) {
+    ms += this.skew;
     const tz = this.boot && this.boot.workspace && this.boot.workspace.timezone;
     try {
       const p = {}; fmt('time', tz).formatToParts(ms).forEach(x => { p[x.type] = +x.value; });
@@ -412,12 +421,12 @@ class Tracker extends EventEmitter {
     this.localTracking = this.state === 'tracking';
     if (name !== 'pause') { this.autoPaused = false; this.idlePause = null; }
     if ((name === 'start' || name === 'resume') && this.consentNeeded()) this.emit('consent-needed');
-    const job = { type: 'action', path: ACTIONS[name], json: body };
+    const job = { type: 'action', path: ACTIONS[name], json: Object.assign({}, body, { at: this.srv(atMs) }) };
     if (durable) { const j = this.queue.add(job); const sent = await this.queue.sent(j.id, durable); return { ok: true, queued: !sent }; }
     if (this.queue.size) { this.queue.add(job); return { ok: true, queued: true }; }
     this.inflight++;
     try {
-      const res = await this.api.post(job.path, body);
+      const res = await this.api.post(job.path, job.json);
       this.reached(); this.actionSeq++;
       if (res.state) { this.quietMove = name !== 'pause'; try { this.setSnap(res.state); } finally { this.quietMove = false; } }
       /* Start / Resume while the entry was already on another computer (this one did not know yet): nothing changed there */
@@ -527,7 +536,7 @@ class Tracker extends EventEmitter {
     if (this.state === 'tracking') {
       this.localTracking = false;
       this.setSnap(Object.assign({}, this.view(), { state: 'stopped', label: 'Not tracking', running: null }));
-      this.sendHeartbeat({ active_seconds: 0, idle_seconds: 0, at: iso(Date.now()) }); }
+      this.sendHeartbeat({ active_seconds: 0, idle_seconds: 0, at: this.srv() }); }
     this.flash(`Niyanta Tracker was not running since ${clock(s.aliveAt)} (the computer was switched off or the app was closed). Tracking stopped at that time. Press ${this.dayKey() === s.day ? 'Resume' : 'Start'} to continue.`, 'info');
     this.saveSession(true); }
 
@@ -569,7 +578,7 @@ class Tracker extends EventEmitter {
     const prev = this.lastTick;
     this.lastTick = now;
     if (!this.signedIn) return;
-    if (gap > 30) this.onWake(prev);
+    if (gap < -2) this.clockBack(now - prev); else if (gap > 30) this.onWake(prev);
     const up = this.netUp; try { this.netUp = net.isOnline(); } catch (e) { this.netUp = true; }
     if (this.netUp && !up) { this.queue.nudge(); if (this.offline) this.nextState = 0; }
     if (this.stateDue(now)) this.refreshState();
@@ -612,6 +621,18 @@ class Tracker extends EventEmitter {
     if (now >= this.nextHeartbeat) this.flushHeartbeat(); }
 
   /**
+   * The computer's clock was set back by -d ms while the app runs: every time kept here moves with it. Otherwise heartbeats and
+   * saves would wait until the clock has caught up (the server would stop the entry meanwhile) and the counter would freeze.
+   */
+  clockBack(d) {
+    errors.log(`the computer's clock was set back by ${Math.round(-d / 1000)} s`);
+    if (this.api.skew !== null && this.api.skew !== undefined) this.api.skew -= Math.round(d / 1000) * 1000;
+    for (const k of ['nextHeartbeat', 'nextState', 'nextBoot', 'nextUpdate', 'savedAt', 'snapAt', 'snapCap', 'idleFrom', 'idleFloor', 'lockedSince', 'trackingSince', 'wokeAt', 'lastBeatAt', 'lastFullState', 'lastUpdateCheck', 'lastCaptureError']) if (this[k]) this[k] += d;
+    for (const [o, keys] of [[this.meeting, ['since', 'until']], [this.slot, ['start', 'seen', 'floor', 'ignoreUntil']], [this.pomo, ['snoozeUntil']], [this.pomo.brk, ['until']]]) if (o) for (const k of keys) if (o[k]) o[k] += d;
+    this.day = this.dayKey();
+    this.nextHeartbeat = Math.min(this.nextHeartbeat, Date.now()); this.saveSession(true); this.changed(); }
+
+  /**
    * The event loop did not run (sleep, hibernate; the suspend event is not reliable on every system): an open idle span ends
    * where the sleep began and idle counts again from the wake-up (input from before the sleep is not idle time). Tracking
    * across it: the entry is closed where the sleep began (pause with that time, before the heartbeat) and tracking continues
@@ -637,7 +658,7 @@ class Tracker extends EventEmitter {
     this.nextHeartbeat = Date.now() + this.beatMs;
     const slots = this.beatSlots; this.beatSlots = [];
     if (!this.signedIn || (this.state !== 'tracking' && !this.hb.a && !this.hb.i && !this.spans.length)) { if (this.signedIn && slots.length) this.queue.add({ type: 'activity', path: 'activity', json: { slots } }); return; }
-    const json = { active_seconds: Math.round(this.hb.a), idle_seconds: Math.round(this.hb.i), at: iso(at) };
+    const json = { active_seconds: Math.round(this.hb.a), idle_seconds: Math.round(this.hb.i), at: this.srv(at) };
     if (this.spans.length) json.idle_spans = this.spans;
     if (slots.length) json.slots = slots;
     this.hb = { a: 0, i: 0 }; this.spans = [];
@@ -665,7 +686,7 @@ class Tracker extends EventEmitter {
     this.idleFrom = 0;
     if (!from || to - from < 1000) { this.changed(); return; }
     const last = this.spans[this.spans.length - 1];
-    if (last && from <= Date.parse(last.to) + 1000) last.to = iso(Math.max(Date.parse(last.to), to)); else this.spans.push({ from: iso(from), to: iso(to) });
+    if (last && from + this.skew <= Date.parse(last.to) + 1000) last.to = iso(Math.max(Date.parse(last.to), to + this.skew)); else this.spans.push({ from: this.srv(from), to: this.srv(to) });
     this.flushHeartbeat();
     this.changed(); }
 
@@ -700,9 +721,9 @@ class Tracker extends EventEmitter {
     if (!s || s.tracked < 1) return null;
     meter.finish(s);
     const secs = Math.min(s.len, Math.round(s.tracked));
-    const rec = { slot_start: iso(s.start), slot_seconds: secs, active_seconds: Math.min(secs, Math.round(s.active)), meeting: meter.meetingSlot(s) ? 1 : 0 };
+    const rec = { slot_start: this.srv(s.start), slot_seconds: secs, active_seconds: Math.min(secs, Math.round(s.active)), meeting: meter.meetingSlot(s) ? 1 : 0 };
     const pct = Math.round(100 * rec.active_seconds / Math.max(1, secs));
-    this.lastSlot = { start: rec.slot_start, seconds: secs, pct, meeting: !!rec.meeting };
+    this.lastSlot = { start: iso(s.start), seconds: secs, pct, meeting: !!rec.meeting };
     if (!rec.meeting && this.dayKey(s.start) === this.dayKey()) { const d = this.dayAct && this.dayAct.day === this.dayKey() ? this.dayAct : { day: this.dayKey(), tracked: 0, active: 0 }; d.tracked += secs; d.active += rec.active_seconds; this.dayAct = d; }
     /* one request less per slot: a slot that ends while tracking goes with the next heartbeat (at most a minute later) */
     if (this.activityApi) { if (natural && this.state === 'tracking' && this.settings.heartbeat_slots) this.beatSlots.push(rec); else this.queue.add({ type: 'activity', path: 'activity', json: { slots: [rec] } }); }
@@ -767,7 +788,7 @@ class Tracker extends EventEmitter {
       this.changed();
       return; }
     this.captureStale = false; this.permFix.worked();
-    const at = new Date().toISOString();
+    const at = this.srv();
     for (const s of shots) this.queue.addScreenshot(s.jpeg, { activity_pct: activity, meeting: slot.meeting ? 1 : 0, display: s.index, captured_at: at });
     if (notify && this.notifyOn()) { toast().show({ title: 'Screenshot taken', body: `${shots.length > 1 ? shots.length + ' screens · ' : ''}${clock(Date.now())} · ${slot.meeting ? 'meeting' : 'activity ' + activity + '%'}`, thumb: shots[0].thumb }); }
     this.changed(); }
@@ -791,7 +812,7 @@ class Tracker extends EventEmitter {
     this.busy = true; this.changed();
     try {
       this.actionSeq++;
-      const res = await this.api.post('takeover', { at: new Date().toISOString() }, { timeout: 20000 });
+      const res = await this.api.post('takeover', { at: this.srv() }, { timeout: 20000 });
       this.reached(); this.actionSeq++;
       this.autoPaused = false; this.idlePause = null;
       if (res.state) this.setSnap(res.state);

@@ -369,6 +369,37 @@ async function main() {
   await t.choose({ project_id: 3, task_id: null }); eq([t.snap.running.project_id, t.selection.project_id], [5, 5], 'refused by the server: the window goes back to the running project'); t.api.post = post;
   await t.action('pause'); await flush(); server.log = []; server.answer = null; await t.choose({ project_id: 3, task_id: 4 }); eq(sw().length, 0, 'paused: only remembered');
   await t.action('resume', {}); await flush(); eq(server.log.filter(r => r.path === 'resume').map(r => [r.json.project_id, r.json.task_id]), [[3, 4]], 'resume from the tray continues on the picked project');
+  t.stop();
+
+  /* 21. the computer's clock is wrong: everything is sent on the server's clock (api.skew), the day changes at the server's midnight */
+  t = make(); t.api.skew = 900000; /* this computer is 15 minutes behind */
+  run(t, 65); await flush();
+  let beat = server.log.filter(r => r.path === 'heartbeat').pop();
+  ok(beat && Math.abs(RealDate.parse(beat.json.at) - (beat.sentAt + 900000)) < 1000, 'clock 15 min behind: heartbeats carry the server time: ' + (beat && beat.json.at));
+  run(t, 400, false); await flush(); run(t, 5); await flush();
+  const span = server.log.filter(r => r.path === 'heartbeat' && r.json.idle_spans).pop().json.idle_spans[0];
+  ok(Math.abs(RealDate.parse(span.to) - (clock + 900000)) < 10000, 'idle spans too: ' + JSON.stringify(span));
+  const at21 = clock; await t.action('pause'); await flush();
+  eq([pauses().pop().json.at, t.snap.day.paused_since], [iso(at21 + 900000), iso(at21)], 'the pause is sent on the server clock, shown on this one');
+  const slots21 = server.log.filter(r => r.path === 'activity').flatMap(r => r.json.slots);
+  ok(slots21.length > 1 && slots21.every(s => RealDate.parse(s.slot_start) % 180000 === 0), 'activity slots start on the server clock: ' + slots21.map(s => s.slot_start));
+  eq(t.dayKey(RealDate.UTC(2026, 10, 9, 23, 50)), '2026-11-10', 'the day changes at the midnight of the server');
+  t.stop();
+  const { clockSkew } = require(path.join(root, 'src', 'main', 'api.js'));
+  eq([clockSkew(null, 5000000, 4999000, 5000500), clockSkew(null, 5900000, 4999000, 5000000), clockSkew(900000, 5901000, 4999000, 5001500), clockSkew(900000, 5001000, 5000000, 5001500), clockSkew(null, 4400000, 5000000, 5000500), clockSkew(60000, NaN, 1, 2), clockSkew(null, NaN, 1, 2)],
+    [0, 900000, 900000, 0, -600000, 60000, null], 'clock offset: right clock 0, behind, kept while it fits, corrected, ahead, answers without a time');
+
+  /* 22. the clock is set back an hour while tracking: heartbeats, saves and the counter go on, nothing is counted twice or lost */
+  t = make(); run(t, 90); await flush(); await t.setMeeting(true);
+  const tot22 = counter(t).total; const mark22 = server.log.length;
+  clock -= 3600000; run(t, 65); await flush();
+  const beats22 = server.log.slice(mark22).filter(r => r.path === 'heartbeat');
+  ok(beats22.length >= 2 && beats22.every(r => r.json.at <= iso(clock)), 'clock set back: heartbeats continue ' + JSON.stringify(beats22.map(r => r.json.at)));
+  ok(Math.abs(counter(t).total - tot22 - 65) <= 2, `the counter goes on (+${counter(t).total - tot22} s in 65 s)`);
+  ok(memStore.session.aliveAt <= clock && t.meeting.until - clock < 30 * 60000, 'the saved session and the meeting moved with the clock');
+  eq(pauses().length, 0, 'tracking was not interrupted');
+  const secs22 = server.log.filter(r => r.path === 'heartbeat').reduce((a, r) => a + r.json.active_seconds + r.json.idle_seconds, 0);
+  ok(secs22 >= 100 && secs22 <= 156, 'seconds sent once: ' + secs22);
   t.stop(); }
 
 main().catch(e => { bad++; console.error('FAIL ' + (e && e.stack || e)); }).then(() => {
