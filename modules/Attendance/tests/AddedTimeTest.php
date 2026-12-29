@@ -58,4 +58,22 @@ return [
     act_as($hr);
     http('POST', '/time/entries/'.$e['id'].'/delete');
     assert_true(!DB::value('SELECT 1 FROM time_entries WHERE id=?', [$e['id']]), 'HR deleted it'); },
+
+  'hours HR entered for today are not lost when the person starts tracking later' => function () {
+    ['hr' => $hr] = added_fixture();
+    $u = make_user('employee', 'later@addunit.test'); $d = date('Y-m-d'); $now = time();
+    $id = DB::insert('attendance', ['user_id' => $u, 'work_date' => $d, 'clock_in' => "$d 00:00:00", 'clock_out' => "$d 00:00:02", 'worked_seconds' => 14400, 'status' => 'present', 'edited_by' => $hr]);
+    AttendanceService::clockIn($u, '127.0.0.1');
+    DB::insert('time_entries', ['user_id' => $u, 'started_at' => "$d 00:00:03", 'ended_at' => date('Y-m-d H:i:s', $now), 'duration_seconds' => 3600, 'status' => 'approved', 'is_running' => 0, 'source' => 'desktop', 'billable' => 1, 'created_at' => date('Y-m-d H:i:s')]);
+    assert_eq(18000, AttendanceService::live(AttendanceService::today($u))['worked'], 'while the day is open');
+    AttendanceService::clockOut($u, '127.0.0.1');
+    assert_eq(18000, (int) DB::value('SELECT worked_seconds FROM attendance WHERE id=?', [$id]), 'day closed: 4 h entered + 1 h tracked');
+    assert_eq(14400, AttendanceService::addedTime($u, $d, $d)[$d]['secs'] ?? 0, 'timesheet');
+    assert_eq(4.0, AttendanceService::recordedHours([$u], $d, $d)[$u][$d] ?? 0.0, 'pay and leave');
+    AttendanceService::clockIn($u, '127.0.0.1'); AttendanceService::clockOut($u, '127.0.0.1');
+    assert_eq(18000, (int) DB::value('SELECT worked_seconds FROM attendance WHERE id=?', [$id]), 'resumed again: still counted once');
+    DB::update('time_entries', ['duration_seconds' => 5400], 'user_id=?', [$u]); AttendanceService::resync($u, $d);
+    assert_eq(19800, (int) DB::value('SELECT worked_seconds FROM attendance WHERE id=?', [$id]), 'follows a corrected entry');
+    AttendanceService::saveManual(['user_id' => $u, 'work_date' => $d, 'clock_in' => '00:00', 'clock_out' => null, 'break_minutes' => 0, 'status' => 'present', 'note' => null], $hr);
+    assert_eq(0, (int) DB::value('SELECT added_seconds FROM attendance WHERE id=?', [$id]), 'a new edit by HR replaces it'); },
 ];

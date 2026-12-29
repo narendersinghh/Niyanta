@@ -50,7 +50,7 @@ final class AttendanceService {
     $now ??= time();
     $br = self::breakSeconds($r, $now);
     $tracked = isset($r['user_id'], $r['work_date']) ? self::trackedSeconds((int) $r['user_id'], $r['work_date']) : null;
-    return ['worked' => $tracked ?? max(0, $now - strtotime($r['clock_in']) - $br), 'break' => $br]; }
+    return ['worked' => $tracked !== null ? $tracked + (int) ($r['added_seconds'] ?? 0) : max(0, $now - strtotime($r['clock_in']) - $br), 'break' => $br]; }
 
   /** Break seconds of a day so far (live()['break'] without the tracked-time query). */
   public static function breakSeconds(?array $r, ?int $now = null): int {
@@ -68,7 +68,9 @@ final class AttendanceService {
       if ($st === 'in' || $st === 'break') { throw new \DomainException('You are already clocked in.'); }
       if ($st === 'done') {
         DB::insert('attendance_breaks', ['attendance_id' => $r['id'], 'start_at' => $r['clock_out'], 'end_at' => $now]);
-        DB::update('attendance', ['clock_out' => null, 'ip_out' => null, 'status' => in_array($r['status'], ['present', 'half_day'], true) ? 'present' : $r['status']], 'id=?', [$r['id']]);
+        /* hours HR entered for today beyond the tracked time stay counted beside what is tracked from now on */
+        $added = $r['edited_by'] ? max(0, (int) $r['worked_seconds'] - (int) self::trackedSeconds($uid, $today)) : 0;
+        DB::update('attendance', ['clock_out' => null, 'ip_out' => null, 'added_seconds' => $added, 'status' => in_array($r['status'], ['present', 'half_day'], true) ? 'present' : $r['status']], 'id=?', [$r['id']]);
         self::recompute((int) $r['id']);
         Audit::log('attendance.resume', 'attendance', (int) $r['id'], [], $uid);
         return 'Welcome back! Your time away was recorded as a break.'; }
@@ -117,14 +119,15 @@ final class AttendanceService {
     $br = (int) DB::value('SELECT COALESCE(SUM(GREATEST(0, TIMESTAMPDIFF(SECOND, start_at, end_at))),0) FROM attendance_breaks WHERE attendance_id=? AND end_at IS NOT NULL', [$id]);
     $d = ['break_seconds' => $br, 'worked_seconds' => 0];
     if ($r['clock_in'] && $r['clock_out']) {
-      $d['worked_seconds'] = self::trackedSeconds((int) $r['user_id'], $r['work_date']) ?? max(0, strtotime($r['clock_out']) - strtotime($r['clock_in']) - $br);
+      $t = self::trackedSeconds((int) $r['user_id'], $r['work_date']);
+      $d['worked_seconds'] = $t !== null ? $t + (int) $r['added_seconds'] : max(0, strtotime($r['clock_out']) - strtotime($r['clock_in']) - $br);
       if (in_array($r['status'], ['present', 'half_day'], true)) { $d['status'] = $d['worked_seconds'] < self::workSeconds((int) $r['user_id']) / 2 ? 'half_day' : 'present'; } }
     DB::update('attendance', $d, 'id=?', [$id]); }
 
-  /** After a manual time change: recompute a closed, not HR-edited day so its worked time stays equal to the tracked time. */
+  /** After a manual time change: recompute a closed day (one HR edited only when it was tracked afterwards) so its worked time stays equal to the tracked time. */
   public static function resync(int $uid, string $date): void {
     if (self::holidayRecord($uid, $date)) { return; }
-    $id = DB::value('SELECT id FROM attendance WHERE user_id=? AND work_date=? AND clock_out IS NOT NULL AND edited_by IS NULL', [$uid, $date]);
+    $id = DB::value('SELECT id FROM attendance WHERE user_id=? AND work_date=? AND clock_out IS NOT NULL AND (edited_by IS NULL OR added_seconds>0)', [$uid, $date]);
     if ($id) { self::recompute((int) $id); } }
 
   /** Note on a record made here for time logged on a fixed holiday nobody clocked in on. */
@@ -221,7 +224,7 @@ final class AttendanceService {
       $break = max(0, (int) $d['break_minutes']) * 60;
       if ($in && $out && $break >= $out - $in) { throw new \DomainException('Breaks cannot be longer than the time between clock-in and clock-out.'); }
       $row = ['clock_in' => $in ? date('Y-m-d H:i:s', $in) : null, 'clock_out' => $out ? date('Y-m-d H:i:s', $out) : null, 'status' => $d['status'], 'note' => $d['note'] ?: null, 'edited_by' => $editor,
-        'break_seconds' => $in ? $break : 0, 'worked_seconds' => $in && $out ? $out - $in - $break : 0];
+        'break_seconds' => $in ? $break : 0, 'worked_seconds' => $in && $out ? $out - $in - $break : 0, 'added_seconds' => 0];
       if ($row['worked_seconds'] > 0 && $row['status'] === 'holiday') { $row['status'] = $row['worked_seconds'] < self::workSeconds($uid) / 2 ? 'half_day' : 'present'; } /* worked on a holiday: a working day */
       if ($r) { DB::update('attendance', $row, 'id=?', [$r['id']]); $id = (int) $r['id']; }
       else { $id = DB::insert('attendance', $row + ['user_id' => $uid, 'work_date' => $d['work_date']]); }
