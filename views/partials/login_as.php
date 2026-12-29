@@ -1,4 +1,4 @@
 <?php
-/* "Log in as" button of a team member (Super Admin only, never for another Super Admin). $m: id, name, status, role_slug; $from hr | null (where "Back to my account" returns); $cls extra button classes */
-$sa = user(); if (($sa['role_slug'] ?? '') !== 'super_admin' || \Core\Auth::impersonator() || $m['status'] !== 'active' || $m['role_slug'] === 'super_admin' || (int) $m['id'] === (int) $sa['id']) { return; } ?>
+/* "Log in as" button of a team member (Super Admin only). $m: id, name, status; $from hr | null (where "Back to my account" returns); $cls extra button classes */
+$sa = user(); if (($sa['role_slug'] ?? '') !== 'super_admin' || \Core\Auth::impersonator() || $m['status'] !== 'active' || (int) $m['id'] === (int) $sa['id']) { return; } ?>
 <form class="as-form" method="post" action="<?= e(url('/login-as/'.(int) $m['id'])) ?>"><?= csrf_field() ?><?php if (!empty($from)): ?><input type="hidden" name="from" value="<?= e($from) ?>"><?php endif ?><button class="btn <?= e($cls ?? 'sm soft') ?>" title="Open Niyanta as <?= e($m['name']) ?>"><?= icon('log-in', 'sm') ?> Log in as</button></form>
