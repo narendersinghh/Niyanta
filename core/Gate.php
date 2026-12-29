@@ -60,6 +60,19 @@ final class Gate {
     foreach (self::extraRoles((int) ($user['id'] ?? 0)) as $rid => $x) { if (isset(self::permissionsFor($rid)[$perm])) { return true; } }
     return false; }
 
+  /**
+   * Does this role give more access than $user has? What every Employee may do does not count, so HR can add people without
+   * holding e.g. projects.view itself. Used to keep user managers from handing out, or taking over, access above their own.
+   */
+  public static function roleAbove(int $roleId, ?array $user = null): bool {
+    $user ??= Auth::user();
+    if (($user['role_slug'] ?? '') === 'super_admin') { return false; }
+    $ids = DB::pairs("SELECT slug, id FROM roles WHERE slug IN ('super_admin','employee')");
+    if (!$user || $roleId === (int) ($ids['super_admin'] ?? 0)) { return true; }
+    $more = self::permissionsFor($roleId);
+    foreach ([(int) ($ids['employee'] ?? 0), (int) $user['role_id'], ...array_keys(self::extraRoles((int) $user['id']))] as $r) { $more = array_diff_key($more, self::permissionsFor($r)); }
+    return (bool) $more; }
+
   public static function any(array $perms, ?array $user = null): bool {
     foreach ($perms as $p) { if (self::allows($p, $user)) { return true; } }
     return false; }

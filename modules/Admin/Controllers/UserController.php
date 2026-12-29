@@ -2,7 +2,10 @@
 namespace Modules\Admin\Controllers;
 use Core\{Storage, Audit, Auth, Controller, DB, Gate, Mailer, Modules, Response};
 
-/** User management. HR may manage non-admin users; only a Super Admin can create or edit Super Admins. */
+/**
+ * User management. HR may manage non-admin users; only a Super Admin can create or edit Super Admins. Nobody else can give a role with
+ * more access than their own, or change the sign-in email or password of someone who has one (Gate::roleAbove()).
+ */
 final class UserController extends Controller {
   public function index(): Response {
     $q = $this->request->str('q'); $role = $this->request->int('role'); $status = $this->request->str('status');
@@ -20,7 +23,7 @@ final class UserController extends Controller {
   public function edit(int $id): Response {
     $u = $this->findOr404('users', $id);
     $this->guardTarget($u);
-    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'has' => [(int) $u['role_id'], ...array_keys(Gate::extraRoles($id))], 'hrLinks' => $this->hrLinks($id)] + $this->lookups()); }
+    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'has' => [(int) $u['role_id'], ...array_keys(Gate::extraRoles($id))], 'locked' => $this->lockedRoles($u), 'hrLinks' => $this->hrLinks($id)] + $this->lookups()); }
 
   /** Account | HR profile | Work & pay tab bar: only the pages the viewer can open. */
   private function hrLinks(int $id): array {
@@ -31,8 +34,14 @@ final class UserController extends Controller {
     return $l; }
 
   private function lookups(): array {
-    $roles = Auth::isSuperAdmin() ? DB::pairs('SELECT id, name FROM roles ORDER BY id') : DB::pairs("SELECT id, name FROM roles WHERE slug<>'super_admin' ORDER BY id");
+    $roles = Auth::isSuperAdmin() ? DB::pairs('SELECT id, name FROM roles ORDER BY id') : array_filter(DB::pairs('SELECT id, name FROM roles ORDER BY id'), static fn ($id) => !Gate::roleAbove((int) $id), ARRAY_FILTER_USE_KEY);
     return ['roles' => $roles, 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name")]; }
+
+  /** Roles this person has that give more access than the signed-in user has: id => name. They stay as they are, and so do the email and password. */
+  private function lockedRoles(array $u): array {
+    if (Auth::isSuperAdmin()) { return []; }
+    $has = [(int) $u['role_id'] => (string) DB::value('SELECT name FROM roles WHERE id=?', [$u['role_id']])] + array_map(static fn ($r) => $r[1], Gate::extraRoles((int) $u['id']));
+    return array_filter($has, static fn ($id) => Gate::roleAbove((int) $id), ARRAY_FILTER_USE_KEY); }
 
   private function guardTarget(?array $u, ?int $roleId = null): void {
     if (Auth::isSuperAdmin()) { return; }
@@ -48,6 +57,10 @@ final class UserController extends Controller {
     $all = array_map('intval', DB::pairs('SELECT slug, id FROM roles')); $sa = $all['super_admin'];
     $ids = array_values(array_intersect(array_unique(array_map('intval', $this->request->arr('roles') ?: [$this->request->int('role_id')])), $all));
     if (!$ids) { throw new \Core\ValidationException(['roles' => 'Choose at least one role.']); }
+    $locked = $u ? array_keys($this->lockedRoles($u)) : [];
+    if (!in_array($sa, $ids, true) && (!$u || (int) $u['id'] !== Auth::id())) { /* own roles: refused in update() */
+      foreach (array_diff($ids, $locked) as $r) { if (Gate::roleAbove($r)) { Audit::logLimited('access.denied', 'user', $u ? (int) $u['id'] : null, ['area' => 'user.roles', 'role_id' => $r]); throw new \Core\ValidationException(['roles' => 'This role has more access than you have. Ask a Super Admin to give it.']); } }
+      $ids = array_values(array_unique([...$locked, ...$ids])); }
     $main = in_array($sa, $ids, true) ? $sa : ($u && in_array((int) $u['role_id'], $ids, true) ? (int) $u['role_id'] : $ids[0]);
     $this->guardTarget($u, $main);
     return [$main, array_values(array_diff($ids, [$main]))]; }
@@ -74,6 +87,9 @@ final class UserController extends Controller {
     if ($id === Auth::id() && ($d['role_id'] !== (int) $u['role_id'] || $d['status'] !== 'active' || (!Auth::isSuperAdmin() && (array_diff($extra, $had) || array_diff($had, $extra))))) { $this->abort(422, 'You cannot change your own roles or deactivate yourself.'); }
     if ((int) $d['manager_id'] === $id) { $d['manager_id'] = null; }
     $pass = (string) $this->request->input('password', '');
+    if ($id !== Auth::id() && ($pass !== '' || strcasecmp($d['email'], $u['email']) !== 0) && $this->lockedRoles($u)) {
+      Audit::logLimited('access.denied', 'user', $id, ['area' => 'user.sign_in']);
+      throw new \Core\ValidationException([$pass !== '' ? 'password' : 'email' => $u['name'].' has more access than you. Only a Super Admin can change their sign-in email or password.']); }
     if ($pass !== '') {
       if ($e = Auth::validatePassword($pass)) { throw new \Core\ValidationException(['password' => $e]); }
       $d['password_hash'] = Auth::hash($pass); }

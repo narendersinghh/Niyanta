@@ -47,7 +47,6 @@ final class PayslipPdf {
     $y = max($endE, $endD) + 26;
     if ($y + 100 > $pdf->height() - 66) { $pdf->addPage(); $y = 40; }
     $pdf->rect($L, $y, $R - $L, 78, '#e2f8ee');
-    $pdf->rect($L, $y, 5, 78, '#13795b');
     $pdf->font(true, 10)->text($L + 22, $y + 26, 'NET PAY', '#13795b');
     $pdf->font(false, 9)->paragraph($L + 22, $y + 46, 300, PayrollService::inWords((float) $s['net']), '#0c3325', 1.35);
     $pdf->font(true, 24)->text($R - 20, $y + 46, money($s['net']), '#0c3325', 'right');

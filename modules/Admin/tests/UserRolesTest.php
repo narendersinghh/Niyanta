@@ -26,6 +26,20 @@ return [
     http('POST', "/admin/users/$id", ur_form($id, ['roles' => [(string) ur_role('manager'), (string) $sa]])); assert_true(ur_user($id)['role_slug'] === 'super_admin' && Gate::hasRole(ur_user($id), 'manager'), 'Super Admin and project manager'); http('POST', "/admin/users/$id", ur_form($id, ['roles' => [(string) ur_role('manager')]]));
     $me = make_user('hr', 'self@roles.test'); act_as($me);
     if (Gate::allows('admin.users.manage')) { assert_eq(422, http('POST', "/admin/users/$me", ur_form($me, ['roles' => [(string) ur_role('hr'), (string) ur_role('manager')]]))->status()); assert_eq(403, http('POST', "/admin/users/$id", ur_form($id, ['roles' => [(string) ur_role('manager'), (string) $sa]]))->status(), 'HR cannot make a Super Admin'); } assert_eq([], Gate::extraRoles($me)); },
+  'HR adds employees and HR people, but cannot hand out or take over more access than HR has' => function () {
+    $hr = make_user('hr', 'limit@roles.test'); $m = make_user('manager', 'boss@roles.test', ['name' => 'Bea Boss']); $e = make_user('employee', 'staff@roles.test'); act_as($hr);
+    $new = static fn (string $mail, string $role) => http('POST', '/admin/users', ['name' => 'New One', 'email' => $mail, 'roles' => ['0', (string) ur_role($role)], 'status' => 'active', 'password' => 'Abcdef12345x']);
+    foreach (['employee' => true, 'hr' => true, 'manager' => false] as $role => $ok) { $new("new-$role@roles.test", $role); assert_eq($ok ? 1 : 0, (int) DB::value('SELECT COUNT(*) FROM users WHERE email=?', ["new-$role@roles.test"]), $role); }
+    http('POST', "/admin/users/$e", ur_form($e, ['roles' => [(string) ur_role('employee'), (string) ur_role('manager')]])); assert_eq([], Gate::extraRoles($e), 'Manager is not given'); assert_true(isset($_SESSION['_flash_next']['errors']['roles']));
+    http('POST', "/admin/users/$e", ur_form($e, ['email' => 'staff2@roles.test', 'password' => 'Abcdef12345x'])); assert_eq('staff2@roles.test', ur_user($e)['email'], 'an employee as before');
+    $was = ur_user($m);
+    foreach ([['password' => 'Abcdef12345x'], ['email' => 'mine@roles.test']] as $x) { http('POST', "/admin/users/$m", ur_form($m, $x)); $now = ur_user($m); assert_eq([$was['email'], $was['password_hash']], [$now['email'], $now['password_hash']], key($x)); assert_true(isset($_SESSION['_flash_next']['errors'][key($x)])); }
+    http('POST', "/admin/users/$m", ur_form($m, ['designation' => 'Delivery Head', 'roles' => ['0', (string) ur_role('hr')]])); $now = ur_user($m);
+    assert_true($now['designation'] === 'Delivery Head' && $now['role_slug'] === 'manager' && Gate::hasRole($now, 'hr'), 'work details are saved, the Manager role stays');
+    $b = (string) http('GET', "/admin/users/$m/edit")->body(); assert_true(str_contains($b, 'rf-fix') && !str_contains($b, 'name="password"') && !str_contains($b, 'data-role-on="'.ur_role('manager').'"'));
+    act_as((int) $GLOBALS['ADMIN_ID']); $b = (string) http('GET', "/admin/users/$m/edit")->body(); assert_true(!str_contains($b, 'rf-fix') && str_contains($b, 'name="password"'));
+    http('POST', "/admin/users/$m", ur_form($m, ['email' => 'boss2@roles.test'])); assert_eq('boss2@roles.test', ur_user($m)['email'], 'a Super Admin still can');
+    Gate::setExtraRoles($hr, ur_role('hr'), [ur_role('manager')]); act_as($hr); $new('new-m2@roles.test', 'manager'); assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM users WHERE email='new-m2@roles.test'"), 'someone who is HR and Manager may give both'); },
   'a role in use as an extra role cannot be deleted' => function () {
     act_as((int) $GLOBALS['ADMIN_ID']); $r = DB::insert('roles', ['slug' => 'ur_lead', 'name' => 'Team lead', 'is_system' => 0, 'created_at' => date('Y-m-d H:i:s')]); $id = make_user('employee', 'lead@roles.test'); Gate::setExtraRoles($id, ur_role('employee'), [$r]);
     assert_eq(422, http('POST', "/admin/roles/$r/delete")->status()); Gate::setExtraRoles($id, ur_role('employee'), []); http('POST', "/admin/roles/$r/delete"); assert_eq(null, DB::value('SELECT id FROM roles WHERE id=?', [$r])); },
