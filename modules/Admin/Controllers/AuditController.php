@@ -23,7 +23,7 @@ final class AuditController extends Controller {
     if ($this->request->query('export') === 'csv') { return $this->export($f, $sql, $p); }
     return $this->view('admin::audit/index', ['title' => 'Audit log', 'f' => $f, 'p' => DB::paginate($sql, $p, 30), 'styles' => ['css/admin.css'],
       'users' => DB::pairs('SELECT id, name FROM users ORDER BY name'), 'entities' => DB::column('SELECT DISTINCT entity_type FROM audit_logs WHERE entity_type IS NOT NULL ORDER BY entity_type LIMIT 200'),
-      'prefixes' => DB::column("SELECT DISTINCT SUBSTRING_INDEX(action, '.', 1) FROM audit_logs ORDER BY 1 LIMIT 100"),
+      'prefixes' => DB::column("SELECT DISTINCT SUBSTRING_INDEX(action, '.', 1) FROM (SELECT DISTINCT action FROM audit_logs) a ORDER BY 1 LIMIT 100"),
       'today' => (int) DB::value('SELECT COUNT(*) FROM audit_logs WHERE created_at >= ?', [date('Y-m-d 00:00:00')]),
       'week' => DB::pairs("SELECT action, COUNT(*) FROM audit_logs WHERE created_at >= ? AND action IN ('auth.login','auth.failed','access.denied','settings.update') GROUP BY action", [date('Y-m-d H:i:s', strtotime('-7 days'))])]); }
 

@@ -11,9 +11,9 @@ final class AttendanceController extends BaseController {
     $today = A::today((int) $u['id']);
     $ws = TimeService::weekStart();
     $week = DB::pairs('SELECT work_date, worked_seconds FROM attendance WHERE user_id=? AND work_date BETWEEN ? AND ?', [$u['id'], $ws, date('Y-m-d', strtotime($ws.' +6 days'))]);
-    $week[date('Y-m-d')] = A::live($today)['worked'];
+    $live = A::live($today); $week[date('Y-m-d')] = $live['worked'];
     $records = DB::all('SELECT a.*, e.name AS editor FROM attendance a LEFT JOIN users e ON e.id=a.edited_by WHERE a.user_id=? AND a.work_date BETWEEN ? AND ? ORDER BY a.work_date DESC', [$u['id'], $ym.'-01', date('Y-m-t', strtotime($ym.'-01'))]);
-    return $this->view('attendance::attendance/index', ['title' => 'Attendance', 'today' => $today, 'state' => A::state($today), 'live' => A::live($today), 'month' => A::month($u, $ym), 'ym' => $ym, 'week' => $week, 'ws' => $ws,
+    return $this->view('attendance::attendance/index', ['title' => 'Attendance', 'today' => $today, 'state' => A::state($today), 'live' => $live, 'month' => A::month($u, $ym), 'ym' => $ym, 'week' => $week, 'ws' => $ws,
       'records' => $records, 'running' => TimeService::running((int) $u['id']), 'tracker' => \Modules\Attendance\Services\Tracker::state((int) $u['id']), 'onLeave' => (bool) (A::leaveMap([(int) $u['id']], date('Y-m-d'), date('Y-m-d'))[(int) $u['id']] ?? false), 'holiday' => A::isHoliday(date('Y-m-d')),
       'styles' => ['css/attendance.css'], 'scripts' => ['js/attendance.js']]); }
 

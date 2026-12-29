@@ -3,7 +3,7 @@
 const d=document,$=(s,c=d)=>c.querySelector(s),$$=(s,c=d)=>[...c.querySelectorAll(s)],N=()=>window.Niyanta;
 const pad=n=>String(n).padStart(2,"0"),fmt=(s,f)=>{s=Math.max(0,Math.floor(+s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return f==="hm"?h+"h "+pad(m)+"m":pad(h)+":"+pad(m)+":"+pad(s%60)};
 /* live clocks: [data-tick][data-base] seconds at render; [data-paused] freezes; data-fmt="hm" */
-const t0=Date.now(),ticks=()=>$$("[data-tick]").forEach(el=>{if(el.hasAttribute("data-paused"))return;el.textContent=fmt((+el.dataset.base||0)+(Date.now()-(el._t0||t0))/1000,el.dataset.fmt)});
+const t0=Date.now(),ticks=()=>d.hidden||$$("[data-tick]").forEach(el=>{if(el.hasAttribute("data-paused"))return;el.textContent=fmt((+el.dataset.base||0)+(Date.now()-(el._t0||t0))/1000,el.dataset.fmt)});
 const rebase=(el,base,run)=>{if(!el)return;el.dataset.base=base;el._t0=Date.now();el.toggleAttribute("data-paused",!run);el.textContent=fmt(base,el.dataset.fmt)};
 setInterval(ticks,1000);
 /* read-only live status: [data-live-status] cards refresh from time/status every 30 s */

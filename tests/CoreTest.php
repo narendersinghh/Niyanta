@@ -110,4 +110,12 @@ return [
     assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM error_logs WHERE source='browser'"));
     act_as($GLOBALS['ADMIN_ID']); assert_eq(200, http('GET', '/admin/audit/errors')->status()); },
   'audit log records actions' => function () { act_as($GLOBALS['ADMIN_ID']); \Core\Audit::log('test.action', 'thing', 7, ['a' => 1]); assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM audit_logs WHERE action='test.action' AND entity_id=7")); },
+  'pagination counts without the columns only when the count cannot change' => function () {
+    $safe = static fn (string $q) => str_starts_with(DB::countSql($q), 'SELECT COUNT(*) FROM (SELECT');
+    assert_eq("SELECT COUNT(*) FROM a LEFT JOIN (SELECT id FROM b ORDER BY 1 LIMIT 3) q ON q.id=a.id WHERE a.s='x ORDER BY y' AND a.t IN (SELECT t FROM d WHERE e=?)", DB::countSql("SELECT a.*, (SELECT COUNT(*) FROM x) AS n, IF(a.s=' FROM ', 1, 2) AS f FROM a LEFT JOIN (SELECT id FROM b ORDER BY 1 LIMIT 3) q ON q.id=a.id WHERE a.s='x ORDER BY y' AND a.t IN (SELECT t FROM d WHERE e=?) ORDER BY FIELD(a.s,'b','a'), n DESC"));
+    foreach (['SELECT DISTINCT a.x FROM a', 'SELECT a.x, COUNT(b.id) AS n FROM a JOIN b ON b.a=a.id GROUP BY a.x ORDER BY n', 'SELECT SUM(x) FROM a', 'SELECT x FROM a UNION ALL SELECT x FROM b', 'SELECT a.*, (SELECT 1 FROM b WHERE b.id=?) AS y FROM a', 'SELECT x FROM a ORDER BY x=? DESC', 'SELECT x FROM a LIMIT 5'] as $q) { assert_true($safe($q), $q); }
+    foreach ([[3, 1, 3], [2, 1, 2], [2, 2, 1], [2, 9, 1], [50, 1, 3]] as [$per, $page, $n]) {
+      $p = DB::paginate("SELECT x.a FROM (SELECT 1 AS a UNION ALL SELECT 2 UNION ALL SELECT 3) x WHERE x.a>? ORDER BY x.a", [0], $per, $page);
+      assert_eq([3, $n, (int) ceil(3 / $per)], [$p['total'], count($p['items']), $p['pages']], "$per per page, page $page"); }
+    assert_eq([0, 1, 1], array_values(array_intersect_key(DB::paginate('SELECT x.a FROM (SELECT 1 AS a) x WHERE x.a>?', [5], 10, 4), ['total' => 1, 'page' => 1, 'pages' => 1])), 'nothing found'); },
 ];

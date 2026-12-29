@@ -94,6 +94,7 @@ final class UpdateService {
     if ($saveTo) { $fp = fopen($saveTo, 'wb'); if (!$fp) { throw new \RuntimeException('Cannot write to storage/updates.'); } $opts[CURLOPT_FILE] = $fp; }
     else { $opts[CURLOPT_RETURNTRANSFER] = true; }
     curl_setopt_array($c, $opts);
+    DB::release(); /* no connection held while waiting on GitHub */
     $body = curl_exec($c);
     $code = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
     $err = curl_error($c);

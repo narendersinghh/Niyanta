@@ -82,7 +82,10 @@ final class ProjectService {
   public static function projectsSeconds(array $ids): array {
     if (!$ids || !self::on('time')) { return []; }
     $ids = array_values(array_map('intval', $ids)); $out = [];
-    foreach (DB::all("SELECT COALESCE(te.project_id, t.project_id) AS pid, SUM(te.duration_seconds) AS total, SUM(CASE WHEN te.billable=1 THEN te.duration_seconds ELSE 0 END) AS billable FROM time_entries te LEFT JOIN tasks t ON t.id=te.task_id WHERE te.status NOT IN ('rejected','pending') AND (te.project_id IN ".DB::in($ids).' OR t.project_id IN '.DB::in($ids).') GROUP BY pid', [...$ids, ...$ids]) as $r) { $out[(int) $r['pid']] = ['total' => (int) $r['total'], 'billable' => (int) $r['billable']]; }
+    /* the entry's own project, or its task's when it has none: two indexed reads (one OR over both tables read every time entry) */
+    $sum = "SUM(te.duration_seconds) AS total, SUM(CASE WHEN te.billable=1 THEN te.duration_seconds ELSE 0 END) AS billable FROM"; $ok = "te.status NOT IN ('rejected','pending')"; $in = DB::in($ids);
+    foreach (DB::all("SELECT te.project_id AS pid, $sum time_entries te WHERE te.project_id IN $in AND $ok GROUP BY te.project_id UNION ALL SELECT STRAIGHT_JOIN t.project_id, $sum tasks t JOIN time_entries te ON te.task_id=t.id WHERE t.project_id IN $in AND te.project_id IS NULL AND $ok GROUP BY t.project_id", [...$ids, ...$ids]) as $r) {
+      $o = &$out[(int) $r['pid']]; $o = ['total' => ($o['total'] ?? 0) + (int) $r['total'], 'billable' => ($o['billable'] ?? 0) + (int) $r['billable']]; unset($o); }
     return $out; }
 
   /** Progress = done top-level tasks / all top-level tasks. */
@@ -92,7 +95,10 @@ final class ProjectService {
 
   /** Logged time (non-rejected) for a project: ['total' => sec, 'billable' => sec]. */
   public static function projectSeconds(int $projectId): array {
-    $r = DB::first("SELECT IFNULL(SUM(duration_seconds),0) AS total, IFNULL(SUM(CASE WHEN billable=1 THEN duration_seconds ELSE 0 END),0) AS billable FROM time_entries WHERE status NOT IN ('rejected','pending') AND (project_id=? OR task_id IN (SELECT id FROM tasks WHERE project_id=?))", [$projectId, $projectId]);
+    /* UNION ALL of the two indexes instead of an OR, which read every time entry; an entry of the project with a task of it counts once */
+    $ok = "te.status NOT IN ('rejected','pending')";
+    $r = DB::first("SELECT IFNULL(SUM(d),0) AS total, IFNULL(SUM(CASE WHEN billable=1 THEN d ELSE 0 END),0) AS billable FROM (SELECT te.duration_seconds AS d, te.billable FROM time_entries te WHERE te.project_id=? AND $ok
+      UNION ALL SELECT STRAIGHT_JOIN te.duration_seconds, te.billable FROM tasks t JOIN time_entries te ON te.task_id=t.id WHERE t.project_id=? AND NOT (te.project_id <=> ?) AND $ok) x", [$projectId, $projectId, $projectId]);
     return ['total' => (int) $r['total'], 'billable' => (int) $r['billable']]; }
 
   /** Logged time per task id (one query): [task_id => ['total','billable']]. */

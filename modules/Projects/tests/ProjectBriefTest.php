@@ -170,4 +170,14 @@ return [
       $b = (string) http('GET', '/projects/'.$f['p'].'?tab=brief')->body();
       assert_true(str_contains($b, 'data-brief-docs') && str_contains($b, 'spec.pdf') && str_contains($b, 'name="return" value="brief"'), 'documents card lists project files with upload'); }
     finally { $_FILES = []; foreach (DB::column("SELECT id FROM files WHERE entity_type='project' AND entity_id=? AND original_name='spec.pdf'", [$f['p']]) as $id) { Core\Storage::remove((int) $id); } } },
+  'project time: own entries plus entries of its tasks, each once; rejected and pending time never counts' => function () {
+    $f = pb_fx(); $now = date('Y-m-d H:i:s');
+    $p = DB::insert('projects', ['name' => 'Time sum A', 'status' => 'active', 'created_at' => $now]); $q = DB::insert('projects', ['name' => 'Time sum B', 'status' => 'active', 'created_at' => $now]);
+    $t = DB::insert('tasks', ['project_id' => $p, 'title' => 'Sum task', 'status' => 'todo', 'created_at' => $now]);
+    foreach ([[$p, $t, 100, 1, 'draft'], [$p, null, 20, 0, 'approved'], [null, $t, 3, 1, 'draft'], [$q, $t, 4000, 0, 'draft'], [$p, $t, 50000, 1, 'rejected'], [null, $t, 60000, 1, 'pending'], [null, null, 700000, 1, 'draft']] as [$pid, $tid, $sec, $bill, $st]) {
+      DB::insert('time_entries', ['user_id' => $f['emp'], 'project_id' => $pid, 'task_id' => $tid, 'started_at' => $now, 'ended_at' => $now, 'duration_seconds' => $sec, 'billable' => $bill, 'status' => $st, 'created_at' => $now]); }
+    $ps = \Modules\Projects\Services\ProjectService::class;
+    assert_eq(['total' => 4123, 'billable' => 103], $ps::projectSeconds($p), 'one project: its entries and every entry of its tasks');
+    assert_eq(['total' => 4000, 'billable' => 0], $ps::projectSeconds($q));
+    assert_eq([$p => ['total' => 123, 'billable' => 103], $q => ['total' => 4000, 'billable' => 0]], $ps::projectsSeconds([$p, $q]), 'list: an entry belongs to one project'); },
 ];

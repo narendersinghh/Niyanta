@@ -52,6 +52,7 @@ final class Inbox {
   public static function run(?Imap $client = null): string {
     if (!$client && !self::configured()) { return 'inbox not configured'; }
     $start = time(); $n = 0; $acc = 0;
+    if (!$client) { DB::release(); } /* no connection held while waiting on the mail server */
     try {
       $c = $client ?? Imap::connect((string) Settings::get('meetings.imap_host'), (int) Settings::get('meetings.imap_port', 993) ?: 993, (string) Settings::get('meetings.imap_encryption', 'ssl'), 20);
       if (!$client) { $c->login((string) Settings::get('meetings.imap_username'), (string) Settings::get('meetings.imap_password')); }

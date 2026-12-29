@@ -7,11 +7,10 @@ $uid = (int) $u['id']; $today = date('Y-m-d');
 $rows = Core\DB::all("SELECT p.id, p.name, p.color, p.deadline,
     (SELECT MIN(m.due_date) FROM milestones m WHERE m.project_id=p.id AND m.status<>'completed' AND m.due_date IS NOT NULL) AS ms_due,
     (SELECT m.title FROM milestones m WHERE m.project_id=p.id AND m.status<>'completed' AND m.due_date IS NOT NULL ORDER BY m.due_date LIMIT 1) AS ms_title,
-    (SELECT MIN(t.due_date) FROM tasks t WHERE t.project_id=p.id AND t.assignee_id=? AND t.status<>'done' AND t.due_date IS NOT NULL) AS task_due,
-    (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.assignee_id=? AND t.status<>'done') AS open_n,
-    (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.assignee_id=? AND t.status<>'done' AND t.due_date<?) AS late_n
-  FROM projects p WHERE p.status<>'completed' AND ".Modules\Projects\Services\ProjectService::activeSql('p')." AND (p.manager_id=? OR p.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id=?) OR p.id IN (SELECT t.project_id FROM tasks t WHERE t.assignee_id=? AND t.status<>'done'))
-  LIMIT 50", [$uid, $uid, $uid, $today, $uid, $uid, $uid]);
+    w.task_due, COALESCE(w.open_n,0) AS open_n, COALESCE(w.late_n,0) AS late_n
+  FROM projects p LEFT JOIN (SELECT project_id, MIN(due_date) AS task_due, COUNT(*) AS open_n, SUM(due_date<?) AS late_n FROM tasks WHERE assignee_id=? AND status<>'done' GROUP BY project_id) w ON w.project_id=p.id
+  WHERE p.status<>'completed' AND ".Modules\Projects\Services\ProjectService::activeSql('p')." AND (p.manager_id=? OR w.project_id IS NOT NULL OR p.id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id=?))
+  LIMIT 50", [$today, $uid, $uid, $uid]);
 foreach ($rows as &$r) {
   $c = array_filter([['Project deadline', $r['deadline']], [$r['ms_title'] ? 'Milestone: '.$r['ms_title'] : 'Milestone', $r['ms_due']], ['Your next task', $r['task_due']]], static fn ($x) => $x[1]);
   usort($c, static fn ($a, $b) => strcmp($a[1], $b[1]));
