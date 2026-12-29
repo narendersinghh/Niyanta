@@ -56,8 +56,10 @@ tInit(d);new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes
 /* toasts auto-hide */
 $$(".toast").forEach(t=>setTimeout(()=>t.remove(),5000));
 /* confirm forms & buttons */
-d.addEventListener("submit",e=>{const f=e.target;if(f.dataset.confirm&&!confirm(f.dataset.confirm)){e.preventDefault();return}
-const b=f.querySelector("[type=submit]");if(b&&!f.dataset.noLock){setTimeout(()=>{b.disabled=true},0);setTimeout(()=>{b.disabled=false},8000)}},true);
+/* a form that is on its way cannot be sent twice (double click, Enter twice); scripts that send a form themselves (preventDefault) guard it on their own */
+let sent=[];const unlock=f=>{sent=sent.filter(x=>x!==f);delete f._sent;(f._off||[]).forEach(b=>b.disabled=false);f._off=null};addEventListener("pageshow",()=>sent.forEach(unlock));
+d.addEventListener("submit",e=>{const f=e.target;if(f._sent){e.preventDefault();e.stopImmediatePropagation();return}if(f.dataset.confirm&&!confirm(f.dataset.confirm)){e.preventDefault();return}
+if((e.submitter?.getAttribute("formmethod")||f.getAttribute("method")||"get").toLowerCase()!=="post")return;setTimeout(()=>{if(e.defaultPrevented||f.dataset.noLock!==undefined)return;f._sent=1;sent.push(f);f._off=[...f.elements].filter(b=>b.type==="submit"&&!b.disabled);f._off.forEach(b=>b.disabled=true);setTimeout(()=>unlock(f),8000)},0)},true);
 d.addEventListener("click",e=>{const a=e.target.closest("[data-confirm]:not(form)");if(a&&!confirm(a.dataset.confirm)){e.preventDefault();e.stopPropagation()}},true);
 /* modals: <button data-modal="id">, <dialog id class="modal"> with [data-close] */
 d.addEventListener("click",e=>{const o=e.target.closest("[data-modal]");if(o){e.preventDefault();const m=d.getElementById(o.dataset.modal);if(m){m.showModal();const f=m.querySelector("[autofocus],input:not([type=hidden]),select,textarea");f&&f.focus()}}
@@ -142,5 +144,5 @@ const add=()=>{const h=tpl.innerHTML.replace(/__i__/g,idx++);body.insertAdjacent
 form.addEventListener("input",calc);form.addEventListener("click",e=>{if(e.target.closest("[data-add-line]")){e.preventDefault();add()}const rm=e.target.closest("[data-remove-line]");if(rm){e.preventDefault();if(body.children.length>1){rm.closest("tr").remove();calc()}}});
 if(!body.children.length)add();calc()});
 /* simple fetch-forms: form[data-ajax] posts and shows toast, optional data-reload */
-d.addEventListener("submit",async e=>{const f=e.target;if(!f.matches("form[data-ajax]"))return;e.preventDefault();const b=f.querySelector("[type=submit]");try{const j=await N.req(f.action,{body:new FormData(f)});N.toast(j.message||"Saved",j.already?"info":"ok");if(f.dataset.reload!==undefined)location.reload();f.dispatchEvent(new CustomEvent("ajax:done",{detail:j,bubbles:true}))}catch(err){N.toast(err.message,"error")}finally{if(b)b.disabled=false}});
+d.addEventListener("submit",async e=>{const f=e.target;if(e.defaultPrevented||!f.matches("form[data-ajax]"))return;e.preventDefault();const b=e.submitter;if(b)b.disabled=true;try{const j=await N.req(f.action,{body:new FormData(f)});N.toast(j.message||"Saved",j.already?"info":"ok");if(f.dataset.reload!==undefined)location.reload();f.dispatchEvent(new CustomEvent("ajax:done",{detail:j,bubbles:true}))}catch(err){N.toast(err.message,"error")}finally{if(b)b.disabled=false}});
 })();
