@@ -25,4 +25,15 @@ return [
     $u = make_user('employee', 'hourly@payunit.test');
     DB::insert('time_entries', ['user_id' => $u, 'started_at' => '2033-07-03 09:00:00', 'ended_at' => '2033-07-03 12:00:00', 'duration_seconds' => 10800, 'status' => 'approved', 'is_running' => 0, 'source' => 'manual']);
     assert_eq(3.0, PayrollService::approvedHours([$u], '2033-07-01', '2033-07-31')[$u]); },
+  'someone who left in the month and was deactivated still gets the last salary; earlier leavers do not' => function () {
+    \Core\Settings::set('payroll.salary_from_tracked_time', '0');
+    $ids = [];
+    foreach (['now' => '2035-05-18', 'before' => '2035-04-30', 'none' => null] as $k => $exit) {
+      $ids[$k] = $u = make_user('employee', 'left-'.$k.'@payunit.test', ['joined_on' => '2030-01-01']);
+      DB::insert('employee_profiles', ['user_id' => $u, 'exit_date' => $exit]);
+      DB::insert('compensations', ['user_id' => $u, 'pay_type' => 'monthly', 'amount' => 30000, 'effective_from' => '2030-01-01', 'created_at' => date('Y-m-d H:i:s')]);
+      DB::update('users', ['status' => 'inactive'], 'id=?', [$u]); }
+    $run = PayrollService::createRun('2035-05');
+    assert_eq([$ids['now']], array_map('intval', DB::column('SELECT user_id FROM payslips WHERE run_id=? AND user_id IN (?,?,?)', [$run, ...array_values($ids)])));
+    \Core\Settings::set('payroll.salary_from_tracked_time', '1'); },
 ];

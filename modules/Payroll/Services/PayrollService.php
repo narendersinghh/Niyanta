@@ -233,10 +233,13 @@ final class PayrollService {
     foreach ($sec as $u => $s) { $out[(int) $u] = round((float) $s / 3600, 2); }
     return $out; }
 
-  /** Effective compensation (latest effective_from <= period end) of every active employee on the payroll for the period. */
+  /**
+   * Effective compensation (latest effective_from <= period end) of every employee on the payroll for the period: active people, and
+   * people who left in the period or later (their account is closed on the last working day, before the run is made).
+   */
   public static function effectiveCompensations(string $from, string $to): array {
     return DB::all("SELECT c.* FROM compensations c JOIN users u ON u.id=c.user_id LEFT JOIN employee_profiles ep ON ep.user_id=u.id
-      WHERE u.status='active' AND (u.joined_on IS NULL OR u.joined_on<=?) AND (ep.exit_date IS NULL OR ep.exit_date>=?)
+      WHERE (u.status='active' OR ep.exit_date IS NOT NULL) AND (u.joined_on IS NULL OR u.joined_on<=?) AND (ep.exit_date IS NULL OR ep.exit_date>=?)
       AND c.id=(SELECT c2.id FROM compensations c2 WHERE c2.user_id=c.user_id AND c2.effective_from<=? ORDER BY c2.effective_from DESC, c2.id DESC LIMIT 1) ORDER BY u.name", [$to, $from, $to]); }
 
   public static function componentAmount(array $c, float $base): float { return $c['calc'] === 'percent' ? round($base * (float) $c['value'] / 100, 2) : round((float) $c['value'], 2); }
