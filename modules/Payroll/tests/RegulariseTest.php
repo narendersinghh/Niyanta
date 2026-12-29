@@ -2,36 +2,24 @@
 use Core\{DB, Settings};
 use Modules\Payroll\Services\PayrollService;
 
-/** Grace time per day (10 minutes by default, own minutes or off per employee), short days, and the monthly grace time of months before December 2026. */
+/** Grace time (10 minutes a day by default, also per week or month; own minutes or off per employee) and the monthly grace time of months before December 2026. */
 return [
-  'short days: a day short by up to the gap is a full day, only the first two of a row; days off do not end the row, a full day does' => function () {
-    $e = ['2036-09-01' => 7, '2036-09-02' => 7, '2036-09-03' => 7, '2036-09-04' => 7, '2036-09-05' => 7, '2036-09-06' => 0, '2036-09-07' => 0, '2036-09-08' => 7, '2036-09-09' => 7];
-    $r = static fn (array $w, float $g = 0.5, int $n = 2) => array_map(static fn ($x) => round($x, 2), PayrollService::dayRounding($e, array_combine(array_slice(array_keys($e), 0, count($w)), $w), $g, $n));
-    assert_eq(['2036-09-01' => 0.5], $r([6.5]), '6.5 of 7 is a full day'); assert_eq([], $r([6.4]), 'more than 30 minutes short'); assert_eq([], $r([6.5], 0.0), 'off');
-    assert_eq(['2036-09-01' => 0.5, '2036-09-02' => 0.25], $r([6.5, 6.75, 6.5, 6.5]), 'the third and fourth in a row are not rounded');
-    assert_eq(['2036-09-01' => 0.5, '2036-09-02' => 0.5, '2036-09-04' => 0.5], $r([6.5, 6.5, 7, 6.5]), 'a full day starts a new row');
-    assert_eq(['2036-09-04' => 0.5, '2036-09-05' => 0.5], $r([7, 7, 7, 6.5, 6.5, 3, 0, 6.5, 6.5]), 'a weekend, also a worked one, does not end the row');
-    assert_eq(4, count($r([6.5, 6.5, 6.5, 6.5], 0.5, 0)), '0 = no limit'); assert_eq(1, count($r([5, 6.5, 6.5])), 'a much shorter day is part of the row'); assert_eq(1, count($r([0, 0, 0, 6.5])), 'days without time are not'); },
+  'grace time: a day, week or month short by up to it counts as full, however often; short by more counts its real hours' => function () {
+    $e = array_fill_keys(['2036-09-01', '2036-09-02', '2036-09-03', '2036-09-04', '2036-09-05'], 7) + ['2036-09-06' => 0, '2036-09-07' => 0, '2036-09-08' => 7]; $g = 1 / 6; /* 1 September 2036 is a Monday */
+    $r = static fn (array $w, float $h, string $per, string $mode = 'monthly') => (static fn ($x) => [$x['payable'], $x['rounded'], $x['overtime']])(PayrollService::payable($e, array_combine(array_slice(array_keys($e), 0, count($w)), $w), $mode, [$h, $per]));
+    assert_eq([34.5, 0.5, 0.0], $r([6.9, 6.9, 6.9, 6.9, 6.9], $g, 'day'), 'every day'); assert_eq([34.5, 0.0, 0.0], $r([6.5, 7, 7, 7, 7], $g, 'day'), '6.5 of 7 is more than 10 minutes short'); assert_eq([34.5, 0.5, 0.0], $r([6.5, 7, 7, 7, 7], 0.5, 'day'), 'with 30 minutes it is full');
+    assert_eq([28.0, 0.0, 0.0], $r([0, 7, 7, 7, 7], 8, 'day'), 'a day without time stays missing'); assert_eq([35.0, 0.0, 0.0], $r([6.9, 7.1, 7, 7, 7], $g, 'day', 'weekly'), 'made up by a longer day: nothing to forgive');
+    assert_eq([34.0, 1.0, 0.0], $r([6.5, 6.5, 7, 7, 7], 1, 'week')); assert_eq([33.9, 0.0, 0.0], $r([6.5, 6.4, 7, 7, 7], 1, 'week')); assert_eq([34.5, 0.5, 0.0], $r([6, 7, 7, 7, 7, 0.5], 0.5, 'week', 'daily'), 'time on Saturday fills the week first');
+    assert_eq([34.5, 0.5, 1.0], $r([6.5, 7, 7, 7, 8], 0.5, 'day', 'daily'), 'fixed daily hours'); assert_eq([40.5, 1.5, 0.0], $r([6.5, 6.5, 7, 7, 6.5, 0, 0, 7], 1.5, 'month')); assert_eq([40.4, 0.0, 0.0], $r([6.5, 6.5, 7, 7, 6.4, 0, 0, 7], 1.5, 'month')); assert_eq([0.0, 0.0, 0.0], $r([0], 99, 'month'), 'nobody is paid for no work'); },
 
-  'grace time per day: a day within it is always full, also after two short days, and starts a new row' => function () {
-    $e = array_fill_keys(['2036-09-01', '2036-09-02', '2036-09-03', '2036-09-04', '2036-09-05'], 7); $r = static fn (array $w, float $g = 0.5) => array_keys(PayrollService::dayRounding($e, array_combine(array_keys($e), $w), $g, 2, 1 / 6));
-    assert_eq(5, count($r([6.9, 6.9, 6.9, 6.9, 6.9])), 'every day'); assert_eq(['2036-09-01', '2036-09-02', '2036-09-04', '2036-09-05'], $r([6.5, 6.5, 6.5, 6.85, 6.5]), 'the third short day counts its real hours');
-    assert_eq(['2036-09-01'], $r([6.9, 6.5, 7, 7, 7], 0.0), 'only grace time'); assert_eq(4, count($r([6.9, 6.9, 0, 6.9, 6.9])), 'a day without time stays missing');
-    assert_eq([0.5, 2, 10 / 60], PayrollService::dayRule('2026-12-01')); assert_eq([0.0, 0, 0.0], PayrollService::dayRule('2026-11-01')); assert_eq([0.5, 2, 0.25], PayrollService::dayRule('2026-12-01', 15));
-    assert_eq([7 => 0.0], PayrollService::monthGrace([7], '2026-12-01')); Settings::set('payroll.grace_minutes', ''); assert_eq([7 => 1.5], PayrollService::monthGrace([7], '2026-11-01'), 'older months keep 90 minutes a month'); },
-
-  'short days: they fill missing hours only, never extra hours; payslip, employee override and months before the rule' => function () {
-    $e = ['2036-09-01' => 7, '2036-09-02' => 7, '2036-09-03' => 7];
-    $x = PayrollService::payable($e, ['2036-09-01' => 6.5, '2036-09-02' => 7, '2036-09-03' => 7], 'monthly', [0.5, 2]); assert_eq([20.5, 0.5, 0.0], [$x['payable'], $x['rounded'], $x['overtime']]);
-    $x = PayrollService::payable($e, ['2036-09-01' => 6.5, '2036-09-02' => 9, '2036-09-03' => 7], 'monthly', [0.5, 2]); assert_eq([21.0, 0.0, 1.5], [$x['payable'], $x['rounded'], $x['overtime']], 'the longer day makes it up, the rest is real extra time');
-    $x = PayrollService::payable($e + ['2036-09-07' => 0], ['2036-09-01' => 6.5, '2036-09-02' => 7, '2036-09-03' => 4, '2036-09-07' => 3], 'daily', [0.5, 2]); assert_eq([20.5, 0.5, 0.0], [$x['payable'], $x['rounded'], $x['overtime']], 'daily: Sunday time counts, then the short day');
-    $c = static fn (string $t) => ['comp' => ['pay_type' => $t, 'amount' => 2100], 'wd' => 3, 'unpaid' => 0, 'hours' => 19.0, 'components' => [], 'reimb' => 0, 'grace' => 0.5, 'hx' => ['expected' => 21.0, 'worked' => 19.0, 'payable' => 19.0, 'overtime' => 0.0, 'rounded' => 1.0, 'mode' => 'monthly']];
-    $s = PayrollService::computeSlip($c('monthly')); assert_eq([20.5, 1.0, 0.5, 2050.0], [(float) $s['payable_hours'], (float) $s['rounded_hours'], (float) $s['regularised_hours'], (float) $s['base_pay']], 'short days, then grace time');
-    assert_true(str_contains($s['earnings'][0]['name'], '19 h tracked + 1 h for short days + 0.5 h grace time of 21 h'), $s['earnings'][0]['name']);
-    assert_eq(19.0, (float) PayrollService::computeSlip($c('hourly'))['payable_hours'], 'hourly pay: real hours'); assert_eq(18.0, (float) PayrollService::computeSlip($c('monthly'), ['hours' => ['payable' => 18.0]])['payable_hours'], 'HR override wins');
-    assert_eq([0.0, 0], PayrollService::dayGap('2026-11-01'), 'not before December 2026'); assert_eq([0.5, 2], PayrollService::dayGap('2026-12-01'), 'default');
-    Settings::set('payroll.day_gap_minutes', '20'); Settings::set('payroll.day_gap_days', '3'); assert_eq('Up to 20 min, 3 days in a row', PayrollService::dayGapLabel('2026-12-01'));
-    Settings::set('payroll.day_gap_minutes', '0'); assert_eq('Off', PayrollService::dayGapLabel('2026-12-01')); Settings::set('payroll.day_gap_minutes', ''); Settings::set('payroll.day_gap_days', ''); },
+  'grace time: settings, months before December 2026, payslip, hourly pay and HR override' => function () {
+    foreach (['payroll.day_grace_minutes', 'payroll.grace_per', 'payroll.grace_minutes'] as $k) { Settings::set($k, ''); }
+    assert_eq([10 / 60, 'day'], PayrollService::graceRule('2026-12-01')); assert_eq([0.0, 'day'], PayrollService::graceRule('2026-11-01')); assert_eq([0.25, 'day'], PayrollService::graceRule('2026-12-01', 15));
+    assert_eq([7 => 0.0], PayrollService::monthGrace([7], '2026-12-01')); assert_eq([7 => 1.5], PayrollService::monthGrace([7], '2026-11-01'), 'older months keep 90 minutes a month');
+    Settings::set('payroll.grace_per', 'week'); Settings::set('payroll.day_grace_minutes', '45'); assert_eq('Company setting (45 min a week)', PayrollService::graceLabel(null)); Settings::set('payroll.grace_per', ''); Settings::set('payroll.day_grace_minutes', '');
+    $c = static fn (string $t) => ['comp' => ['pay_type' => $t, 'amount' => 2100], 'wd' => 3, 'unpaid' => 0, 'hours' => 20.0, 'components' => [], 'reimb' => 0, 'hx' => ['expected' => 21.0, 'worked' => 20.0, 'payable' => 20.0, 'overtime' => 0.0, 'rounded' => 0.5, 'mode' => 'monthly']];
+    $s = PayrollService::computeSlip($c('monthly')); assert_eq([20.5, 0.5, 2050.0], [(float) $s['payable_hours'], (float) $s['rounded_hours'], (float) $s['base_pay']]); assert_true(str_contains($s['earnings'][0]['name'], '20 h tracked + 0.5 h grace time of 21 h'), $s['earnings'][0]['name']);
+    assert_eq(20.0, (float) PayrollService::computeSlip($c('hourly'))['payable_hours'], 'hourly pay: real hours'); assert_eq(18.0, (float) PayrollService::computeSlip($c('monthly'), ['hours' => ['payable' => 18.0]])['payable_hours'], 'HR override wins'); },
 
   'regularise: a shortage within the limit is paid in full, a bigger one is reduced by the limit, paid leave covers the rest' => function () {
     $hx = static fn (float $p) => ['expected' => 160.0, 'worked' => $p, 'payable' => $p, 'overtime' => 0.0, 'mode' => 'monthly'];

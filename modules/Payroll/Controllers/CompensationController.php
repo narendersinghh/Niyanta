@@ -36,7 +36,7 @@ final class CompensationController extends Controller {
     $this->flash('Compensation revision saved for '.$emp['name'].'.');
     return $this->redirect(PayProfile::path($id)); }
 
-  private static function graceRules(): array { return ['grace_mode' => 'nullable|in:default,custom,off', 'grace_minutes' => 'nullable|integer|min:1|max:120']; }
+  private static function graceRules(): array { return ['grace_mode' => 'nullable|in:default,custom,off', 'grace_minutes' => 'nullable|integer|min:1|max:1440']; }
 
   /** Employee grace time from the salary form: NULL company setting, 0 off, N custom minutes. */
   private static function grace(array $d): ?int {

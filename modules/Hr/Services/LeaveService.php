@@ -515,7 +515,7 @@ final class LeaveService {
     return $commit ? DB::transaction($fn) : $fn(); }
 
   /**
-   * Flexible hours: settle a past month (Y-m) for people payroll does not settle (no monthly salary set). Hours still missing after grace time and short days are
+   * Flexible hours: settle a past month (Y-m) for people payroll does not settle (no monthly salary set). Hours still missing after grace time are
    * taken from the shortage-cover type in half days, up to the balance, whether or not leave was requested; hours made up on other days (a
    * Sunday, longer days) cost nothing. People who never tracked time are skipped. Months before hr.leave.auto_shortage_from (when the rule
    * started) and months settled after flexible hours were switched off only charge flexible leave taken (or what was charged already).
@@ -543,7 +543,7 @@ final class LeaveService {
     $plan = $P::hoursPlan($all, $from, $to); $worked = $P::approvedHoursByDay($all, $from, $to); $hpd = $P::hoursPerDay($all); $grace = $P::graceSettings($all); $month = $P::monthGrace($all, $from);
     $mode = $P::flexMode() === 'weekly' ? 'weekly' : 'monthly'; $out = [];
     foreach ($all as $u) {
-      $x = $P::payable($plan[$u]['days'] ?? [], $worked[$u] ?? [], $mode, $P::dayRule($from, $grace[$u] ?? null)); $h = (float) ($hpd[$u] ?? self::companyHours()); $before = $had[$u] ?? 0.0;
+      $x = $P::payable($plan[$u]['days'] ?? [], $worked[$u] ?? [], $mode, $P::graceRule($from, $grace[$u] ?? null)); $h = (float) ($hpd[$u] ?? self::companyHours()); $before = $had[$u] ?? 0.0;
       $short = round(max(0.0, $x['expected'] - $x['payable'] - $x['rounded'] - $month[$u]), 2);
       $cap = isset($track[$u]) ? $short : min($short, max($taken[$u] ?? 0.0, $flex && !$auto ? 0.0 : $before) * $h);
       $days = self::shortageCover($u, $ym, $cap, $h, false)['days'];

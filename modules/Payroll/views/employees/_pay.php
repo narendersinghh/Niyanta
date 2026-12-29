@@ -36,7 +36,7 @@ $dn = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7
         <div class="pay-line"><span>Pay basis</span><span><?= $current['pay_type'] === 'hourly' ? 'Hourly rate × hours' : ($hl ? 'Salary from tracked time' : 'Monthly salary by days') ?></span></div>
         <?php if ($hl): ?>
         <div class="pay-line"><span>Flexible hours</span><span><?= e(PayrollService::FLEX_SHORT[$est['flex_mode']] ?? '') ?></span></div>
-        <?php if ($current['pay_type'] === 'monthly'): ?><div class="pay-line"><span>Short days</span><span><?= e(PayrollService::dayGapLabel(date('Y-m-01'))) ?></span></div><div class="pay-line"><span>Grace time</span><span><?= e(PayrollService::graceLabel($grace)) ?></span></div><?php endif ?>
+        <?php if ($current['pay_type'] === 'monthly'): ?><div class="pay-line"><span>Grace time</span><span><?= e(PayrollService::graceLabel($grace)) ?></span></div><?php endif ?>
         <div class="pay-line"><span>Extra hours</span><span><?= e(($m = PayrollService::overtimeMultiplier()) ? 'Paid at '.PayrollService::multLabel($m) : PayrollService::EXTRA_SHORT[PayrollService::extraMode()]) ?></span></div>
         <div class="pay-line"><span>Expected hours</span><span><?= e($hn($est['expected_hours'])) ?></span></div>
         <div class="pay-line"><span><?= $current['pay_type'] === 'hourly' ? 'Hourly rate' : 'Hourly rate this month' ?></span><span><?= e(money(round((float) $est['hour_rate'], 2))) ?></span></div>
@@ -67,7 +67,7 @@ $dn = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7
           <div class="hint<?= $pt === 'monthly' ? ' hide' : '' ?>" data-pay-label="hourly">Paid for each approved hour worked<?= $byHours ? ', up to the expected hours (overtime only when enabled in Payroll settings)' : '' ?>.</div><?= error_for('amount') ?></div>
         <div class="field"><label for="effective_from">Effective from *</label><input id="effective_from" type="date" name="effective_from" value="<?= e(old('effective_from', date('Y-m-01'))) ?>" required><?= error_for('effective_from') ?></div>
         <div class="field"><label for="note">Note</label><input id="note" type="text" name="note" value="<?= e(old('note')) ?>" maxlength="255" placeholder="e.g. Annual appraisal"><?= error_for('note') ?></div>
-        <div data-pay-label="monthly"<?= $pt === 'hourly' ? ' class="hide"' : '' ?>><?= partial('payroll::employees/_grace', ['g' => $grace, 'id' => 'rev']) ?><p class="hint mt0">A day short by up to this many minutes counts as a full day.</p></div>
+        <div data-pay-label="monthly"<?= $pt === 'hourly' ? ' class="hide"' : '' ?>><?= partial('payroll::employees/_grace', ['g' => $grace, 'id' => 'rev']) ?><p class="hint mt0">A <?= PayrollService::gracePer() ?> short by up to this many minutes counts as full.</p></div>
         <div class="form-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary"><?= icon('check', 'sm') ?> Save salary</button></div>
   </form>
 </dialog>
