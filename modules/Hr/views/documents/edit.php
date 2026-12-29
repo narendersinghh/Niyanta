@@ -1,12 +1,12 @@
 <?php
-/* Write or edit a company document. $d (row|null = new), $w (working copy), $cats, $pdf (DocPdf::check), $byGoraiya, $audience, $confirm */
+/* Write or edit a company document. $d (row|null = new), $w (working copy), $cats, $pdf (DocPdf::check), $byGoraiya, $audience */
 $id = $d ? (int) $d['id'] : 0; $live = $d && $d['status'] === 'published'; $v = (int) ($d['version'] ?? 0); $base = '/hr/documents/'.$id; $maxMb = (int) setting('storage.max_upload_mb', 10);
-$open = substr_count(mb_strtolower($w['html']), $confirm); $changes = $live && $d['draft_at'];
+$changes = $live && $d['draft_at'];
 [$stLabel, $stCol] = $changes ? ['Unpublished changes', 'lemon'] : ($live ? ['Published', 'mint'] : ['Draft', 'gray']);
 ?>
 <?= partial('partials/page_head', ['title' => $d ? 'Edit document' : 'Write a document', 'subtitle' => 'Write it here. Niyanta makes the page and the PDF for your team.', 'crumbs' => [['Company documents', '/hr/documents'], [$d && $w['title'] !== '' ? $w['title'] : 'New document', $d ? $base : null], ...($d ? [['Edit']] : [])]]) ?>
-<?php if ($byGoraiya): ?><div class="alert info"><?= icon('sparkles', 'sm') ?><div><b>Goraiya wrote this draft.</b> Review it before publishing: check every rule and number, and replace the parts marked <b><?= e($confirm) ?></b>. This is a starting point, not legal advice.</div></div><?php endif ?>
-<div class="cd-edit" data-cd-edit data-id="<?= $id ?>" data-confirm-mark="<?= e($confirm) ?>">
+<?php if ($byGoraiya): ?><div class="alert info"><?= icon('sparkles', 'sm') ?><div><b>Goraiya wrote this draft.</b> Review it before publishing: check every rule and number, and change what you like. It uses only what is set up in Niyanta and is not legal advice.</div></div><?php endif ?>
+<div class="cd-edit" data-cd-edit data-id="<?= $id ?>">
   <form class="rte cd-rte" method="post" action="<?= e(url($d ? $base.'/draft' : '/hr/documents/write')) ?>" data-rte data-autosave="2500" data-conflict="Keep your text and replace theirs?" data-save="<?= e($d ? 'hr/documents/'.$id.'/draft' : 'hr/documents/write') ?>" data-upload="<?= $d ? e('hr/documents/'.$id.'/images') : '' ?>" data-key="ny-doc-<?= $id ?: 'new' ?>" data-version="<?= (int) ($d['draft_rev'] ?? 0) ?>" data-max="<?= $maxMb * 1048576 ?>"<?= $d ? '' : ' data-new' ?>><?= csrf_field() ?>
     <div class="rte-draft" data-rte-draft hidden><?= icon('info', 'sm') ?><span class="grow">Unsaved changes from <b data-rte-draft-time></b> are kept in this browser.</span><button type="button" class="btn sm soft" data-rte-draft-use>Restore them</button><button type="button" class="btn sm ghost" data-rte-draft-drop>Discard</button></div>
     <label class="cd-title"><span class="sr">Title</span><input type="text" maxlength="190" value="<?= e($w['title']) ?>" placeholder="Title of the document" autocomplete="off" data-cd="title"></label>
@@ -26,7 +26,6 @@ $open = substr_count(mb_strtolower($w['html']), $confirm); $changes = $live && $
         <?php if ($v): ?><a class="btn sm ghost" href="<?= e(url($base.'/versions')) ?>"><?= icon('history', 'sm') ?> History</a><?php endif ?>
       </div>
     </section>
-    <section class="card cd-open" data-cd-open<?= $open ? '' : ' hidden' ?>><b><span data-cd-open-n><?= $open ?></span> to confirm</b><p class="small muted">Places marked <?= e($confirm) ?> need a real detail from you.</p><button type="button" class="btn sm soft" data-cd-next><?= icon('search', 'sm') ?> Show the next one</button></section>
     <section class="card form">
       <div class="field"><label for="cd-cat">Category</label><select id="cd-cat" data-cd="category"><?php foreach ($cats as $k => [$l]): ?><option value="<?= e($k) ?>"<?= selected($k, $w['category']) ?>><?= e($l) ?></option><?php endforeach ?></select></div>
       <div class="field"><label for="cd-desc">Short description</label><textarea id="cd-desc" rows="3" maxlength="2000" placeholder="What is it and who should read it?" data-cd="description"><?= e($w['description']) ?></textarea></div>
@@ -38,7 +37,6 @@ $open = substr_count(mb_strtolower($w['html']), $confirm); $changes = $live && $
 <dialog class="modal" id="cd-publish" aria-labelledby="cd-publish-t"><div class="modal-head"><h3 id="cd-publish-t"><?= $v ? 'Publish the new version' : 'Publish this document' ?></h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <form class="modal-body form" method="post" action="<?= e(url($base.'/publish')) ?>" data-cd-pubform><?= csrf_field() ?><input type="hidden" name="rev" value="<?= (int) ($d['draft_rev'] ?? 0) ?>">
     <p class="small muted mb0"><?= $audience === 1 ? 'One person' : (int) $audience.' people' ?> will be able to read it in Niyanta and as a PDF.</p>
-    <div class="cd-open-warn alert warn mb0" data-cd-open<?= $open ? '' : ' hidden' ?>><?= icon('alert', 'sm') ?><div><b><span data-cd-open-n><?= $open ?></span> marked <?= e($confirm) ?>.</b> Better fill these in first.</div></div>
     <?php if ($v): ?><div class="field"><label for="cd-note">What changed?</label><input id="cd-note" type="text" name="note" maxlength="255" placeholder="e.g. New rule for half days"><div class="hint">Shown with the document and in the history.</div></div><?php endif ?>
     <label class="check"><input type="checkbox" name="notify" value="1" checked> <span>Tell the team in Niyanta</span></label>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('send', 'sm') ?> Publish</button></div>

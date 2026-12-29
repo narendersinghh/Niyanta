@@ -79,9 +79,6 @@
 .cd-links{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:10px}
 .cd-links .btn{flex:1}
 .cd-edit [hidden],#cd-publish [hidden],.cd-jobs[hidden]{display:none}
-.cd-open{background:var(--lemon-s);border-color:transparent}
-.cd-open b{color:var(--lemon-d)}
-.cd-open p{margin:.2em 0 .7em}
 .cd-sub{margin-left:26px}
 .cd-emoji{margin:0 4px}
 /* history */

@@ -14,7 +14,7 @@ final class DocEditorController extends Controller {
     $w = $d ? CompanyDocs::working($d) : ['title' => '', 'category' => isset(CompanyDocController::CATS[$c]) ? $c : 'policy', 'description' => '', 'html' => ''];
     if ($w['title'] === CompanyDocs::UNTITLED) { $w['title'] = ''; }
     return $this->view('hr::documents/edit', ['title' => $w['title'] ?: 'Write a document', 'd' => $d, 'w' => $w, 'cats' => CompanyDocController::CATS, 'pdf' => DocPdf::check($w['title'], $w['html'], $w['description']), 'byGoraiya' => $d && !$d['version'] && DB::value("SELECT 1 FROM company_doc_jobs WHERE document_id=? AND status='done' LIMIT 1", [(int) $d['id']]),
-      'audience' => count(Gate::usersWith('hr.company_docs.view')), 'confirm' => DocWriter::CONFIRM, 'styles' => ['css/hr.css', 'css/editor.css', 'css/docs.css'], 'scripts' => ['js/editor.js', 'js/docs.js']]); }
+      'audience' => count(Gate::usersWith('hr.company_docs.view')), 'styles' => ['css/hr.css', 'css/editor.css', 'css/docs.css'], 'scripts' => ['js/editor.js', 'js/docs.js']]); }
 
   public function create(): Response { return $this->editor(null); }
   public function edit(int $id): Response { return $this->editor($this->doc($id)); }
@@ -28,7 +28,7 @@ final class DocEditorController extends Controller {
 
   private function saved(int $id, array $r, array $m): Response {
     return $this->json(['ok' => true, 'id' => $id, 'changed' => $r['changed'], 'version' => $r['rev'], 'html' => $r['html'], 'by' => $this->user()['name'], 'at' => date('Y-m-d H:i:s'), 'ago' => 'just now', 'pdf' => DocPdf::check((string) $m['title'], $r['html'], (string) $m['description']),
-      'open' => substr_count(mb_strtolower($r['html']), DocWriter::CONFIRM), 'base' => 'hr/documents/'.$id, 'edit' => url('/hr/documents/'.$id.'/edit')]); }
+      'base' => 'hr/documents/'.$id, 'edit' => url('/hr/documents/'.$id.'/edit')]); }
 
   /** First save of a new document: makes the draft and tells the editor where to save from now on. */
   public function store(): Response {

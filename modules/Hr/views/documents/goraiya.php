@@ -1,9 +1,9 @@
 <?php
-/* Create with Goraiya (super admins). $topics, $facts [heading => sentences], $have [lower title => id], $ai [ready, reason], $state (queue), $confirm */
+/* Create with Goraiya (super admins). $topics, $facts [heading => sentences], $have [lower title => id], $ai [ready, reason], $state (queue) */
 $ready = $ai[0]; $sel = (array) old('topics', []);
 ?>
 <?= partial('partials/page_head', ['title' => 'Create with Goraiya', 'subtitle' => 'Choose documents. Goraiya writes drafts from your Niyanta settings.', 'crumbs' => [['Company documents', '/hr/documents'], ['Create with Goraiya']], 'actions' => '<a class="btn ghost" href="'.e(url('/hr/documents?show=draft')).'">'.icon('file-text', 'sm').' Drafts</a>']) ?>
-<div class="cd-legal"><?= icon('shield', 'sm') ?><div><b>Review before publishing.</b> Goraiya only writes drafts. Details it does not know are marked <b><?= e($confirm) ?></b>. The text is a starting point, not legal advice.</div></div>
+<div class="cd-legal"><?= icon('shield', 'sm') ?><div><b>Review before publishing.</b> Goraiya writes finished drafts from what is set up in Niyanta and leaves out what it does not know. You can edit them at any time. The text is not legal advice.</div></div>
 <section class="card cd-jobs" id="progress" data-cd-jobs='<?= e(json_encode($state, JSON_UNESCAPED_UNICODE)) ?>'<?= $state['jobs'] ? '' : ' hidden' ?>><div class="card-head"><h3><?= icon('sparkles', 'sm') ?> Your drafts</h3><span class="small muted" data-cd-jobs-sum></span></div><div data-cd-jobs-list></div></section>
 <?php if (!$ready): ?><div class="card"><?= empty_state('Goraiya cannot write right now', (string) $ai[1], 'ai-robot', '<div class="flex wrap" style="justify-content:center"><a class="btn primary" href="'.e(url('/admin/settings')).'">'.icon('settings', 'sm').' Open settings</a><a class="btn ghost" href="'.e(url('/hr/documents/write')).'">'.icon('edit', 'sm').' Write it yourself</a></div>') ?></div>
 <?php else: ?>

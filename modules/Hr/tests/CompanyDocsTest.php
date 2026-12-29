@@ -4,7 +4,7 @@
  * its cache, uploads that keep working, readers of the tables (search, Goraiya tools, files), and Create with Goraiya with a fake transport.
  */
 use Core\{Auth, DB, Html, Modules, Settings};
-use Modules\Hr\Services\{CompanyDocs, DocFacts, DocPdf, DocWriter, RichPdf};
+use Modules\Hr\Services\{CompanyDocs, DocFacts, DocGaps, DocPdf, DocWriter, RichPdf};
 
 function cdoc_fx(): array {
   static $f = null;
@@ -46,8 +46,8 @@ return [
     [$st, $j] = cdoc_ajax('POST', '/hr/documents/write', ['title' => '', 'category' => 'policy', 'description' => '', 'body' => '<p>Hello</p><script>alert(1)</script><p onclick="x()">there <a href="javascript:alert(1)">link</a></p>']);
     assert_eq(200, $st, 'saved'); $id = $j['id']; assert_eq(1, $j['version']); assert_true(!str_contains($j['html'], 'script') && !str_contains($j['html'], 'onclick') && !str_contains($j['html'], 'javascript'), 'sanitised');
     $d = cdoc_row($id); assert_eq(['written', 'draft', CompanyDocs::UNTITLED], [$d['source'], $d['status'], $d['title']]);
-    [$st, $j] = cdoc_ajax('POST', "/hr/documents/$id/draft", ['title' => 'Zebra rules', 'category' => 'handbook', 'description' => 'd', 'body' => '<h2>One</h2><p>Text [to confirm]</p><hr data-break><p>Next</p>', 'version' => 1]);
-    assert_eq([200, 2, 1], [$st, $j['version'], $j['open']]); assert_true(str_contains($j['html'], '<hr data-break>'), 'page break kept');
+    [$st, $j] = cdoc_ajax('POST', "/hr/documents/$id/draft", ['title' => 'Zebra rules', 'category' => 'handbook', 'description' => 'd', 'body' => '<h2>One</h2><p>Text</p><hr data-break><p>Next</p>', 'version' => 1]);
+    assert_eq([200, 2], [$st, $j['version']]); assert_true(str_contains($j['html'], '<hr data-break>'), 'page break kept');
     [$st, $j] = cdoc_ajax('POST', "/hr/documents/$id/draft", ['title' => 'Old tab', 'category' => 'handbook', 'body' => '<p>old</p>', 'version' => 1]);
     assert_eq([409, true], [$st, $j['conflict'] ?? false], 'a stale editor gets a conflict'); assert_eq('Zebra rules', cdoc_row($id)['title']);
     [$st, $j] = cdoc_ajax('POST', "/hr/documents/$id/draft", ['title' => 'Zebra rules', 'category' => 'handbook', 'description' => 'd', 'body' => '<h2>One</h2><p>Forced</p>', 'version' => 1, 'force' => 1]);
@@ -169,7 +169,7 @@ return [
     DocWriter::$transport = static function (string $url, array $h, ?array $b) use (&$calls, $long): array { $calls[] = $b; return count($calls) === 1 ? cdoc_answer('<h2>Purp', 'length') : cdoc_answer("```html\n".$long."\n```"); };
     [$st, $j] = cdoc_ajax('POST', '/hr/documents/goraiya/run'); assert_eq(200, $st);
     $job = DB::first("SELECT * FROM company_doc_jobs WHERE topic='leave'"); assert_eq('done', $job['status']); $d = cdoc_row((int) $job['document_id']);
-    assert_eq(['draft', 'written', 'Leave policy'], [$d['status'], $d['source'], $d['title']], 'only a draft'); assert_true(str_starts_with($d['draft_html'], '<h2>Purpose') && str_contains($d['draft_html'], '[to confirm]') && !preg_match('/—|evil|script/', $d['draft_html']), 'tidied');
+    assert_eq(['draft', 'written', 'Leave policy'], [$d['status'], $d['source'], $d['title']], 'only a draft'); assert_true(str_starts_with($d['draft_html'], '<h2>Purpose') && !preg_match('/—|evil|script|\[|confirm|Notice/', $d['draft_html']), 'tidied');
     assert_eq(2, count($calls), 'asked again after a cut answer'); $msg = json_encode($calls[1], JSON_UNESCAPED_UNICODE); assert_true(str_contains($msg, DocWriter::MARK) && str_contains($msg, 'Notice is 30 days.') && str_contains($msg, 'Cedar Sample Studio') && !str_contains($msg, 'Hana'), 'prompt');
     assert_true((bool) DB::value("SELECT 1 FROM ai_usage WHERE feature='company_doc' AND status='ok'"), 'usage logged');
     DocWriter::$transport = static fn (): array => ['code' => 503, 'json' => ['error' => ['message' => 'down']], 'raw' => '']; DocWriter::cron();
@@ -178,6 +178,28 @@ return [
     DB::update('company_doc_jobs', ['status' => 'writing', 'started_at' => date('Y-m-d H:i:s', time() - 3600), 'attempts' => 1], 'id=?', [$own['id']]); DocWriter::runNext(); assert_eq('done', DB::value('SELECT status FROM company_doc_jobs WHERE id=?', [$own['id']]), 'a run that died is picked up again');
     cdoc_ajax('POST', '/hr/documents/goraiya/'.$own['id'].'/dismiss'); assert_true(!DB::value('SELECT 1 FROM company_doc_jobs WHERE id=?', [$own['id']]));
     cdoc_ai(false); },
+
+  'finished texts: gaps go with their sentence, item, row, column and heading, the rest stays' => function () {
+    foreach (['[to confirm]', '[Response time to confirm]', '[<strong>date</strong>]', 'Call ____ first', '{{name}}', 'XX days', 'The limit is to be decided.', 'It is not set in Niyanta.', '&lt;Company name&gt;', 'TBD'] as $g) { assert_true(DocGaps::has("<p>$g</p>"), $g); assert_eq('', DocGaps::strip("<h2>A</h2><p>$g</p>"), $g); }
+    foreach (['<p>Requests need to be confirmed by HR.</p>', '<p>Days off (2.25 a month) &amp; more…</p>', '<table><tbody><tr><td>-</td></tr></tbody></table>'] as $ok) { assert_eq($ok, DocGaps::strip($ok)); }
+    $h = DocGaps::strip('<h2>Purpose</h2><p>Ask HR. [to confirm] Plan <strong>early</strong>. The notice is [to confirm].</p><h2>Costs</h2><h3>Limits</h3><p>The limits are [to confirm].</p><h2>Contacts</h2><p>You can reach:</p><ul><li>[to confirm]</li></ul><h2>Steps</h2><ul><li>warning</li><li>suspension [to confirm]</li><li><strong>Listen.</strong> We listen. [Time to confirm]</li></ul>'
+      .'<table><thead><tr><th>Type</th><th>Paid</th><th>Limit</th></tr></thead><tbody><tr><td>Paid leave</td><td>Yes</td><td>[to confirm]</td></tr><tr><td>Sick leave</td><td>[to confirm]</td><td>[to confirm]</td></tr></tbody></table>');
+    assert_eq('<h2>Purpose</h2><p>Ask HR. Plan <strong>early</strong>.</p><h2>Steps</h2><ul><li>warning</li><li><strong>Listen.</strong> We listen.</li></ul><table><thead><tr><th>Type</th><th>Paid</th></tr></thead><tbody><tr><td>Paid leave</td><td>Yes</td></tr></tbody></table>', $h);
+    foreach (array_keys(DocWriter::TOPICS) as $k) { assert_true(!DocGaps::has(DocFacts::text(DocWriter::facts($k))), 'facts of '.$k); } },
+
+  'Goraiya leaves no gaps: asked once more, then taken out; drafts nobody edited are written again in place' => function () {
+    ['hr' => $hr] = cdoc_fx(); $sa = (int) $GLOBALS['ADMIN_ID']; cdoc_ai(true); act_as($sa); $good = '<h2>Purpose</h2><p>'.str_repeat('We treat each other with respect. ', 12).'</p>'; $gap = $good.'<h2>Contact</h2><p>Write to [to confirm].</p>'; $calls = []; $answers = [];
+    DocWriter::$transport = static function (string $u, array $h, ?array $b) use (&$calls, &$answers): array { $calls[] = json_encode($b); return cdoc_answer(array_shift($answers)); };
+    $answers = [$gap, $good]; assert_eq($good, DocWriter::write('conduct', 'Code of conduct', '', $sa)); assert_eq(2, count($calls)); assert_true(!str_contains($calls[0], 'had gaps') && str_contains($calls[1], 'had gaps'), 'told why');
+    $answers = [$gap, $gap]; assert_eq($good, DocWriter::write('conduct', 'Code of conduct', '', $sa), 'still gaps: taken out'); $answers = [$gap, 'no']; assert_eq($good, DocWriter::write('conduct', 'Code of conduct', '', $sa), 'second answer useless');
+    $job = static fn (int $doc) => DB::insert('company_doc_jobs', ['topic' => 'conduct', 'title' => 'Code of conduct', 'category' => 'policy', 'status' => 'done', 'document_id' => $doc, 'user_id' => $sa, 'created_at' => date('Y-m-d H:i:s')]);
+    $new = static fn () => CompanyDocs::create(['title' => 'Code of conduct', 'category' => 'policy'], $gap, $sa); [$a, $b, $c] = [$new(), $new(), $new()]; $j = array_map($job, [$a, $b, $c]);
+    $up = require NY_ROOT.'/modules/Hr/migrations/2026_12_30_100000_company_doc_no_gaps.php'; DB::query($up['up'][0]); assert_eq(3, (int) DB::value("SELECT COUNT(*) FROM company_doc_jobs WHERE status='queued' AND id IN ".DB::in($j), $j), 'queued again');
+    $n = (int) DB::value('SELECT COUNT(*) FROM company_documents'); $answers = [str_replace('respect', 'care', $good)]; assert_true(DocWriter::run($j[0])); assert_true(str_contains(cdoc_row($a)['draft_html'], 'care') && (int) cdoc_row($a)['draft_rev'] === 2, 'new text in the same draft');
+    CompanyDocs::saveDraft(cdoc_row($b), CompanyDocs::working(cdoc_row($b)), '<p>My own text</p>', 1, false, $sa); $k = count($calls); assert_true(DocWriter::run($j[1])); assert_eq(['<p>My own text</p>', $k], [cdoc_row($b)['draft_html'], count($calls)], 'an edited draft is left alone');
+    DocWriter::$transport = static fn (): array => ['code' => 503, 'json' => ['error' => ['message' => 'down']], 'raw' => '']; assert_true(DocWriter::run($j[2])); assert_eq($good, cdoc_row($c)['draft_html'], 'no AI: the gaps go'); assert_eq($n, (int) DB::value('SELECT COUNT(*) FROM company_documents'), 'no copies');
+    $b = (string) http('GET', "/hr/documents/$a/edit")->body(); assert_true(str_contains($b, 'Goraiya wrote this draft') && !str_contains($b, 'to confirm'), 'nothing to fill in');
+    DB::query('DELETE FROM company_doc_jobs WHERE id IN '.DB::in($j), $j); cdoc_ai(false); },
 
   'markdown answers become clean HTML' => function () {
     $h = DocWriter::tidy("Sure, here it is:\n\n# Leave\n\nSome **bold** text.\n\n- One\n- Two\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n1. First\n");

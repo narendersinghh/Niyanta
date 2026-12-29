@@ -15,7 +15,7 @@ final class DocWriterController extends Controller {
 
   public function index(): Response {
     $this->only();
-    return $this->view('hr::documents/goraiya', ['title' => 'Create with Goraiya', 'topics' => DocWriter::topics(), 'facts' => DocWriter::facts('own'), 'have' => DB::pairs('SELECT LOWER(title), id FROM company_documents'), 'ai' => DocWriter::status(), 'state' => $this->state(), 'confirm' => DocWriter::CONFIRM, 'styles' => ['css/hr.css', 'css/docs.css'], 'scripts' => ['js/docs.js']]); }
+    return $this->view('hr::documents/goraiya', ['title' => 'Create with Goraiya', 'topics' => DocWriter::topics(), 'facts' => DocWriter::facts('own'), 'have' => DB::pairs('SELECT LOWER(title), id FROM company_documents'), 'ai' => DocWriter::status(), 'state' => $this->state(), 'styles' => ['css/hr.css', 'css/docs.css'], 'scripts' => ['js/docs.js']]); }
 
   public function store(): Response {
     $this->only();

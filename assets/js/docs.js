@@ -14,20 +14,17 @@ const toc=$("[data-cd-toc]");if(toc){if(innerWidth<=1100)toc.open=false;const L=
 const mark=()=>{raf=0;let k=0;H.forEach((h,i)=>{if(h&&h.getBoundingClientRect().top<130)k=i});L.forEach((a,i)=>a.classList.toggle("on",i===k))};
 addEventListener("scroll",()=>{raf=raf||requestAnimationFrame(mark)},{passive:true});mark();toc.addEventListener("click",e=>{if(e.target.closest("nav a")&&innerWidth<=1100)toc.open=false})}
 /* ---- editor page ---- */
-const box=$("[data-cd-edit]");if(box){const f=$("[data-rte]",box),area=$("[data-rte-area]",box),fld=k=>$('[data-cd="'+k+'"]',box),dlg=$("#cd-publish"),pub=$("[data-cd-pubform]"),markTxt=box.dataset.confirmMark.toLowerCase();let id=+box.dataset.id;
+const box=$("[data-cd-edit]");if(box){const f=$("[data-rte]",box),area=$("[data-rte-area]",box),fld=k=>$('[data-cd="'+k+'"]',box),dlg=$("#cd-publish"),pub=$("[data-cd-pubform]");let id=+box.dataset.id;
 ["title","category","description"].forEach(k=>fld(k).addEventListener(k==="category"?"change":"input",()=>f.rte.touch()));
 fld("title").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();area.focus()}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();f.rte.save(false)}});
 f.addEventListener("rte:save",e=>{["title","category","description"].forEach(k=>e.detail[k]=fld(k).value)});
-const open=n=>{$$("[data-cd-open]").forEach(x=>x.hidden=!n);$$("[data-cd-open-n]").forEach(x=>x.textContent=n)};
 f.addEventListener("rte:saved",e=>{const j=e.detail;if(!id&&j.id){id=j.id;f.dataset.save=j.base+"/draft";f.dataset.upload=j.base+"/images";f.action=N.url(j.base+"/draft");pub.action=N.url(j.base+"/publish");$("[data-rte-close]",f).href=N.url(j.base);history.replaceState(null,"",j.edit)}
 $$("[data-cd-link]",box).forEach(a=>{a.href=N.url("hr/documents/"+id+a.dataset.cdLink);a.hidden=a.hasAttribute("data-cd-pdf")&&!j.pdf.ok});pub.elements.rev.value=j.version;
 const st=$("[data-cd-state]",box);if(j.changed&&st.textContent==="Published"){st.textContent="Unpublished changes";st.className="pill pill-lemon"}
-$("[data-cd-lang]",box).hidden=j.pdf.ok;if(j.pdf.language)$("[data-cd-langname]",box).textContent=j.pdf.language;$("[data-cd-emoji]",box).hidden=!(j.pdf.ok&&j.pdf.dropped.length);$("[data-cd-dropped]",box).textContent=j.pdf.dropped.join(" ");open(j.open)});
+$("[data-cd-lang]",box).hidden=j.pdf.ok;if(j.pdf.language)$("[data-cd-langname]",box).textContent=j.pdf.language;$("[data-cd-emoji]",box).hidden=!(j.pdf.ok&&j.pdf.dropped.length);$("[data-cd-dropped]",box).textContent=j.pdf.dropped.join(" ")});
 /* publish: save first, so what people read is what is on the screen */
 $("[data-cd-publish]",box).addEventListener("click",async e=>{const b=e.currentTarget;if(!fld("title").value.trim()){N.toast("Give the document a title first.","error");fld("title").focus();return}if(!area.textContent.trim()&&!$("img,table",area)){N.toast("The document is still empty.","error");area.focus();return}
 b.disabled=true;try{for(let i=0;i<3&&f.rte.dirty();i++)await f.rte.save(false)}finally{b.disabled=false}if(!f.rte.dirty()&&id)dlg.showModal()});
-/* jump through the [to confirm] marks */
-let at=-1;$("[data-cd-next]",box).addEventListener("click",()=>{const w=d.createTreeWalker(area,NodeFilter.SHOW_TEXT),hit=[];let n;while(n=w.nextNode()){const t=n.data.toLowerCase();for(let i=t.indexOf(markTxt);i>=0;i=t.indexOf(markTxt,i+1))hit.push([n,i])}open(hit.length);if(!hit.length)return;at=(at+1)%hit.length;const r=d.createRange();r.setStart(hit[at][0],hit[at][1]);r.setEnd(hit[at][0],hit[at][1]+markTxt.length);area.focus({preventScroll:true});const s=getSelection();s.removeAllRanges();s.addRange(r);const y=r.getBoundingClientRect().top;if(y<170||y>innerHeight-120)scrollBy({top:y-innerHeight/3,behavior:"smooth"})});
 if(!id)fld("title").focus()}
 /* ---- Create with Goraiya ---- */
 const jobs=$("[data-cd-jobs]");if(jobs){const list=$("[data-cd-jobs-list]",jobs),sum=$("[data-cd-jobs-sum]",jobs);let s=JSON.parse(jobs.dataset.cdJobs),run=null,t=0,got=Date.now();
