@@ -103,6 +103,9 @@ final class Parser {
 
   /* ---------- metadata ---------- */
 
+  /** A plain title: chat and markdown marks around it (*bold*, ## heading, `code`) and tags are taken out. */
+  public static function title(string $t): string { return mb_substr(trim((string) preg_replace('/\*\*|__|`|^[#>*_~\s]+|[*_~\s]+$/u', '', strip_tags(mb_scrub($t)))), 0, 190) ?: 'Meeting'; }
+
   /** Fill title, date, duration and participants from the text when the format did not carry them. */
   private static function meta(array $d, string $name): array {
     $text = (string) $d['text'];
@@ -110,11 +113,11 @@ final class Parser {
     if (!$d['title']) {
       $talk = preg_match_all('/^[^:\n]{1,40}:\s/m', $head) >= 3;
       foreach (explode("\n", $head) as $l) {
-        $l = trim(preg_replace('/^#+\s*|^(subject|title|meeting|topic)\s*:\s*/i', '', trim($l)) ?? '');
+        $l = trim(preg_replace('/^[#*_\s]+|^(subject|title|meeting|topic)\s*:\s*/i', '', trim($l)) ?? '');
         if ($l === '' || preg_match('/^(webvtt|notes|transcript|summary|attendees|participants)\b\s*:?$/i', $l) || ($talk && preg_match('/^[^:]{1,40}:\s/', $l)) || preg_match('/^\d{1,2}:\d{2}/', $l)) { continue; }
         $d['title'] = $l; break; } }
     if (!$d['title'] && $name !== '') { $d['title'] = trim(preg_replace('/[_\-]+/', ' ', pathinfo($name, PATHINFO_FILENAME)) ?? ''); }
-    $d['title'] = mb_substr(trim(strip_tags((string) ($d['title'] ?: 'Meeting'))), 0, 190) ?: 'Meeting';
+    $d['title'] = self::title((string) $d['title']);
     $d['meeting_at'] ??= self::findDate($d['title'].' '.$head) ?? ($name !== '' ? self::findDate(str_replace('_', ' ', $name)) : null);
     if (!$d['duration_min'] && preg_match('/\b(?:duration|length)\s*[:\-]?\s*(?:(\d+)\s*h(?:ours?|rs?)?\s*)?(?:(\d+)\s*m(?:in(?:ute)?s?)?)?/i', $head, $m) && ($m[1] ?? '') . ($m[2] ?? '') !== '') { $d['duration_min'] = (int) ($m[1] ?? 0) * 60 + (int) ($m[2] ?? 0) ?: null; }
     $d['participants'] = self::people($text, $d['participants']);

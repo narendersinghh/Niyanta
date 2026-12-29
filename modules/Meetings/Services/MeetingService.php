@@ -29,7 +29,7 @@ final class MeetingService {
     foreach ($meta['emails'] ?? [] as $e) { $doc['participants'][] = ['name' => null, 'email' => strtolower($e)]; }
     $doc['participants'] = Parser::people('', $doc['participants']);
     $hash = Parser::hash($text);
-    $title = mb_substr(trim((string) ($doc['title'] ?? '')) ?: 'Meeting', 0, 190);
+    $title = Parser::title((string) ($doc['title'] ?? ''));
     $now = date('Y-m-d H:i:s');
     if ($dup = self::duplicate($doc['external_id'] ?? null, $hash, $title, $doc['meeting_at'] ?? null, $text)) { return self::merge($dup, $doc, $text, $hash, $meta); }
     $det = Detector::detect(['user' => $meta['user'] ?? null, 'project_id' => $meta['project_id'] ?? null, 'client_id' => $meta['client_id'] ?? null, 'explicit_reason' => $meta['explicit_reason'] ?? null,
