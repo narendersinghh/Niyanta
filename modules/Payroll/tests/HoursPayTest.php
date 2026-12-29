@@ -127,6 +127,10 @@ return [
     preg_match_all('/stream\n(.*?)\nendstream/s', $pdf, $mm);
     $txt = implode('', array_map(static fn ($c) => (string) @gzuncompress($c), $mm[1]));
     assert_true(str_starts_with($pdf, '%PDF') && str_contains($txt, '(Hours & rate)') && str_contains($txt, '(Payable hours)') && str_contains($txt, '(Overtime pay)'), 'PDF has the hours box');
+    $row['earnings'] = json_encode([['name' => 'Basic pay (150.25 h tracked + 2.5 h grace time + 8 h paid leave of 176 h)', 'amount' => 9000], ...array_map(static fn ($i) => ['name' => "Allowance $i", 'amount' => $i], range(1, 13))]);
+    preg_match_all('/stream\n(.*?)\nendstream/s', \Modules\Payroll\Services\PayslipPdf::render($row), $mm);
+    $txt = array_values(array_filter(array_map(static fn ($c) => (string) @gzuncompress($c), $mm[1])));
+    assert_true(str_contains(implode('', $txt), 'of 176 h') && preg_match('/ ([\d.]+) Td \(NET PAY\)/', implode('', $txt), $at) && (float) $at[1] > 60, 'PDF: long names wrap, net pay stays on the paper with many lines');
     DB::insert('compensations', ['user_id' => $m, 'pay_type' => 'monthly', 'amount' => 18400, 'effective_from' => '2020-01-01', 'created_at' => date('Y-m-d H:i:s')]);
     $emp = (string) http('GET', '/payroll/employees/'.$m)->body();
     assert_true(str_contains($emp, 'Pay calculation') && str_contains($emp, 'Monthly salary *') && str_contains($emp, 'Hourly rate *'), 'compensation page: labels and pay calculation');

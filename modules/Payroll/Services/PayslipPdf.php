@@ -40,9 +40,12 @@ final class PayslipPdf {
         $pdf->font(true, 9.5)->text($x + $colW - 12, $yy + 15, $v, '#16161d', 'right');
         $pdf->line($x, $yy + 22, $x + $colW, $yy + 22, '#eaeaf0'); }
       $y += 26 + $rows * 22 + 20; }
-    $endE = self::table($pdf, $L, $y, $colW, 'Earnings', $earn, 'Gross earnings', (float) $s['gross'], '#e2f8ee', '#13795b');
-    $endD = self::table($pdf, $L + $colW + 16, $y, $colW, 'Deductions', $ded, 'Total deductions', (float) $s['total_deductions'], '#ffeaea', '#c22b2b');
+    $room = $pdf->height() - 66 - $y - 56 - 26 - 100; /* what the rows may take so that net pay stays on this page */
+    $row = max(16.0, min(28.0, $room / max(1, count($earn) + 1, count($ded) + 1)));
+    $endE = self::table($pdf, $L, $y, $colW, 'Earnings', $earn, 'Gross earnings', (float) $s['gross'], '#e2f8ee', '#13795b', $row);
+    $endD = self::table($pdf, $L + $colW + 16, $y, $colW, 'Deductions', $ded, 'Total deductions', (float) $s['total_deductions'], '#ffeaea', '#c22b2b', $row);
     $y = max($endE, $endD) + 26;
+    if ($y + 100 > $pdf->height() - 66) { $pdf->addPage(); $y = 40; }
     $pdf->rect($L, $y, $R - $L, 78, '#e2f8ee');
     $pdf->rect($L, $y, 5, 78, '#13795b');
     $pdf->font(true, 10)->text($L + 22, $y + 26, 'NET PAY', '#13795b');
@@ -63,16 +66,17 @@ final class PayslipPdf {
   private static function num(mixed $v): string { $n = (float) $v; return ($n == floor($n) ? (string) (int) $n : number_format($n, 1)).($n == 1.0 ? ' day' : ' days'); }
 
   /** Draws a two-column amount table and returns the y below it. */
-  private static function table(Pdf $pdf, float $x, float $y, float $w, string $title, array $rows, string $totalLabel, float $total, string $fill, string $ink): float {
+  private static function table(Pdf $pdf, float $x, float $y, float $w, string $title, array $rows, string $totalLabel, float $total, string $fill, string $ink, float $row = 28): float {
     $pdf->rect($x, $y, $w, 26, $fill);
     $pdf->font(true, 10)->text($x + 12, $y + 17, $title, $ink);
     $pdf->font(true, 8.5)->text($x + $w - 12, $y + 17, 'AMOUNT', $ink, 'right');
     $y += 26;
     if (!$rows) { $pdf->font(false, 9.5)->text($x + 12, $y + 18, 'None', '#7c7c7f'); $y += 28; }
     foreach ($rows as $r) {
-      $pdf->font(false, 9.5)->text($x + 12, $y + 18, mb_substr((string) $r['name'], 0, 38), '#16161d');
-      $pdf->font(false, 9.5)->text($x + $w - 12, $y + 18, money($r['amount']), '#16161d', 'right');
-      $y += 28;
+      $base = $row / 2 + 4; $amount = money($r['amount']);
+      $pdf->font(false, 9.5)->text($x + $w - 12, $y + $base, $amount, '#16161d', 'right');
+      $end = $pdf->paragraph($x + 12, $y + $base, $w - 36 - $pdf->textWidth($amount), mb_substr((string) $r['name'], 0, 160), '#16161d', 1.25); /* long names wrap */
+      $y = max($y + $row, $end - 11.9 + $row - $base);
       $pdf->line($x, $y, $x + $w, $y, '#eaeaf0'); }
     $pdf->rect($x, $y, $w, 30, '#f6f6fa');
     $pdf->font(true, 10)->text($x + 12, $y + 19, $totalLabel, '#16161d');
