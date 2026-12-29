@@ -187,17 +187,23 @@ final class AttendanceService {
       if ($x > 0) { $out[$r['work_date']] = ['secs' => $x, 'clock_in' => $r['clock_in'], 'clock_out' => $r['clock_out'], 'status' => $r['status'], 'note' => $r['note'], 'editor' => $r['editor']]; } }
     return $out; }
 
+  /** First month (Y-m) whose attendance records entered by HR count for salary and leave on every day; before it only on fixed holidays. */
+  public static function hrTimeFrom(): string { return (string) (Settings::get('attendance.hr_time_from', '2026-12') ?: '2026-12'); }
+
   /**
-   * Hours of fixed holidays from attendance records HR added or edited, beyond the tracked time: [uid => [Y-m-d => hours]]. Work on a fixed holiday always counts
-   * towards the hours of the month (pay, extra hours, missing hours), whoever recorded it; on other days only approved time entries do.
+   * Hours from attendance records HR added or edited, beyond the tracked time (the same time is never counted twice): [uid => [Y-m-d => hours]]. They count
+   * towards the hours of the month (pay, extra hours, missing hours) like approved time entries: from hrTimeFrom() on every day, before it on fixed holidays.
+   * One query when HR entered nothing, two otherwise. A record marked absent never counts.
    */
-  public static function holidayHours(array $uids, string $from, string $to): array {
-    $hol = $uids ? array_keys(self::holidays($from, $to)) : [];
-    if (!$hol) { return []; }
-    $p = [...$hol, ...$uids]; $out = [];
-    $rows = DB::all('SELECT user_id, work_date, worked_seconds FROM attendance WHERE work_date IN '.DB::in($hol).' AND user_id IN '.DB::in($uids).' AND edited_by IS NOT NULL AND worked_seconds>0', $p);
+  public static function recordedHours(array $uids, string $from, string $to): array {
+    if (!$uids) { return []; }
+    $start = self::hrTimeFrom().'-01'; $hol = $from < $start ? self::holidays($from, $to) : [];
+    if ($to < $start && !$hol) { return []; }
+    $rows = DB::all("SELECT user_id, work_date, worked_seconds FROM attendance WHERE work_date BETWEEN ? AND ? AND user_id IN ".DB::in($uids)." AND edited_by IS NOT NULL AND worked_seconds>0 AND status<>'absent'", [$from, $to, ...$uids]);
+    $rows = array_filter($rows, static fn ($r) => $r['work_date'] >= $start || isset($hol[$r['work_date']]));
     if (!$rows) { return []; }
-    $tracked = DB::pairs('SELECT CONCAT(user_id, \'|\', DATE(started_at)), SUM('.TimeService::secondsSql().') FROM time_entries WHERE status<>\'pending\' AND started_at>=? AND started_at<? AND DATE(started_at) IN '.DB::in($hol).' AND user_id IN '.DB::in($uids).' GROUP BY user_id, DATE(started_at)', [$from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00', ...$p]);
+    $days = array_column($rows, 'work_date'); $who = array_values(array_unique(array_map('intval', array_column($rows, 'user_id')))); $out = [];
+    $tracked = DB::pairs('SELECT CONCAT(user_id, \'|\', DATE(started_at)), SUM('.TimeService::secondsSql().') FROM time_entries WHERE status<>\'pending\' AND started_at>=? AND started_at<? AND user_id IN '.DB::in($who).' GROUP BY user_id, DATE(started_at)', [min($days).' 00:00:00', date('Y-m-d', strtotime(max($days).' +1 day')).' 00:00:00', ...$who]);
     foreach ($rows as $r) { $x = (int) $r['worked_seconds'] - (int) ($tracked[$r['user_id'].'|'.$r['work_date']] ?? 0); if ($x > 0) { $out[(int) $r['user_id']][$r['work_date']] = round($x / 3600, 4); } }
     return $out; }
 

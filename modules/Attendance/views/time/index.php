@@ -142,7 +142,7 @@ ob_start(); ?>
         <div class="tot"><dt>Tracked</dt><dd data-ls-tracked><?= e(hours($tot['tracked'])) ?></dd></div>
       </dl>
       <div class="ta-quick"><a class="btn sm soft" href="<?= e(url('/time/daily')) ?>"><?= icon('calendar', 'sm') ?> Today's timeline</a><?php if (Monitoring::enabled()): ?><a class="btn sm ghost" href="<?= e(url('/time/screenshots')) ?>"><?= icon('image', 'sm') ?> Screenshots</a><?php endif ?><a class="btn sm ghost" href="<?= e(url('/attendance')) ?>"><?= icon('clock', 'sm') ?> Attendance</a></div>
-      <p class="xs muted mb0">Only tracked time counts as worked time.</p>
+      <p class="xs muted mb0">Tracked time and hours HR enters for you count as worked time.</p>
     </section>
     <?php if ($monitoring || $consent): ?>
     <section class="card<?= $consent ? '' : ' ta-attn' ?>" id="monitoring">

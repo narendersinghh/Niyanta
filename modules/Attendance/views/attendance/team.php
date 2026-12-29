@@ -72,7 +72,7 @@ $actions = '<button class="btn ghost" data-modal="export-dialog">'.icon('downloa
       <div class="field"><label>Break minutes</label><input type="number" name="break_minutes" min="0" max="1440" value="0"></div>
       <div class="field"><label>Note</label><input type="text" name="note" maxlength="255" placeholder="Reason for the change"></div>
     </div>
-    <div class="alert info mb0"><?= icon('info', 'sm') ?> Changes are recorded in the audit log with your name.</div>
+    <div class="alert info mb0"><?= icon('info', 'sm') ?> The hours count for salary and leave. Changes are recorded in the audit log with your name.</div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('check', 'sm') ?> Save record</button></div>
   </div>
 </form></dialog>

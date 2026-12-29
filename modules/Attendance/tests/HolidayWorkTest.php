@@ -11,6 +11,7 @@ function hw_fx(): array {
   $f = ['hr' => make_user('hr', 'hr@holunit.test', $n('Hira')), 'rec' => make_user('employee', 'rec@holunit.test', $n('Rex')), 'man' => make_user('employee', 'man@holunit.test', $n('Mona')), 'off' => make_user('employee', 'off@holunit.test', $n('Ola'))];
   $d = date('Y-m-d', strtotime('last wednesday', strtotime('-7 days'))); $f += ['d' => $d, 'other' => date('Y-m-d', strtotime($d.' +1 day')), 'from' => substr($d, 0, 8).'01', 'to' => date('Y-m-t', strtotime($d))];
   DB::insert('holidays', ['holiday_date' => $d, 'name' => 'Holunit Day', 'optional' => 0]); LeaveService::flush(); act_as($f['hr']);
+  Settings::set('attendance.hr_time_from', '2099-01'); /* the months before HR time counts on every day */
   return $f; }
 
 return [
@@ -49,4 +50,29 @@ return [
       DB::insert('time_entries', ['user_id' => $u, 'started_at' => $ym.'-03 00:00:00', 'ended_at' => $ym.'-03 23:00:00', 'duration_seconds' => (int) round($exp * 3600), 'status' => 'approved', 'is_running' => 0, 'source' => 'agent', 'created_at' => date('Y-m-d H:i:s')]);
       DB::insert('attendance', ['user_id' => $u, 'work_date' => $h, 'clock_in' => "$h 09:00:00", 'clock_out' => "$h 17:00:00", 'worked_seconds' => 28800, 'status' => 'present', 'edited_by' => $f['hr']]);
       assert_eq(8.0, (float) (LeaveService::creditExtraHours($ym, [$u])[$u]['hours'] ?? 0)); }
-    finally { DB::delete('holidays', 'id=? OR name=?', [$id, 'Holunit Day']); LeaveService::flush(); Settings::set('payroll.extra_hours', $was); } }];
+    finally { DB::delete('holidays', 'id=? OR name=?', [$id, 'Holunit Day']); LeaveService::flush(); Settings::set('payroll.extra_hours', $was); } },
+
+  'from the start month on, hours HR enters count for pay and leave on every day: once with tracked time, never for an absent day' => function () {
+    $f = hw_fx(); $u = make_user('employee', 'ord@holunit.test', ['joined_on' => '2020-01-01', 'name' => 'Oria Holunit']); $d = $f['other']; $m = substr($d, 0, 7);
+    $add = static fn (string $day, string $st = 'present') => http('POST', '/attendance/records', ['user_id' => $u, 'work_date' => $day, 'clock_in' => '10:00', 'clock_out' => '18:00', 'break_minutes' => 0, 'status' => $st, 'note' => '']);
+    $h = static fn (): array => PayrollService::approvedHoursByDay([$u], $d, $d)[$u];
+    try {
+      $add($d); assert_eq([], $h(), 'before the start month'); Settings::set('attendance.hr_time_from', $m); assert_eq([$d => 8.0], $h(), 'from the start month');
+      assert_eq(8.0, TimeService::approvedHours($u, $d, $d)); assert_eq(8.0, TimeService::approvedHoursMany([$u, $f['off']], $d, $d)[$u]); assert_eq(8.0, PayrollService::hoursBreakdown([$u], $f['from'], $f['to'])[$u]['payable'], 'paid');
+      $e = DB::insert('time_entries', ['user_id' => $u, 'started_at' => "$d 10:00:00", 'ended_at' => "$d 13:00:00", 'duration_seconds' => 10800, 'status' => 'approved', 'is_running' => 0, 'source' => 'agent', 'created_at' => date('Y-m-d H:i:s')]);
+      assert_eq([$d => 8.0], $h(), 'tracked and entered: counted once'); DB::update('time_entries', ['duration_seconds' => 36000], 'id=?', [$e]); assert_eq([$d => 10.0], $h(), 'more tracked than entered: the tracked time');
+      DB::delete('time_entries', 'id=?', [$e]); DB::update('attendance', ['edited_by' => null], 'user_id=?', [$u]); assert_eq([], $h(), 'a record nobody edited adds nothing');
+      $add($d, 'absent'); assert_eq([], $h(), 'absent'); }
+    finally { Settings::set('attendance.hr_time_from', '2099-01'); } },
+
+  'missing hours at month end: hours HR entered save leave' => function () {
+    $f = hw_fx(); $ym = date('Y-m', strtotime('first day of last month')); $from = $ym.'-01'; $to = date('Y-m-t', strtotime($from)); $y = (int) substr($ym, 0, 4); $was = Settings::get('hr.leave.auto_shortage_from'); LeaveService::$flexible = true;
+    $t = (int) DB::value('SELECT id FROM leave_types WHERE active=1 AND paid=1 AND shortage_cover=1 ORDER BY id LIMIT 1');
+    try {
+      Settings::set('hr.leave.auto_shortage_from', $ym); $u = make_user('employee', 'save@holunit.test', ['joined_on' => '2020-01-01', 'name' => 'Sava Holunit']); LeaveService::flush();
+      DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,10,0) ON DUPLICATE KEY UPDATE allocated=10, used=0', [$u, $t, $y]);
+      $exp = PayrollService::expectedHours([$u], $from, $to)[$u]; $two = 2 * PayrollService::hoursPerDay([$u])[$u];
+      DB::insert('time_entries', ['user_id' => $u, 'started_at' => "$from 00:00:00", 'ended_at' => "$from 23:00:00", 'duration_seconds' => (int) round(($exp - $two) * 3600), 'status' => 'approved', 'is_running' => 0, 'source' => 'agent', 'created_at' => date('Y-m-d H:i:s')]);
+      DB::insert('attendance', ['user_id' => $u, 'work_date' => "$ym-05", 'clock_in' => "$ym-05 06:00:00", 'clock_out' => "$ym-05 22:00:00", 'worked_seconds' => (int) round($two * 3600), 'status' => 'present', 'edited_by' => $f['hr']]);
+      assert_eq(2.0, (float) LeaveService::settleLeave($ym, [$u], false)[$u]['days'], 'before: two days'); Settings::set('attendance.hr_time_from', $ym); assert_eq([], LeaveService::settleLeave($ym, [$u], false), 'now nothing is missing'); }
+    finally { LeaveService::$flexible = false; Settings::set('attendance.hr_time_from', '2099-01'); Settings::set('hr.leave.auto_shortage_from', $was); LeaveService::flush(); } }];

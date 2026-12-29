@@ -173,7 +173,7 @@ final class PayrollService {
   /** Expected hours of the period per user (see hoursPlan(): schedule × day weight, holidays off, minus paid leave, inside employment). */
   public static function expectedHours(array $userIds, string $from, string $to): array { return array_map(static fn ($p) => $p['expected'], self::hoursPlan($userIds, $from, $to)); }
 
-  /** Approved worked hours per user and day: [uid => [Y-m-d => hours]] (same source as approvedHours(); work on fixed holidays always counts, see AttendanceService::holidayHours()). */
+  /** Approved worked hours per user and day: [uid => [Y-m-d => hours]] (same source as approvedHours(); time entered by HR included, see AttendanceService::recordedHours()). */
   public static function approvedHoursByDay(array $userIds, string $from, string $to): array {
     $userIds = array_values(array_unique(array_map('intval', $userIds)));
     if (!$userIds) { return []; }

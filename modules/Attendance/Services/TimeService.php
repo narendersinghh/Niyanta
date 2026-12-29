@@ -35,7 +35,7 @@ final class TimeService {
     return (int) DB::value($sql, $p); }
 
   /** Approved hours (for hourly payroll). */
-  public static function approvedHours(int $userId, string $from, string $to): float { return round(self::secondsForUser($userId, $from, $to, 'approved') / 3600 + array_sum(AttendanceService::holidayHours([$userId], $from, $to)[$userId] ?? []), 2); }
+  public static function approvedHours(int $userId, string $from, string $to): float { return round(self::secondsForUser($userId, $from, $to, 'approved') / 3600 + array_sum(AttendanceService::recordedHours([$userId], $from, $to)[$userId] ?? []), 2); }
 
   /** Bulk approved hours for payroll runs: [uid => hours] in one query. */
   public static function approvedHoursMany(array $userIds, string $from, string $to): array {
@@ -44,7 +44,7 @@ final class TimeService {
     $out = array_fill_keys($userIds, 0.0);
     $sec = DB::pairs('SELECT user_id, COALESCE(SUM('.self::secondsSql().'),0) FROM time_entries WHERE status=\'approved\' AND started_at>=? AND started_at<? AND user_id IN '.DB::in($userIds).' GROUP BY user_id', [$from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00', ...$userIds]);
     foreach ($sec as $u => $s) { $out[(int) $u] = round((float) $s / 3600, 2); }
-    foreach (AttendanceService::holidayHours($userIds, $from, $to) as $u => $d) { $out[$u] = round($out[$u] + array_sum($d), 2); }
+    foreach (AttendanceService::recordedHours($userIds, $from, $to) as $u => $d) { $out[$u] = round($out[$u] + array_sum($d), 2); }
     return $out; }
 
   /** Approved hours per user and day for payroll caps (flexible hours by day or week): [uid => [Y-m-d => hours]] in one query. */
@@ -54,7 +54,7 @@ final class TimeService {
     $out = array_fill_keys($userIds, []);
     $rows = DB::all("SELECT user_id, DATE(started_at) AS d, COALESCE(SUM(duration_seconds),0) AS s FROM time_entries WHERE status='approved' AND is_running=0 AND started_at>=? AND started_at<? AND user_id IN ".DB::in($userIds).' GROUP BY user_id, DATE(started_at)', [$from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00', ...$userIds]);
     foreach ($rows as $r) { $out[(int) $r['user_id']][$r['d']] = round((float) $r['s'] / 3600, 4); }
-    foreach (AttendanceService::holidayHours($userIds, $from, $to) as $u => $l) { foreach ($l as $d => $h) { $out[$u][$d] = round(($out[$u][$d] ?? 0) + $h, 4); } }
+    foreach (AttendanceService::recordedHours($userIds, $from, $to) as $u => $l) { foreach ($l as $d => $h) { $out[$u][$d] = round(($out[$u][$d] ?? 0) + $h, 4); } }
     return $out; }
 
   /** Present days from attendance (half day = 0.5). */
