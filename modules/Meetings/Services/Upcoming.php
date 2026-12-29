@@ -10,7 +10,9 @@ final class Upcoming {
   private static int $none = 0;
 
   /** The member's own list, soonest first. */
-  public static function mine(array $u, int $limit = 8): array { return array_slice(self::withGoogle(Schedule::upcoming($u, null, null, $limit, true), (int) $u['id']), 0, $limit); }
+  public static function mine(array $u, int $limit = 8, ?Filter $f = null): array {
+    $rows = Schedule::upcoming($u, null, null, $limit, true, $f ? $f->planned() : ['', []]);
+    return $f && !$f->google() ? $rows : array_slice(self::withGoogle($rows, (int) $u['id']), 0, $limit); }
 
   /** Add the member's own Google events to Schedule::upcoming rows, leaving out those that are Niyanta meetings already (same event, or same start and same link or title). */
   public static function withGoogle(array $rows, int $uid): array {

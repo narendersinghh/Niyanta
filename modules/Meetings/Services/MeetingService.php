@@ -137,8 +137,8 @@ final class MeetingService {
     if (!$to && $t['client_id']) { $to = array_map('intval', DB::column('SELECT user_id FROM client_managers WHERE client_id=?', [$t['client_id']])); }
     if (!$to && $t['project_id']) { $to = array_filter([(int) DB::value('SELECT manager_id FROM projects WHERE id=?', [$t['project_id']])]); }
     if ($created) { foreach (array_unique($to) as $uid) { Notify::user($uid, 'Meeting notes logged: '.$t['title'], 'Added to the client log automatically. Review the summary and action items.', $url, false, 'message'); } return; }
-    if ($t['owner_id']) { Notify::user((int) $t['owner_id'], 'Meeting notes to sort: '.$t['title'], 'Pick the client and project for these notes.', '/meetings?tab=sort', false, 'message'); return; }
-    Notify::permission('meetings.manage', 'Meeting notes to sort: '.$t['title'], 'Notes arrived without a clear client or project.', '/meetings?tab=sort'); }
+    if ($t['owner_id']) { Notify::user((int) $t['owner_id'], 'Meeting notes to sort: '.$t['title'], 'Pick the client and project for these notes.', '/meetings?tab=all#to-sort', false, 'message'); return; }
+    Notify::permission('meetings.manage', 'Meeting notes to sort: '.$t['title'], 'Notes arrived without a clear client or project.', '/meetings?tab=all#to-sort'); }
 
   /** Delete transcript text older than the retention period (the summary in the log stays). */
   public static function retention(): string {

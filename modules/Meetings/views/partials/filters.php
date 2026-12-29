@@ -1,0 +1,9 @@
+<?php use Modules\Meetings\Services\Recap;
+/** Filter bar above the meeting lists. $f (Services\Filter), $options (Filter::options), $action, $hidden (fields to keep), $sources: also choose where the notes came from. */
+$hidden ??= []; $sources ??= false; $me = (int) (user()['id'] ?? 0); ?>
+<form class="filters mt-filters" method="get" action="<?= e(url($action)) ?>" role="search" aria-label="Filter meetings"><?php foreach ($hidden as $k => $v): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e((string) $v) ?>"><?php endforeach ?>
+  <input type="search" name="q" value="<?= e($f->q) ?>" placeholder="Search titles" aria-label="Search meeting titles">
+  <?php foreach ([['client', 'All clients', 'Client', $options['clients'], $f->client], ['project', 'All projects', 'Project', $options['projects'], $f->project], ['person', 'All attendees', 'Team member who attended', $options['people'], $f->person]] as [$k, $all, $l, $list, $now]): if ($list || $now): ?><select name="<?= $k ?>" data-autosubmit data-find aria-label="<?= $l ?>"<?= $now ? ' class="on"' : '' ?>><option value=""><?= $all ?></option><?php foreach ($list as $id => $n): ?><option value="<?= (int) $id ?>"<?= selected((int) $id, $now) ?>><?= e($n) ?><?= $k === 'person' && (int) $id === $me ? ' (me)' : '' ?></option><?php endforeach ?></select><?php endif; endforeach ?>
+  <?php if ($sources): ?><select name="source" data-autosubmit aria-label="Source"<?= $f->source ? ' class="on"' : '' ?>><option value="">All sources</option><?php foreach (['upload', 'paste', 'email', 'fireflies', 'fathom', 'tldv'] as $s): ?><option value="<?= $s ?>"<?= selected($s, $f->source) ?>><?= e(Recap::SOURCES[$s]) ?></option><?php endforeach ?></select><?php endif ?>
+  <?php if ($f->active()): ?><a class="btn sm ghost" href="<?= e(url($action.($hidden ? '?'.http_build_query($hidden) : ''))) ?>"><?= icon('x', 'sm') ?> Clear filters</a><?php endif ?>
+</form>

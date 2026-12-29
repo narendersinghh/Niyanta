@@ -2,12 +2,12 @@
 namespace Modules\Meetings\Controllers;
 use Core\{Audit, Controller, DB, Gate, Notify, Response, Session, ValidationException};
 use Modules\Crm\Services\ClientAccess;
-use Modules\Meetings\Services\{Attach, Detector, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, NotetakerError, Notetakers, Parser, Recap, Schedule, Summarizer, Ui, Upcoming};
+use Modules\Meetings\Services\{Attach, Detector, Filter, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, NotetakerError, Notetakers, Parser, Recap, Schedule, Summarizer, Ui, Upcoming};
 use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
 
-/** Meetings page (Upcoming, To review / To sort, Recent, Connections), transcript detail, upload preview, sorting (incl. quick-assign to a planned meeting), summaries, action items and connections. */
+/** Meetings page (Upcoming, Meetings with To sort beside it, Connections; filtered by Services\Filter), transcript detail, upload preview, sorting (incl. quick-assign to a planned meeting), summaries, action items and connections. */
 final class MeetingController extends Controller {
-  private const TABS = ['upcoming', 'sort', 'recent', 'connections'];
+  private const TABS = ['upcoming', 'all', 'connections'], OLD = ['sort' => 'all', 'recent' => 'all']; /* older notifications link to the two former tabs */
 
   /** A visible transcript or 404. */
   private function transcript(int $id): array {
@@ -32,30 +32,25 @@ final class MeetingController extends Controller {
   public function index(): Response {
     $u = $this->user();
     [$w, $p] = MA::scope($u, 'mt');
-    $cols = "SELECT mt.id, mt.title, mt.source, mt.tool, mt.meeting_at, mt.created_at, mt.duration_min, mt.status, mt.confidence, mt.reasons, mt.summary_status, mt.summary_error, mt.client_id, mt.project_id, mt.activity_id, mt.chars, mt.owner_id, COALESCE(NULLIF(c.company,''), c.name) AS client_name, p.name AS project_name, o.name AS owner_name";
+    $cols = "SELECT mt.id, mt.title, mt.source, mt.tool, mt.meeting_at, mt.created_at, mt.duration_min, mt.status, mt.confidence, mt.reasons, mt.summary_status, mt.summary_error, mt.client_id, mt.project_id, mt.activity_id, mt.chars, mt.owner_id, mt.reviewed_at, mt.participants, mt.summary, mt.actions, COALESCE(NULLIF(c.company,''), c.name) AS client_name, p.name AS project_name, o.name AS owner_name";
     $from = " FROM meeting_transcripts mt LEFT JOIN clients c ON c.id=mt.client_id LEFT JOIN projects p ON p.id=mt.project_id LEFT JOIN users o ON o.id=mt.owner_id WHERE $w";
     $sel = $cols.$from;
-    $counts = DB::first("SELECT COALESCE(SUM(mt.status='to_sort'),0) AS sort, COALESCE(SUM(mt.status='linked' AND mt.reviewed_at IS NULL AND mt.summary_status IN ('done','failed')),0) AS review, COUNT(*) AS total FROM meeting_transcripts mt WHERE $w", $p);
-    $counts = array_map('intval', $counts);
-    $upcoming = Schedule::upcoming($u, null, null, 30);
+    $f = Filter::from($this->request); [$fw, $fp] = $f->notes(); $p = [...$p, ...$fp]; $sel .= $fw;
+    $counts = array_map('intval', DB::first("SELECT COALESCE(SUM(mt.status='to_sort'),0) AS sort, COALESCE(SUM(".Filter::REVIEW."),0) AS review, COALESCE(SUM(mt.status='linked' AND mt.reviewed_at IS NOT NULL),0) AS done, COALESCE(SUM(mt.status='dismissed'),0) AS dismissed, COALESCE(SUM(mt.status<>'to_sort'),0) AS total FROM meeting_transcripts mt WHERE $w$fw", $p));
+    $upcoming = Schedule::upcoming($u, null, null, 30, false, $f->planned());
     $counts['upcoming'] = count($upcoming);
-    $tab = in_array($t = $this->request->str('tab'), self::TABS, true) ? $t : ($counts['sort'] + $counts['review'] ? 'sort' : 'upcoming');
-    $data = ['title' => 'Meetings', 'tab' => $tab, 'counts' => $counts, 'newDialog' => Ui::newDialog(['return' => 'meetings']), 'canPlan' => Schedule::canPlan($u), 'conns' => Notetakers::forUser((int) $u['id']), 'providers' => Notetakers::all(), 'manager' => MA::manager($u), 'ai' => Summarizer::available(), 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']] + $this->targets();
-    if ($tab === 'upcoming') { $data['upcoming'] = $upcoming; $data['needsNotes'] = Schedule::needsNotes($u, 20); }
-    elseif ($tab === 'sort') {
-      $data['toSort'] = DB::all("$sel AND mt.status='to_sort' ORDER BY mt.id DESC LIMIT 50", $p);
+    $t = $this->request->str('tab'); $t = self::OLD[$t] ?? $t;
+    $tab = in_array($t, self::TABS, true) ? $t : ($counts['sort'] + $counts['review'] || $f->active() ? 'all' : 'upcoming');
+    $data = ['title' => 'Meetings', 'tab' => $tab, 'f' => $f, 'options' => $tab === 'connections' ? [] : $f->options($u), 'counts' => $counts, 'newDialog' => Ui::newDialog(['return' => 'meetings']), 'canPlan' => Schedule::canPlan($u), 'conns' => Notetakers::forUser((int) $u['id']), 'providers' => Notetakers::all(), 'manager' => MA::manager($u), 'ai' => Summarizer::available(), 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']] + $this->targets();
+    if ($tab === 'upcoming') { $data['upcoming'] = $upcoming; $data['needsNotes'] = Schedule::needsNotes($u, 20, $f->planned()); }
+    elseif ($tab === 'all') {
+      $data['toSort'] = $counts['sort'] ? DB::all("$sel AND mt.status='to_sort' ORDER BY mt.id DESC LIMIT 50", $p) : [];
       $data['planned'] = [];
       if ($this->can('crm.clients.manage')) { foreach ($data['toSort'] as $r) { $data['planned'][(int) $r['id']] = Schedule::candidates($u, $r); } }
-      $data['reviewP'] = DB::paginate("$cols, mt.summary, mt.actions$from AND mt.status='linked' AND mt.reviewed_at IS NULL AND mt.summary_status IN ('done','failed') ORDER BY mt.id DESC", $p, 25); $data['toReview'] = $data['reviewP']['items']; }
-    elseif ($tab === 'recent') {
-      $q = mb_substr($this->request->str('q'), 0, 100); $src = $this->request->str('source');
-      $who = $this->request->int('person'); $sql = $sel; $pp = $p;
-      if ($q !== '') { $sql .= ' AND mt.title LIKE ?'; $pp[] = DB::like($q); }
-      if (isset(Recap::SOURCES[$src])) { $sql .= ' AND mt.source=?'; $pp[] = $src; }
-      if ($who) { $sql .= ' AND mt.owner_id=?'; $pp[] = $who; }
-      $data['p'] = DB::paginate($sql.' ORDER BY COALESCE(mt.meeting_at, mt.created_at) DESC, mt.id DESC', $pp, 20);
-      $data['people'] = DB::pairs("SELECT DISTINCT o.id, o.name FROM meeting_transcripts mt JOIN users o ON o.id=mt.owner_id WHERE $w ORDER BY o.name", $p);
-      $data['q'] = $q; $data['source'] = $src; $data['person'] = $who; $data['me'] = (int) $u['id']; }
+      $sql = $sel.match ($f->state) { 'new' => ' AND '.Filter::REVIEW, 'done' => " AND mt.status='linked' AND mt.reviewed_at IS NOT NULL", 'dismissed' => " AND mt.status='dismissed'", default => " AND mt.status<>'to_sort'" };
+      if ($f->source !== '') { $sql .= ' AND mt.source=?'; $p[] = $f->source; }
+      $data['p'] = DB::paginate($sql.' ORDER BY COALESCE(mt.meeting_at, mt.created_at) DESC, mt.id DESC', $p, 25);
+      $data['who'] = Filter::people([...$data['p']['items'], ...$data['toSort']]); }
     else {
       $data['google'] = Upcoming::googleCard($u, false, true);
       $data['team'] = $data['manager'] ? Notetakers::stats() : [];
@@ -122,7 +117,7 @@ final class MeetingController extends Controller {
       if ($t['summary_status'] === 'skipped') { MeetingService::fillBody(DB::find('meeting_transcripts', $id)); }
       Audit::log('meetings.transcript.assign', 'meeting', $id, ['client_id' => $a['client_id'], 'project_id' => $a['project_id'], 'activity_id' => $aid, 'planned' => true]);
       $this->flash('Notes attached to the meeting "'.$a['title'].'".');
-      return $this->redirect($this->request->str('return') === 'list' ? '/meetings?tab=sort' : '/meetings/'.$id); }
+      return $this->request->str('return') === 'list' ? $this->toList() : $this->redirect('/meetings/'.$id); }
     $d = $this->validate(['client_id' => 'nullable|integer', 'project_id' => 'nullable|integer']);
     [$cid, $pid] = $this->target($d['client_id'] ?: null, $d['project_id'] ?: null, true);
     DB::update('meeting_transcripts', ['client_id' => $cid, 'project_id' => $pid, 'confidence' => 'high', 'reasons' => json_encode(['Sorted by '.$u['name']]), 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
@@ -130,14 +125,20 @@ final class MeetingController extends Controller {
     if ($t['summary_status'] === 'skipped') { MeetingService::fillBody(DB::find('meeting_transcripts', $id)); }
     Audit::log('meetings.transcript.assign', 'meeting', $id, ['client_id' => $cid, 'project_id' => $pid, 'activity_id' => $aid]);
     $this->flash('Meeting logged'.($pid ? ' on the project.' : ' as non-project activity.'));
-    return $this->redirect($this->request->str('return') === 'list' ? '/meetings?tab=sort' : '/meetings/'.$id); }
+    return $this->request->str('return') === 'list' ? $this->toList() : $this->redirect('/meetings/'.$id); }
 
   public function dismiss(int $id): Response {
     $t = $this->editable($id);
     DB::update('meeting_transcripts', ['status' => $t['status'] === 'dismissed' ? 'to_sort' : 'dismissed', 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     Audit::log('meetings.transcript.dismiss', 'meeting', $id);
-    $this->flash($t['status'] === 'dismissed' ? 'Back in To sort.' : 'Dismissed. It stays under Recent.');
-    return $this->redirect('/meetings?tab=sort'); }
+    $this->flash($t['status'] === 'dismissed' ? 'Back in To sort.' : 'Dismissed. You still find it under Meetings.');
+    return $this->toList(); }
+
+  /** Back to the list the user came from, with its filters and page. */
+  private function toList(): Response {
+    $ref = (string) ($_SERVER['HTTP_REFERER'] ?? ''); $q = [];
+    if (str_ends_with((string) parse_url($ref, PHP_URL_PATH), '/meetings')) { parse_str((string) parse_url($ref, PHP_URL_QUERY), $q); $q = array_filter(array_intersect_key($q, array_flip(['q', 'client', 'project', 'person', 'state', 'source', 'page'])), 'is_string'); }
+    return $this->redirect('/meetings?'.http_build_query(['tab' => 'all'] + $q)); }
 
   /** Queue (or re-run) the Goraiya summary. */
   public function summarise(int $id): Response {
@@ -200,7 +201,7 @@ final class MeetingController extends Controller {
     DB::delete('meeting_transcripts', 'id=?', [$id]);
     Audit::log('meetings.transcript.delete', 'meeting', $id, ['title' => $t['title'], 'activity_id' => $t['activity_id']]);
     $this->flash('Transcript deleted. The meeting log stays.');
-    return $this->redirect('/meetings?tab=recent'); }
+    return $this->redirect('/meetings?tab=all'); }
 
   /* ---------- note-taker connections (each person manages only their own) ---------- */
 

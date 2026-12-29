@@ -2,7 +2,7 @@
 namespace Modules\Meetings\Controllers;
 use Core\{Audit, Controller, DB, Response, ValidationException};
 use Modules\Crm\Services\ClientAccess;
-use Modules\Meetings\Services\{Attach, Google, GoogleCalendar, MeetingAccess as MA, Schedule, Summarizer, Upcoming};
+use Modules\Meetings\Services\{Attach, Filter, Google, GoogleCalendar, MeetingAccess as MA, Schedule, Summarizer, Upcoming};
 use Modules\Projects\Services\ProjectAccess;
 
 /** New meeting dialog (Meetings, client and project pages), the meeting page, answers to invitations, edit / reschedule / cancel, Google Calendar "Try again", "My meetings" and "Add notes / transcript" on a planned meeting. */
@@ -89,7 +89,8 @@ final class PlanController extends Controller {
   /** Own upcoming meetings, for members who are invited but do not work with the Meetings page. */
   public function mine(): Response {
     if ($this->can('meetings.use')) { return $this->redirect('/meetings?tab=upcoming'); }
-    return $this->view('meetings::my', ['title' => 'My meetings', 'rows' => Upcoming::mine($this->user(), 50), 'styles' => ['css/meetings.css']]); }
+    $f = Filter::from($this->request); $u = $this->user();
+    return $this->view('meetings::my', ['title' => 'My meetings', 'rows' => Upcoming::mine($u, 50, $f), 'f' => $f, 'options' => $f->options($u, true), 'styles' => ['css/meetings.css']]); }
 
   /** "Add notes / transcript": the same pipeline as the Log activity dialog (paste, upload, Fireflies), linked to this meeting. */
   public function notes(int $id): Response {

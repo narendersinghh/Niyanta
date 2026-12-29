@@ -170,23 +170,23 @@ final class Schedule {
    * Upcoming meetings (until they end, at least 30 minutes after the start), not cancelled: visible to the user, or with $mine only those the user organises or is invited to; optionally of one client / project.
    * Rows carry names, attendee counts, my_response, part (organiser or invited) and the join link, which only people taking part get.
    */
-  public static function upcoming(array $u, ?int $cid = null, ?int $pid = null, int $limit = 8, bool $mine = false): array {
+  public static function upcoming(array $u, ?int $cid = null, ?int $pid = null, int $limit = 8, bool $mine = false, array $filter = ['', []]): array {
     $uid = (int) $u['id']; $now = time();
     [$w, $p] = $mine ? ['(a.user_id=? OR me.id IS NOT NULL)', [$uid]] : self::scope($u, 'a');
     $sql = "SELECT a.id, a.title, a.occurred_at, a.ends_at, a.meeting_status, a.client_id, a.project_id, a.user_id, COALESCE(NULLIF(c.company,''), c.name) AS client_name, pr.name AS project_name, o.name AS owner_name, o.avatar AS owner_avatar, (SELECT COUNT(*) FROM meeting_attendees ma WHERE ma.activity_id=a.id) AS people,
       me.id IS NOT NULL AS invited, me.response AS my_response, mp.join_url, mp.google_event_id
       FROM client_activities a LEFT JOIN clients c ON c.id=a.client_id LEFT JOIN projects pr ON pr.id=a.project_id LEFT JOIN users o ON o.id=a.user_id LEFT JOIN meeting_attendees me ON me.activity_id=a.id AND me.user_id=? LEFT JOIN meeting_plans mp ON mp.activity_id=a.id
-      WHERE a.type='meeting' AND a.occurred_at>=? AND (a.occurred_at>=? OR a.ends_at>?) AND COALESCE(a.meeting_status,'')<>'cancelled' AND $w";
-    $params = [$uid, date('Y-m-d H:i:s', $now - 14400), date('Y-m-d H:i:s', $now - 1800), date('Y-m-d H:i:s', $now), ...$p];
+      WHERE a.type='meeting' AND a.occurred_at>=? AND (a.occurred_at>=? OR a.ends_at>?) AND COALESCE(a.meeting_status,'')<>'cancelled' AND $w$filter[0]";
+    $params = [$uid, date('Y-m-d H:i:s', $now - 14400), date('Y-m-d H:i:s', $now - 1800), date('Y-m-d H:i:s', $now), ...$p, ...$filter[1]];
     if ($cid) { $sql .= ' AND a.client_id=?'; $params[] = $cid; }
     if ($pid) { $sql .= ' AND a.project_id=?'; $params[] = $pid; }
     return array_map(static function (array $r) use ($uid): array { $r['part'] = (int) $r['user_id'] === $uid || $r['invited']; if (!$r['part']) { $r['join_url'] = null; } return $r; }, DB::all($sql.' ORDER BY a.occurred_at, a.id LIMIT '.max(1, $limit), $params)); }
 
   /** Held in the last 30 days with no transcript or notes attached yet (not cancelled). */
-  public static function needsNotes(array $u, int $limit = 10): array {
+  public static function needsNotes(array $u, int $limit = 10, array $filter = ['', []]): array {
     [$w, $p] = self::scope($u, 'a');
     return DB::all("SELECT a.id, a.title, a.occurred_at, a.ends_at, a.meeting_status, a.client_id, a.project_id, COALESCE(NULLIF(c.company,''), c.name) AS client_name, pr.name AS project_name FROM client_activities a LEFT JOIN clients c ON c.id=a.client_id LEFT JOIN projects pr ON pr.id=a.project_id
-      WHERE a.type='meeting' AND a.meeting_status='scheduled' AND a.occurred_at<? AND a.occurred_at>=? AND NOT EXISTS (SELECT 1 FROM meeting_transcripts mt WHERE mt.activity_id=a.id) AND $w ORDER BY a.occurred_at DESC LIMIT ".max(1, $limit), [date('Y-m-d H:i:s', time() - 1800), date('Y-m-d H:i:s', strtotime('-30 days')), ...$p]); }
+      WHERE a.type='meeting' AND a.meeting_status='scheduled' AND a.occurred_at<? AND a.occurred_at>=? AND NOT EXISTS (SELECT 1 FROM meeting_transcripts mt WHERE mt.activity_id=a.id) AND $w$filter[0] ORDER BY a.occurred_at DESC LIMIT ".max(1, $limit), [date('Y-m-d H:i:s', time() - 1800), date('Y-m-d H:i:s', strtotime('-30 days')), ...$p, ...$filter[1]]); }
 
   /** A scheduled meeting without notes on the same client / project within 3 hours of $at (auto-link target), or null. */
   public static function match(?int $cid, ?int $pid, string $at): ?int {
