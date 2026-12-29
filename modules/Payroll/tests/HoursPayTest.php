@@ -132,7 +132,7 @@ return [
     $txt = array_values(array_filter(array_map(static fn ($c) => (string) @gzuncompress($c), $mm[1])));
     assert_true(str_contains(implode('', $txt), 'of 176 h') && preg_match('/ ([\d.]+) Td \(NET PAY\)/', implode('', $txt), $at) && (float) $at[1] > 60, 'PDF: long names wrap, net pay stays on the paper with many lines');
     DB::insert('compensations', ['user_id' => $m, 'pay_type' => 'monthly', 'amount' => 18400, 'effective_from' => '2020-01-01', 'created_at' => date('Y-m-d H:i:s')]);
-    $emp = (string) http('GET', '/payroll/employees/'.$m)->body();
+    $emp = (string) http('GET', '/hr/employees/'.$m.'?tab=salary')->body();
     assert_true(str_contains($emp, 'Pay calculation') && str_contains($emp, 'Monthly salary *') && str_contains($emp, 'Hourly rate *'), 'compensation page: labels and pay calculation');
     // salary from tracked time off: monthly salary by days (unpaid leave deducted), hourly still capped
     Settings::set('payroll.salary_from_tracked_time', '0');

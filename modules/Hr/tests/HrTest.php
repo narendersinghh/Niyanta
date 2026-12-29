@@ -112,18 +112,18 @@ return [
     assert_eq(20.0, (float) DB::value('SELECT allocated FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=2032', [$other, hr_oh()]), 'override');
     assert_eq(15.0, (float) DB::value('SELECT allocated FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=2032', [$emp, hr_oh()]), 'default');
     act_as($emp);
-    assert_eq(403, http('POST', "/hr/employees/$emp/schedule", ['hours_mode' => 'custom', 'work_hours_per_day' => 4])->status(), 'employees cannot edit schedules');
+    assert_eq(403, http('POST', "/hr/employees/$emp", ['employment_type' => 'full_time', 'work_hours_per_day' => 4])->status(), 'employees cannot edit schedules');
     act_as($hr);
     $y = (int) date('Y');
     LeaveService::allocateYear($y);
     $before = (float) DB::value('SELECT allocated FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=?', [$emp, hr_oh(), $y]);
-    assert_eq(302, http('POST', "/hr/employees/$emp/schedule", ['hours_mode' => 'custom', 'work_hours_per_day' => '7.5', 'days_mode' => 'custom', 'off_days' => ['7'], 'quota' => [hr_oh() => '18']])->status());
+    assert_eq(302, http('POST', "/hr/employees/$emp", ['employment_type' => 'full_time', 'work_hours_per_day' => '7.5', 'days_mode' => 'custom', 'off_days' => ['7'], 'quota' => [hr_oh() => '18']])->status());
     LeaveService::flush();
     $s = LeaveService::scheduleFor($emp);
     assert_true($s['hours_per_day'] == 7.5 && $s['off_days'] === [7], 'schedule saved');
     assert_eq(18.0, (float) DB::value('SELECT annual_quota FROM employee_leave_quotas WHERE user_id=? AND leave_type_id=?', [$emp, hr_oh()]));
     assert_eq($before + 3, (float) DB::value('SELECT allocated FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=?', [$emp, hr_oh(), $y]), 'current-year balance follows the override');
-    http('POST', "/hr/employees/$emp/schedule", ['hours_mode' => 'default', 'days_mode' => 'default', 'quota' => [hr_oh() => '']]);
+    http('POST', "/hr/employees/$emp", ['employment_type' => 'full_time', 'days_mode' => 'default', 'quota' => [hr_oh() => '']]);
     LeaveService::flush();
     assert_true(!LeaveService::scheduleFor($emp)['custom_days'] && !DB::value('SELECT 1 FROM employee_leave_quotas WHERE user_id=?', [$emp]), 'reset to defaults');
     assert_eq($before, (float) DB::value('SELECT allocated FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=?', [$emp, hr_oh(), $y])); },
@@ -149,9 +149,9 @@ return [
     assert_eq(6.0, $b());
     http('POST', '/hr/leave/optional-quota', ['quota' => 17, 'apply_current' => 1]);
     assert_eq(8.0, $b(), 'two more optional days');
-    http('POST', "/hr/employees/$u/schedule", ['hours_mode' => 'default', 'days_mode' => 'default', 'quota' => [$t => '5']]);
+    http('POST', "/hr/employees/$u", ['employment_type' => 'full_time', 'days_mode' => 'default', 'quota' => [$t => '5']]);
     assert_eq(0.0, $b(), 'never below zero');
-    http('POST', "/hr/employees/$u/schedule", ['hours_mode' => 'default', 'days_mode' => 'default', 'quota' => [$t => '']]);
+    http('POST', "/hr/employees/$u", ['employment_type' => 'full_time', 'days_mode' => 'default', 'quota' => [$t => '']]);
     http('POST', '/hr/leave/optional-quota', ['quota' => 15, 'apply_current' => 1]); },
   'company documents: HR publishes, everyone reads' => function () {
     ['hr' => $hr, 'emp' => $emp] = hr_fixture();
@@ -191,10 +191,28 @@ return [
     $body = http('GET', "/hr/employees/$emp")->body();
     assert_true(str_contains($body, '••••9012') && !str_contains($body, '123456789012'), 'masked for employee');
     assert_eq(403, http('POST', "/hr/employees/$emp/reveal")->status(), 'employee cannot reveal'); },
-  'work schedule: the pay rate is only for the person and for payroll roles' => function () {
+  'Salary section: the pay rate is only for the person and for payroll roles' => function () {
     ['emp' => $emp, 'hr' => $hr] = hr_fixture(); $now = date('Y-m-d H:i:s');
     $role = DB::insert('roles', ['slug' => 'hr_viewer_unit', 'name' => 'Profile viewer', 'created_at' => $now]); DB::insert('role_permissions', ['role_id' => $role, 'permission' => 'hr.employees.view']);
     DB::insert('compensations', ['user_id' => $emp, 'pay_type' => 'monthly', 'amount' => 73451, 'effective_from' => '2020-01-01', 'created_at' => $now]);
-    $sees = function (int $u) use ($emp): bool { act_as($u); $r = http('GET', "/hr/employees/$emp?tab=schedule"); assert_true($r->status() === 200 && str_contains($r->body(), 'Hours per day')); return str_contains($r->body(), '73,451'); };
+    $sees = function (int $u) use ($emp): bool { act_as($u); assert_true(!str_contains(http('GET', "/hr/employees/$emp?tab=schedule")->body(), '73,451')); $r = http('GET', "/hr/employees/$emp?tab=salary"); assert_eq(200, $r->status()); return str_contains($r->body(), '73,451'); };
     assert_true($sees($hr) && $sees($emp), 'HR with payroll and the person'); assert_true(!$sees(make_user('hr_viewer_unit', 'viewer@hrunit.test')), 'a viewer of profiles does not'); },
+  'one form for everything: a new person with account, job, hours, quota, salary and bank details at once; nothing is saved while something is wrong' => function () {
+    ['hr' => $hr, 'emp' => $emp] = hr_fixture(); act_as($hr); $role = (int) DB::value("SELECT id FROM roles WHERE slug='employee'"); $t = hr_oh();
+    $f = ['name' => 'Onna Form', 'email' => 'one@hrunit.test', 'roles' => ['0', (string) $role], 'status' => 'active', 'designation' => 'Designer', 'joined_on' => date('Y-m-d'), 'employment_type' => 'part_time', 'work_hours_per_day' => '4', 'quota' => [$t => '6'], 'pay_type' => 'monthly', 'pay_amount' => '21000', 'pay_effective' => date('Y-m-01'), 'bank_account' => '998877665544', 'notes' => 'Starts slowly'];
+    http('POST', '/hr/employees', ['pay_amount' => '-5', 'date_of_birth' => date('Y-m-d')] + $f); $er = $_SESSION['_flash_next']['errors'] ?? [];
+    assert_true(isset($er['pay_amount'], $er['date_of_birth']) && !DB::value("SELECT 1 FROM users WHERE email='one@hrunit.test'"), 'all problems at once, nothing saved');
+    assert_eq(302, http('POST', '/hr/employees', $f)->status()); $id = (int) DB::value("SELECT id FROM users WHERE email='one@hrunit.test'"); LeaveService::flush();
+    assert_true($id > 0 && LeaveService::scheduleFor($id)['hours_per_day'] == 4 && (bool) DB::value('SELECT 1 FROM password_resets WHERE user_id=?', [$id]), 'account, hours, invitation');
+    assert_eq([21000.0, 6.0, 'part_time'], [(float) DB::value('SELECT amount FROM compensations WHERE user_id=?', [$id]), (float) DB::value('SELECT annual_quota FROM employee_leave_quotas WHERE user_id=?', [$id]), DB::value('SELECT employment_type FROM employee_profiles WHERE user_id=?', [$id])]);
+    $b = (string) http('GET', "/hr/employees/$id/edit")->body(); assert_true(str_contains($b, 'one@hrunit.test') && str_contains($b, 'id="salary"') && str_contains($b, 'data-roles') && !str_contains($b, '998877665544'), 'edit form, account number masked');
+    http('POST', "/hr/employees/$id", ['designation' => 'Lead designer', 'quota' => [$t => '6'], 'bank_account' => ''] + $f); assert_true(DB::value('SELECT designation FROM users WHERE id=?', [$id]) === 'Lead designer' && (int) DB::value('SELECT COUNT(*) FROM compensations WHERE user_id=?', [$id]) === 1 && Crypto::decrypt(DB::value('SELECT bank_account_enc FROM employee_profiles WHERE user_id=?', [$id])) === '998877665544', 'saved once, bank kept');
+    foreach (['overview', 'schedule', 'salary', 'documents', 'checklists', 'login'] as $tab) { assert_eq(200, http('GET', "/hr/employees/$id?tab=$tab")->status(), $tab); }
+    act_as($id); assert_eq(403, http('GET', '/hr/employees/create')->status()); assert_eq(403, http('POST', '/hr/employees', $f)->status());
+    foreach (['login' => 'Sign out everywhere', 'salary' => 'Change salary', 'overview' => 'Starts slowly'] as $tab => $no) { assert_true(!str_contains((string) http('GET', "/hr/employees/$id?tab=$tab")->body(), $no), "own page: no $no"); }
+    http('POST', "/hr/employees/$id/self", ['name' => 'Onna Forms', 'phone' => '+91 90000 00000', 'personal_email' => 'o@home.test']); assert_eq('Onna Forms', DB::value('SELECT name FROM users WHERE id=?', [$id]), 'own contact details'); assert_true(str_contains((string) http('GET', '/account')->body(), 'Login &amp; security')); },
+  'a Super Admin account cannot be changed with the employee form by HR' => function () {
+    ['hr' => $hr] = hr_fixture(); $sa = (int) $GLOBALS['ADMIN_ID']; $was = DB::first('SELECT name, email FROM users WHERE id=?', [$sa]); act_as($hr);
+    http('POST', "/hr/employees/$sa", ['employment_type' => 'full_time', 'name' => 'Taken', 'email' => 'taken@hrunit.test', 'password' => 'Abcdef12345x', 'status' => 'active', 'roles' => ['0', '1']]);
+    assert_eq($was, DB::first('SELECT name, email FROM users WHERE id=?', [$sa])); assert_true(!str_contains((string) http('GET', "/hr/employees/$sa/edit")->body(), 'name="email"') && !str_contains((string) http('GET', "/hr/employees/$sa?tab=login")->body(), 'Sign out everywhere')); },
 ];

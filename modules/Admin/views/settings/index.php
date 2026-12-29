@@ -11,7 +11,7 @@ $info = static fn (string $ic, string $c, string $title, string $html) => '<div 
 <?php switch ($tab):
   case 'employees': ?>
   <?= partial('admin::settings/_head', ['tabs' => $tabs, 'tab' => $tab]) ?>
-  <?= feature_on('employees') ? $info('id-card', 'mint', 'Per-employee schedules', 'Part-timers or six-day weeks? Open the employee\'s HR profile and set their own hours per day and weekly off days, those override the company defaults below. '.(can('hr.employees.view') ? '<a href="'.e(url('/hr/employees')).'">Open employees →</a>' : '')) : '' ?>
+  <?= feature_on('employees') ? $info('id-card', 'mint', 'Per-employee schedules', 'Part-timers or six-day weeks? Edit the employee and set their own hours per day and weekly off days, those override the company defaults below. '.(can('hr.employees.view') ? '<a href="'.e(url('/hr/employees')).'">Open employees →</a>' : '')) : '' ?>
   <?= $form() ?>
 <?php break; case 'leave': $fixed = (int) ($holidays[0] ?? 0); $opt = (int) ($holidays[1] ?? 0); ?>
   <?= partial('admin::settings/_head', ['tabs' => $tabs, 'tab' => $tab, 'actions' => '<a class="btn ghost" href="'.e(url('/hr/leave/types')).'">'.icon('sliders', 'sm').' Leave types & policies</a><a class="btn ghost" href="'.e(url('/hr/holidays')).'">'.icon('calendar', 'sm').' Holiday calendar</a>']) ?>

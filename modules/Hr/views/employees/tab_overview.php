@@ -1,33 +1,8 @@
 <?php use Modules\Hr\Services\LeaveService as LS;
-$kv = static fn (?string $v): string => $v !== null && $v !== '' ? e($v) : '<span class="muted">-</span>';
-$paidLeft = array_sum(array_map(static fn ($b) => (int) $b['paid'] && $b['allocated_row'] ? max(0, (float) $b['available']) : 0, $balances));
-$oh = current(array_filter($balances, static fn ($b) => $b['code'] === LS::OPTIONAL_CODE)) ?: null; ?>
-<div class="grid g-main hr-top">
-  <div class="stack">
+$manage = can('hr.employees.manage'); $own = $self && !($manage && \Modules\Admin\Services\Accounts::canEdit($emp)); $ed = static fn (string $sec): string => $manage ? '<a class="btn sm ghost" href="'.e(url('/hr/employees/'.$emp['id'].'/edit#'.$sec)).'">'.icon('edit', 'sm').' Edit</a>' : '';
+$kv = static fn (?string $v): string => $v !== null && $v !== '' ? e($v) : '<span class="muted">-</span>'; ob_start(); ?>
     <div class="card">
-      <div class="card-head"><h3><?= icon('briefcase') ?> Work</h3></div>
-      <dl class="kv">
-        <dt>Work email</dt><dd><?= e($emp['email']) ?></dd>
-        <dt>Phone</dt><dd><?= $kv($emp['phone']) ?></dd>
-        <dt>Role</dt><dd><?= e(\Core\Gate::roleNames($emp)) ?></dd>
-        <dt>Department</dt><dd><?= $kv($emp['department']) ?></dd>
-        <dt>Designation</dt><dd><?= $kv($emp['designation']) ?></dd>
-        <dt>Employment type</dt><dd><?= e($types[$prof['employment_type'] ?? 'full_time'] ?? '-') ?></dd>
-        <dt>Probation ends</dt><dd><?= fdate($prof['probation_end'] ?? null) ?></dd>
-      </dl>
-    </div>
-    <div class="card">
-      <div class="card-head"><h3><?= icon('user') ?> Personal</h3></div>
-      <dl class="kv">
-        <dt>Date of birth</dt><dd><?= fdate($prof['date_of_birth'] ?? null) ?></dd>
-        <dt>Gender</dt><dd><?= $kv($prof['gender'] ?? null) ?></dd>
-        <dt>Personal email</dt><dd><?= $kv($prof['personal_email'] ?? null) ?></dd>
-        <dt>Address</dt><dd><?= nl2br($kv($prof['address'] ?? null)) ?></dd>
-        <dt>Emergency contact</dt><dd><?= $kv(trim(($prof['emergency_name'] ?? '').(!empty($prof['emergency_phone']) ? ' · '.$prof['emergency_phone'] : ''), ' ·')) ?></dd>
-      </dl>
-    </div>
-    <div class="card">
-      <div class="card-head"><h3><?= icon('lock') ?> Bank & tax</h3><?php if (can('hr.employees.manage') && ($masked['bank'] || $masked['tax'])): ?><button type="button" class="btn sm soft" data-reveal="hr/employees/<?= (int) $emp['id'] ?>/reveal" data-confirm="Reveal the full numbers? This is recorded in the audit log."><?= icon('eye', 'sm') ?> Reveal</button><?php endif ?></div>
+      <div class="card-head"><h3><?= icon('lock') ?> Bank &amp; tax</h3><span class="flex"><?php if ($manage && ($masked['bank'] || $masked['tax'])): ?><button type="button" class="btn sm soft" data-reveal="hr/employees/<?= (int) $emp['id'] ?>/reveal" data-confirm="Reveal the full numbers? This is recorded in the audit log."><?= icon('eye', 'sm') ?> Reveal</button><?php endif ?><?= $ed('bank') ?></span></div>
       <dl class="kv">
         <dt>Bank</dt><dd><?= $kv($prof['bank_name'] ?? null) ?></dd>
         <dt>Account no.</dt><dd class="mono" data-secret="bank"><?= $masked['bank'] !== '' ? e($masked['bank']) : '<span class="muted">-</span>' ?></dd>
@@ -36,20 +11,52 @@ $oh = current(array_filter($balances, static fn ($b) => $b['code'] === LS::OPTIO
       </dl>
       <p class="xs muted mb0 mt"><?= icon('shield', 'sm') ?> Stored encrypted. <?= can('hr.employees.manage') ? 'Revealing full numbers is recorded in the audit log.' : 'Contact HR to update these details.' ?></p>
     </div>
-    <?php if ($hr && !empty($prof['notes'])): ?>
-    <div class="card"><div class="card-head"><h3><?= icon('file-text') ?> HR notes</h3><span class="pill pill-gray"><?= icon('lock', 'sm') ?> HR only</span></div><p class="mb0"><?= nl2br(e($prof['notes'])) ?></p></div>
-    <?php endif ?>
+<?php $bankCard = ob_get_clean();
+$paidLeft = array_sum(array_map(static fn ($b) => (int) $b['paid'] && $b['allocated_row'] ? max(0, (float) $b['available']) : 0, $balances));
+
+$oh = current(array_filter($balances, static fn ($b) => $b['code'] === LS::OPTIONAL_CODE)) ?: null; ?>
+<div class="grid g2 hr-top" data-fill="no">
+  <div class="stack">
+    <div class="card">
+      <div class="card-head"><h3><?= icon('user') ?> Personal</h3><?= $ed('personal') ?></div>
+      <dl class="kv">
+        <dt>Work email</dt><dd><?= e($emp['email']) ?></dd>
+        <dt>Contact number</dt><dd><?= $kv($emp['phone']) ?></dd>
+        <?php if ($emp['whatsapp'] && $emp['whatsapp'] !== $emp['phone']): ?><dt>WhatsApp</dt><dd><?= e($emp['whatsapp']) ?></dd><?php endif ?>
+        <dt>Personal email</dt><dd><?= $kv($prof['personal_email'] ?? null) ?></dd>
+        <dt>Date of birth</dt><dd><?= fdate($prof['date_of_birth'] ?? null) ?></dd>
+        <dt>Gender</dt><dd><?= $kv($prof['gender'] ?? null) ?></dd>
+        <dt>Address</dt><dd><?= nl2br($kv($prof['address'] ?? null)) ?></dd>
+        <dt>Emergency contact</dt><dd><?= $kv(trim(($prof['emergency_name'] ?? '').(!empty($prof['emergency_phone']) ? ' · '.$prof['emergency_phone'] : ''), ' ·')) ?></dd>
+      </dl>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3><?= icon('briefcase') ?> Job &amp; role</h3><?= $ed('job') ?></div>
+      <dl class="kv">
+        <dt>Role</dt><dd><?= e(\Core\Gate::roleNames($emp)) ?></dd>
+        <dt>Designation</dt><dd><?= $kv($emp['designation']) ?></dd>
+        <dt>Department</dt><dd><?= $kv($emp['department']) ?></dd>
+        <dt>Reports to</dt><dd><?= $kv($emp['manager_name']) ?></dd>
+        <dt>Employment type</dt><dd><?= e($types[$prof['employment_type'] ?? 'full_time'] ?? '-') ?></dd>
+        <dt>Probation ends</dt><dd><?= fdate($prof['probation_end'] ?? null) ?></dd>
+      </dl>
+    </div>
+    <?= $own ? $bankCard : '' ?>
   </div>
   <div class="stack">
-    <?php if (feature_on('leave')): ?><a class="tile bg-sky" href="<?= e(url('/hr/employees/'.$emp['id'].'?tab=schedule')) ?>"><span class="tile-ic"><?= icon('gift') ?></span><div><div class="num"><?= e(LS::num($paidLeft)) ?></div><div class="lbl">Paid days left in <?= (int) $year ?></div><div class="hr-tsub"><?= $oh && $oh['allocated_row'] ? e(LS::num(max(0, (float) $oh['available']))).' of '.e(LS::num($oh['allocated'])).' optional days' : 'See work schedule & leave' ?></div></div></a><?php endif ?>
-    <?php if ($self): ?>
+    <?php if (feature_on('leave')): ?><a class="tile bg-sky" href="<?= e(url('/hr/employees/'.$emp['id'].'?tab=schedule')) ?>"><span class="tile-ic"><?= icon('gift') ?></span><div><div class="num"><?= e(LS::num($paidLeft)) ?></div><div class="lbl">Paid days left in <?= (int) $year ?></div><div class="hr-tsub"><?= $oh && $oh['allocated_row'] ? e(LS::num(max(0, (float) $oh['available']))).' of '.e(LS::num($oh['allocated'])).' optional days' : 'See work & leave' ?></div></div></a><?php endif ?>
+    <?php if ($own): ?>
     <form class="card form" method="post" action="<?= e(url('/hr/employees/'.$emp['id'].'/self')) ?>"><?= csrf_field() ?>
-      <div class="hr-side-head"><span class="hr-ic mint"><?= icon('phone') ?></span><div><h4 class="mb0">Keep in touch</h4><div class="xs muted">You can update these yourself</div></div></div>
-      <div class="field"><label for="pe">Personal email</label><input id="pe" type="email" name="personal_email" value="<?= e(old('personal_email', $prof['personal_email'] ?? '')) ?>"><?= error_for('personal_email') ?></div>
-      <div class="field"><label for="en">Emergency contact name</label><input id="en" type="text" name="emergency_name" value="<?= e(old('emergency_name', $prof['emergency_name'] ?? '')) ?>" placeholder="Name & relation"><?= error_for('emergency_name') ?></div>
-      <div class="field"><label for="ep">Emergency contact phone</label><input id="ep" type="tel" name="emergency_phone" value="<?= e(old('emergency_phone', $prof['emergency_phone'] ?? '')) ?>"><?= error_for('emergency_phone') ?></div>
+      <div class="hr-side-head"><span class="hr-ic mint"><?= icon('phone') ?></span><div><h4 class="mb0">Your contact details</h4><div class="xs muted">You can change these yourself</div></div></div>
+      <?php foreach ([['name', 'Full name', 'text', $emp['name'], ''], ['phone', 'Contact number', 'tel', $emp['phone'], ''], ['whatsapp', 'WhatsApp number', 'tel', $emp['whatsapp'], 'Same as contact number'], ['personal_email', 'Personal email', 'email', $prof['personal_email'] ?? '', ''], ['emergency_name', 'Emergency contact', 'text', $prof['emergency_name'] ?? '', 'Name and relation'], ['emergency_phone', 'Emergency phone', 'tel', $prof['emergency_phone'] ?? '', '']] as [$n, $l, $t, $val, $ph]): ?>
+      <div class="field"><label for="s-<?= $n ?>"><?= $l ?></label><input id="s-<?= $n ?>" type="<?= $t ?>" name="<?= $n ?>" value="<?= e(old($n, $val ?? '')) ?>"<?= $ph ? ' placeholder="'.$ph.'"' : '' ?><?= $n === 'name' ? ' required' : '' ?>><?= error_for($n) ?></div>
+      <?php endforeach ?>
       <div class="form-actions"><button class="btn primary"><?= icon('check', 'sm') ?> Save</button></div>
     </form>
+    <?php endif ?>
+    <?= $own ? '' : $bankCard ?>
+    <?php if ($hr && !empty($prof['notes'])): ?>
+    <div class="card"><div class="card-head"><h3><?= icon('file-text') ?> HR notes</h3><span class="flex"><span class="pill pill-gray"><?= icon('lock', 'sm') ?> HR only</span><?= $ed('notes') ?></span></div><p class="mb0"><?= nl2br(e($prof['notes'])) ?></p></div>
     <?php endif ?>
     <?php $seen = []; foreach ($procs ?? [] as $pr): if (isset($seen[$pr['kind']]) || $pr['status'] === 'cancelled') { continue; } $seen[$pr['kind']] = true; $pc = (int) $pr['total'] ? (int) round($pr['done'] / $pr['total'] * 100) : 0; [$psl, $psc] = \Modules\Hr\Services\ProcessService::STATUS[$pr['status']]; ?>
     <a class="card flex" href="<?= e(url('/hr/employees/'.$emp['id'].'?tab=checklists')) ?>"><span class="ring" style="--v:<?= $pc ?>;--c:var(--<?= $pr['kind'] === 'onboarding' ? 'mint' : 'peach' ?>)" data-label="<?= $pc ?>%"></span><div class="grow"><b><?= $pr['kind'] === 'onboarding' ? 'Onboarding' : 'Exit' ?></b> <span class="pill pill-<?= e($psc) ?>"><?= e($psl) ?></span><div class="small muted"><?= (int) $pr['done'] ?> of <?= (int) $pr['total'] ?> tasks done</div></div><?= icon('chevron-right', 'sm') ?></a>

@@ -1,6 +1,7 @@
 <?php
 namespace Modules\Payroll\Controllers;
-use Core\{Audit, Controller, DB, Modules, Response, ValidationException};
+use Core\{Audit, Controller, DB, Response, ValidationException};
+use Modules\Payroll\Services\PayProfile;
 
 /** Salaries / hourly rates (with revision history) and allowance & deduction components (global or per employee). */
 final class CompensationController extends Controller {
@@ -17,29 +18,12 @@ final class CompensationController extends Controller {
     elseif (in_array($f, ['monthly', 'hourly'], true)) { $sql .= ' AND c.pay_type=?'; $p[] = $f; }
     $page = DB::paginate($sql.' ORDER BY u.name', $p, 20);
     $stats = DB::first("SELECT COUNT(u.id) AS active, SUM(c.pay_type='monthly') AS monthly, SUM(c.pay_type='hourly') AS hourly, SUM(c.id IS NULL) AS missing, COALESCE(SUM(CASE WHEN c.pay_type='monthly' THEN c.amount END),0) AS monthly_cost FROM users u ".self::CURRENT." WHERE u.status='active'");
-    return $this->view('payroll::employees/index', ['title' => 'Compensation', 'p' => $page, 'stats' => $stats, 'sched' => self::schedules(array_column($page['items'], 'id')), 'styles' => ['css/payroll.css']]); }
-
-  /** Employee work schedules from HR (hours/day, weekly off days), empty when HR is unavailable. */
-  private static function schedules(array $ids): array {
-    $cls = 'Modules\\Hr\\Services\\LeaveService';
-    if (!$ids || !Modules::enabled('hr') || !class_exists($cls) || !method_exists($cls, 'schedules')) { return []; }
-    try { return $cls::schedules($ids); } catch (\Throwable $e) { error_log('Payroll: schedules unavailable: '.$e->getMessage()); return []; } }
+    return $this->view('payroll::employees/index', ['title' => 'Compensation', 'p' => $page, 'stats' => $stats, 'sched' => PayProfile::schedules(array_column($page['items'], 'id')), 'styles' => ['css/payroll.css']]); }
 
   public function show(int $id): Response {
-    $emp = DB::first('SELECT u.*, r.name AS role_name, ep.bank_name, ep.bank_ifsc, (ep.bank_account_enc IS NOT NULL AND ep.bank_account_enc<>\'\') AS has_account FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN employee_profiles ep ON ep.user_id=u.id WHERE u.id=?', [$id]) ?? $this->abort(404, 'Employee not found.');
-    $history = DB::all('SELECT c.*, u.name AS creator FROM compensations c LEFT JOIN users u ON u.id=c.created_by WHERE c.user_id=? ORDER BY c.effective_from DESC, c.id DESC', [$id]);
-    $current = null;
-    foreach ($history as $h) { if ($h['effective_from'] <= date('Y-m-d')) { $current = $h; break; } }
-    $personal = DB::all('SELECT * FROM pay_components WHERE user_id=? ORDER BY kind, name', [$id]);
-    $grace = \Modules\Payroll\Services\PayrollService::graceSetting($id);
-    $global = DB::all('SELECT * FROM pay_components WHERE user_id IS NULL AND active=1 ORDER BY kind, name');
-    $slips = DB::all('SELECT s.id, s.net, s.gross, r.period_month, r.status FROM payslips s JOIN payroll_runs r ON r.id=s.run_id WHERE s.user_id=? ORDER BY r.period_month DESC LIMIT 6', [$id]);
-    $sched = self::schedules([$id])[$id] ?? null;
-    $days = null;
-    if ($sched) { $cls = 'Modules\\Hr\\Services\\LeaveService'; $days = ['own' => $cls::workingDaysFor($id, date('Y-m-01'), date('Y-m-t')), 'company' => $cls::workingDays(date('Y-m-01'), date('Y-m-t'))]; }
-    $est = null;
-    if ($current) { try { $est = \Modules\Payroll\Services\PayrollService::estimate($current, date('Y-m-01'), date('Y-m-t')); } catch (\Throwable $e) { error_log('Payroll: estimate failed: '.$e->getMessage()); } }
-    return $this->view('payroll::employees/show', ['title' => $emp['name'].' · Compensation', 'emp' => $emp, 'history' => $history, 'current' => $current, 'grace' => $grace, 'personal' => $personal, 'global' => $global, 'slips' => $slips, 'sched' => $sched, 'days' => $days, 'est' => $est, 'styles' => ['css/payroll.css'], 'scripts' => ['js/payroll.js']]); }
+    if (!str_starts_with($to = PayProfile::path($id), '/payroll/')) { return $this->redirect($to); }
+    $emp = DB::first('SELECT u.*, r.name AS role_name, ep.bank_name, (ep.bank_account_enc IS NOT NULL AND ep.bank_account_enc<>\'\') AS has_account FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN employee_profiles ep ON ep.user_id=u.id WHERE u.id=?', [$id]) ?? $this->abort(404, 'Employee not found.');
+    return $this->view('payroll::employees/show', ['title' => $emp['name'].' · Compensation', 'emp' => $emp, 'styles' => ['css/payroll.css'], 'scripts' => ['js/payroll.js']] + PayProfile::data($id)); }
 
   public function storeCompensation(int $id): Response {
     $emp = $this->findOr404('users', $id);
@@ -50,7 +34,7 @@ final class CompensationController extends Controller {
     Audit::log('payroll.compensation.create', 'user', $id, ['compensation_id' => $cid, 'pay_type' => $d['pay_type'], 'amount' => round((float) $d['amount'], 2), 'effective_from' => $d['effective_from']]);
     if ($d['pay_type'] === 'monthly' && array_key_exists('grace_mode', $d) && $d['grace_mode'] !== null) { \Modules\Payroll\Services\PayrollService::setGrace($id, self::grace($d)); }
     $this->flash('Compensation revision saved for '.$emp['name'].'.');
-    return $this->redirect('/payroll/employees/'.$id); }
+    return $this->redirect(PayProfile::path($id)); }
 
   private static function graceRules(): array { return ['grace_mode' => 'nullable|in:default,custom,off', 'grace_minutes' => 'nullable|integer|min:1|max:1440']; }
 
@@ -67,7 +51,7 @@ final class CompensationController extends Controller {
     DB::delete('compensations', 'id=?', [$id]);
     Audit::log('payroll.compensation.delete', 'user', (int) $c['user_id'], ['compensation_id' => $id, 'pay_type' => $c['pay_type'], 'amount' => $c['amount'], 'effective_from' => $c['effective_from']]);
     $this->flash('Revision deleted. Existing payslips are not affected.');
-    return $this->redirect('/payroll/employees/'.$c['user_id']); }
+    return $this->redirect(PayProfile::path((int) $c['user_id'])); }
 
   public function components(): Response {
     $rows = DB::all('SELECT * FROM pay_components WHERE user_id IS NULL ORDER BY kind, active DESC, name');
@@ -80,7 +64,7 @@ final class CompensationController extends Controller {
     $d['value'] = round((float) $d['value'], 2);
     return $d; }
 
-  private function target(array $comp): string { return $comp['user_id'] ? '/payroll/employees/'.$comp['user_id'] : '/payroll/components'; }
+  private function target(array $comp): string { return $comp['user_id'] ? PayProfile::path((int) $comp['user_id']) : '/payroll/components'; }
 
   public function storeComponent(): Response {
     $d = $this->componentData();

@@ -5,7 +5,7 @@ $p = $proc; $pid = (int) $p['id']; $emp = (int) $p['user_id']; $self = $emp === 
 $waiting = count(array_filter($tasks, static fn ($t) => $t['status'] === 'submitted'));
 $mine = count(array_filter($tasks, static fn ($t) => $t['owner'] === 'employee' && in_array($t['status'], ['pending', 'rejected'], true)));
 $crumbs = $self ? [['My HR'], ['My profile', '/hr/me'], [$kl]] : (can('hr.employees.view') ? [['HR Admin'], ['Onboarding & exit', '/hr/processes'], [$p['emp_name']]] : [['Team'], ['Onboarding & exit', '/hr/processes'], [$p['emp_name']]]);
-$actions = ($hr || can('hr.employees.view')) && !$self ? '<a class="btn ghost" href="'.e(url('/hr/employees/'.$emp.'?tab=checklists')).'">'.icon('id-card', 'sm').' HR profile</a>' : '';
+$actions = ($hr || can('hr.employees.view')) && !$self ? '<a class="btn ghost" href="'.e(url('/hr/employees/'.$emp.'?tab=checklists')).'">'.icon('id-card', 'sm').' Employee page</a>' : '';
 $return = '/hr/processes/'.$pid;
 ?>
 <?= partial('partials/page_head', ['title' => $self ? 'My '.strtolower($kl) : $kl.': '.$p['emp_name'], 'subtitle' => $self ? ($exit ? 'Your exit tasks, documents to return or download, in one place.' : 'Upload the documents HR needs, sign agreements and read the policies.') : trim(($p['designation'] ?: 'Team member').($p['department'] ? ' · '.$p['department'] : '')), 'crumbs' => $crumbs, 'actions' => $actions]) ?>

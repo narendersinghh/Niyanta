@@ -2,7 +2,7 @@
 $sa = user()['role_slug'] === 'super_admin';
 $types = Modules\Hr\Controllers\EmployeeController::TYPES;
 $filtered = array_filter([$_GET['q'] ?? '', $_GET['department'] ?? '', $_GET['type'] ?? '', $_GET['status'] ?? '']);
-$actions = (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/admin/users/create')).'">'.icon('user-plus', 'sm').' Add employee</a>' : '');
+$actions = (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url(can('hr.employees.manage') ? '/hr/employees/create' : '/admin/users/create')).'">'.icon('user-plus', 'sm').' Add employee</a>' : '');
 ?>
 <?= partial('partials/page_head', ['title' => 'Employees', 'subtitle' => 'Profiles, work schedules, onboarding progress'.(feature_on('leave') ? ' and who is around today' : '').'.', 'crumbs' => [['HR Admin'], ['Employees']], 'actions' => '<a class="btn ghost" href="'.e(url(profile_url())).'">'.icon('user', 'sm').' My profile</a>'.$actions]) ?>
 <?= partial('hr::partials/emp_tabs', ['active' => 'employees']) ?>
@@ -21,7 +21,7 @@ $actions = (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/
     <?php if ($filtered): ?><a class="btn sm ghost" href="<?= e(url('/hr/employees')) ?>"><?= icon('x', 'sm') ?> Clear</a><?php endif ?>
     <span class="small muted hr-push"><?= (int) $p['total'] ?> people</span>
   </form>
-  <?php if (!$p['items']): ?><?= empty_state($filtered ? 'No employees match' : 'No employees yet', $filtered ? 'Try a different search or clear the filters.' : 'Invite your first team member to get started.', 'people-hr', $filtered ? '<a class="btn ghost" href="'.e(url('/hr/employees')).'">Clear filters</a>' : (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url('/admin/users/create')).'">'.icon('user-plus', 'sm').' Add employee</a>' : '')) ?><?php else: ?>
+  <?php if (!$p['items']): ?><?= empty_state($filtered ? 'No employees match' : 'No employees yet', $filtered ? 'Try a different search or clear the filters.' : 'Invite your first team member to get started.', 'people-hr', $filtered ? '<a class="btn ghost" href="'.e(url('/hr/employees')).'">Clear filters</a>' : (can('admin.users.manage') ? '<a class="btn primary" href="'.e(url(can('hr.employees.manage') ? '/hr/employees/create' : '/admin/users/create')).'">'.icon('user-plus', 'sm').' Add employee</a>' : '')) ?><?php else: ?>
   <div class="table-wrap"><table class="table">
     <thead><tr><th>Employee</th><th>Role</th><th class="t-opt">Work week</th><th>Onboarding</th><th>Status</th><?php if ($sa): ?><th><span class="sr">Log in as</span></th><?php endif ?></tr></thead>
     <tbody><?php foreach ($p['items'] as $u): $uid = (int) $u['id']; $pr = $prog[$uid]['onboarding'] ?? null; $pct = $pr ? (int) round($pr['done'] / max(1, $pr['total']) * 100) : null; $sc = $sched[$uid] ?? null; ?>

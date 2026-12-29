@@ -3,7 +3,11 @@ namespace Core\Controllers;
 use Core\{Audit, Auth, Controller, DB, Response, Storage, ValidationException};
 
 final class AccountController extends Controller {
-  public function edit(): Response { return $this->view('account/edit', ['title' => 'My account', 'u' => $this->user()]); }
+  /** With HR records on, this is the Login & security section of the own employee page. */
+  public function edit(): Response {
+    $u = $this->user(); $head = null; $page = \Modules\Hr\Services\ProfilePage::class;
+    if (profile_url() !== '/account' && class_exists($page)) { $head = $page::head($page::person((int) $u['id']), $page::record((int) $u['id']), 'account'); }
+    return $this->view('account/edit', ['title' => 'My account', 'u' => $u, 'head' => $head, 'styles' => $head ? ['css/hr.css'] : []]); }
 
   public function update(): Response {
     $d = $this->validate(['name' => 'required|max:150', 'phone' => 'nullable|phone', 'whatsapp' => 'nullable|phone'], ['whatsapp' => 'WhatsApp number']);

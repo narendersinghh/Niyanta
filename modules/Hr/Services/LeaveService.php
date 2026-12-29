@@ -412,7 +412,7 @@ final class LeaveService {
       return $alloc; }); }
 
   /**
-   * Set a balance's allocation to $days (HR profile form) or, with $delta, move an existing one by $days (never below zero). The real change
+   * Set a balance's allocation to $days (employee form) or, with $delta, move an existing one by $days (never below zero). The real change
    * goes to the ledger: the first value set by hand counts as the opening balance, so the yearly quota is not added on top. Returns the change.
    */
   public static function setAllocated(int $userId, int $typeId, int $year, float $days, string $note, ?int $by, bool $delta = false): float {

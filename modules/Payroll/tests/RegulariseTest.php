@@ -52,7 +52,7 @@ return [
     act_as($hr);
     http('POST', '/payroll/employees/'.$emp.'/compensation', ['pay_type' => 'monthly', 'amount' => '20000', 'effective_from' => date('Y-m-01', strtotime('-1 month')), 'grace_mode' => 'custom', 'grace_minutes' => '45']);
     assert_eq(45, PayrollService::graceSetting($emp), 'saved for the employee');
-    assert_true(str_contains(http('GET', '/payroll/employees/'.$emp)->body(), 'Grace time'), 'shown on the employee page');
+    assert_true(str_contains(http('GET', '/hr/employees/'.$emp.'?tab=salary')->body(), 'Grace time'), 'shown on the employee page');
     http('POST', '/payroll/employees/'.$emp.'/compensation', ['pay_type' => 'monthly', 'amount' => '21000', 'effective_from' => date('Y-m-01'), 'grace_mode' => 'off']);
     assert_eq(0, PayrollService::graceSetting($emp), 'turned off with the next salary edit');
     assert_eq(2, (int) DB::value('SELECT COUNT(*) FROM compensations WHERE user_id=?', [$emp]), 'one setting, two revisions');

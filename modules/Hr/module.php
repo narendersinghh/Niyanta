@@ -39,11 +39,12 @@ return [
     $r->get('/hr/employees', [EmployeeController::class, 'index'], ['hr.employees.view', 'hr.directory.view']);
     $r->get('/hr/me', [EmployeeController::class, 'me'], ['perm' => $self, 'feature' => 'employees']);
     $r->get('/hr/employees/{id}', [EmployeeController::class, 'show'], ['perm' => $self, 'feature' => 'employees']);
+    $r->get('/hr/employees/create', [EmployeeController::class, 'create'], 'hr.employees.manage');
+    $r->post('/hr/employees', [EmployeeController::class, 'store'], 'hr.employees.manage');
     $r->get('/hr/employees/{id}/edit', [EmployeeController::class, 'edit'], 'hr.employees.manage');
     $r->post('/hr/employees/{id}', [EmployeeController::class, 'update'], 'hr.employees.manage');
     $r->post('/hr/employees/{id}/self', [EmployeeController::class, 'updateSelf'], ['perm' => $self, 'feature' => 'employees']);
     $r->post('/hr/employees/{id}/photo', [EmployeeController::class, 'avatar'], ['perm' => 'hr.employees.manage', 'throttle' => [20, 300]]);
-    $r->post('/hr/employees/{id}/schedule', [EmployeeController::class, 'updateSchedule'], 'hr.employees.manage');
     $r->post('/hr/employees/{id}/reveal', [EmployeeController::class, 'reveal'], ['perm' => 'hr.employees.manage', 'throttle' => [30, 300]]);
     $r->post('/hr/employees/{id}/documents', [EmployeeController::class, 'upload'], ['perm' => 'hr.documents.manage', 'throttle' => [40, 300]]);
     $r->post('/hr/employees/{id}/checklists/{type}', [EmployeeController::class, 'generateChecklist'], 'hr.employees.manage');

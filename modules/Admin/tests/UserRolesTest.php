@@ -36,8 +36,8 @@ return [
     foreach ([['password' => 'Abcdef12345x'], ['email' => 'mine@roles.test']] as $x) { http('POST', "/admin/users/$m", ur_form($m, $x)); $now = ur_user($m); assert_eq([$was['email'], $was['password_hash']], [$now['email'], $now['password_hash']], key($x)); assert_true(isset($_SESSION['_flash_next']['errors'][key($x)])); }
     http('POST', "/admin/users/$m", ur_form($m, ['designation' => 'Delivery Head', 'roles' => ['0', (string) ur_role('hr')]])); $now = ur_user($m);
     assert_true($now['designation'] === 'Delivery Head' && $now['role_slug'] === 'manager' && Gate::hasRole($now, 'hr'), 'work details are saved, the Manager role stays');
-    $b = (string) http('GET', "/admin/users/$m/edit")->body(); assert_true(str_contains($b, 'rf-fix') && !str_contains($b, 'name="password"') && !str_contains($b, 'data-role-on="'.ur_role('manager').'"'));
-    act_as((int) $GLOBALS['ADMIN_ID']); $b = (string) http('GET', "/admin/users/$m/edit")->body(); assert_true(!str_contains($b, 'rf-fix') && str_contains($b, 'name="password"'));
+    $b = (string) http('GET', "/hr/employees/$m/edit")->body(); assert_true(str_contains($b, 'rf-fix') && !str_contains($b, 'name="password"') && !str_contains($b, 'data-role-on="'.ur_role('manager').'"'));
+    act_as((int) $GLOBALS['ADMIN_ID']); $b = (string) http('GET', "/hr/employees/$m/edit")->body(); assert_true(!str_contains($b, 'rf-fix') && str_contains($b, 'name="password"'));
     http('POST', "/admin/users/$m", ur_form($m, ['email' => 'boss2@roles.test'])); assert_eq('boss2@roles.test', ur_user($m)['email'], 'a Super Admin still can');
     Gate::setExtraRoles($hr, ur_role('hr'), [ur_role('manager')]); act_as($hr); $new('new-m2@roles.test', 'manager'); assert_eq(1, (int) DB::value("SELECT COUNT(*) FROM users WHERE email='new-m2@roles.test'"), 'someone who is HR and Manager may give both'); },
   'a role in use as an extra role cannot be deleted' => function () {

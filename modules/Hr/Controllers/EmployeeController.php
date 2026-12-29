@@ -1,11 +1,13 @@
 <?php
 namespace Modules\Hr\Controllers;
-use Core\{Audit, Auth, Controller, Crypto, DB, Modules, Notify, Response, Storage, ValidationException};
-use Modules\Hr\Services\{HrAccess, LeaveService, ProcessService as PS};
+use Core\{Audit, Auth, Controller, Crypto, DB, Notify, Response, Storage, ValidationException};
+use Modules\Admin\Services\Accounts;
+use Modules\Hr\Services\{HrAccess, LeaveService, ProcessService as PS, ProfilePage};
+use Modules\Payroll\Services\PayProfile;
 
-/** Employee list / directory, HR profile, documents, onboarding & offboarding checklists. */
+/** Employee list / directory, the page and the one form of a person, documents, onboarding & offboarding checklists. */
 final class EmployeeController extends Controller {
-  public const TYPES = ['full_time' => 'Full-time', 'part_time' => 'Part-time', 'contract' => 'Contract', 'intern' => 'Intern', 'consultant' => 'Consultant'];
+  public const TYPES = ProfilePage::TYPES;
   public const DOC_CATS = ['id_proof' => 'ID proof', 'agreement' => 'Agreement', 'other' => 'Other'];
   private const CHECKLISTS = ['onboarding', 'offboarding'];
 
@@ -48,38 +50,34 @@ final class EmployeeController extends Controller {
 
   /** Loads the employee and enforces record-level access. */
   private function employee(int $id): array {
-    $u = DB::first('SELECT u.*, r.name AS role_name, r.slug AS role_slug, m.name AS manager_name FROM users u JOIN roles r ON r.id=u.role_id LEFT JOIN users m ON m.id=u.manager_id WHERE u.id=?', [$id]) ?? $this->abort(404, 'Employee not found.');
-    if (!HrAccess::canViewProfile($id)) { Audit::logLimited('access.denied', 'employee', $id, ['path' => $this->request->path()]); $this->abort(403, 'You can only view your own HR profile.'); }
-    unset($u['password_hash']);
+    $u = ProfilePage::person($id) ?? $this->abort(404, 'Employee not found.');
+    if (!HrAccess::canViewProfile($id)) { Audit::logLimited('access.denied', 'employee', $id, ['path' => $this->request->path()]); $this->abort(403, 'You can only view your own page.'); }
     return $u; }
 
-  private function profile(int $id): array { return DB::first('SELECT * FROM employee_profiles WHERE user_id=?', [$id]) ?? ['user_id' => $id, 'employment_type' => 'full_time']; }
+  private function profile(int $id): array { return ProfilePage::record($id); }
+
+  private static function masked(array $prof): array { return ['bank' => HrAccess::mask($prof['bank_account_enc'] ?? null), 'tax' => HrAccess::mask($prof['tax_id_enc'] ?? null)]; }
 
   public function show(int $id): Response {
-    $emp = $this->employee($id);
-    $prof = $this->profile($id);
-    $self = $id === $this->uid();
-    $hr = $this->can('hr.employees.view');
-    $leaveOn = feature_on('leave');
-    $tabs = ['overview' => 'Overview', 'schedule' => $leaveOn ? 'Work schedule & leave' : 'Work schedule'] + ($leaveOn ? ['leave' => 'Leave history'] : []);
-    if (HrAccess::canViewDocuments($id)) { $tabs['documents'] = 'Documents'; }
-    $tabs['checklists'] = 'Onboarding & exit';
-    $tab = $this->request->str('tab', 'overview');
-    if (!isset($tabs[$tab])) { $tab = 'overview'; }
-    $year = (int) date('Y');
-    $data = ['title' => $emp['name'], 'emp' => $emp, 'prof' => $prof, 'self' => $self, 'hr' => $hr, 'tab' => $tab, 'tabs' => $tabs, 'types' => self::TYPES, 'year' => $year, 'styles' => ['css/hr.css'], 'scripts' => ['js/hr.js'],
-      'masked' => ['bank' => HrAccess::mask($prof['bank_account_enc'] ?? null), 'tax' => HrAccess::mask($prof['tax_id_enc'] ?? null)],
-      'onLeave' => $leaveOn && LeaveService::onLeave($id, date('Y-m-d')), 'balances' => $leaveOn ? LeaveService::balances($id, $year) : []];
-    $cl = DB::all('SELECT c.*, d.name AS done_by_name FROM employee_checklists c LEFT JOIN users d ON d.id=c.done_by WHERE c.user_id=? ORDER BY c.type, c.position, c.id', [$id]);
-    $data['checklists'] = ['onboarding' => [], 'offboarding' => []];
-    foreach ($cl as $c) { $data['checklists'][$c['type']][] = $c; }
-    if ($tab === 'overview') { $data['procs'] = PS::forEmployee($id); $data['reports'] = DB::all("SELECT id, name, avatar, designation FROM users WHERE manager_id=? AND status='active' ORDER BY name LIMIT 12", [$id]); }
-    if ($tab === 'documents') { $data['docs'] = DB::all("SELECT f.*, u.name AS uploader FROM files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.module='hr' AND f.entity_type='employee' AND f.entity_id=? ORDER BY f.category, f.id DESC", [$id]); $data['cats'] = self::DOC_CATS; }
-    if ($tab === 'leave') { $data['history'] = DB::paginate('SELECT lr.*, t.name AS type_name, t.color, r.name AS reviewer FROM leave_requests lr JOIN leave_types t ON t.id=lr.leave_type_id LEFT JOIN users r ON r.id=lr.reviewed_by WHERE lr.user_id=? ORDER BY lr.start_date DESC, lr.id DESC', [$id], 15); }
-    if ($tab === 'checklists') { $data += $this->processData($id); }
-    $data['schedule'] = LeaveService::scheduleFor($id);
-    if ($tab === 'schedule') { $data += $this->scheduleData($id, $year); }
+    $emp = $this->employee($id); $prof = $this->profile($id);
+    $tab = $this->request->str('tab', 'overview'); $year = (int) date('Y');
+    if ($tab === 'leave') { $tab = 'schedule'; }
+    if ($tab === 'account' || !isset(ProfilePage::tabs($emp)[$tab])) { $tab = 'overview'; }
+    $data = ['title' => $emp['name'], 'emp' => $emp, 'prof' => $prof, 'self' => $id === $this->uid(), 'hr' => $this->can('hr.employees.view'), 'tab' => $tab, 'types' => self::TYPES, 'year' => $year, 'styles' => ['css/hr.css'], 'scripts' => ['js/hr.js']];
+    $data += match ($tab) {
+      'schedule' => $this->scheduleData($id, $year),
+      'salary' => ['pay' => PayProfile::manages() ? PayProfile::data($id) : PayProfile::own($id), 'payEdit' => PayProfile::manages()],
+      'documents' => ['docs' => DB::all("SELECT f.*, u.name AS uploader FROM files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.module='hr' AND f.entity_type='employee' AND f.entity_id=? ORDER BY f.category, f.id DESC", [$id]), 'cats' => self::DOC_CATS],
+      'checklists' => $this->processData($id) + ['checklists' => $this->oldChecklists($id)],
+      'login' => [],
+      default => ['masked' => self::masked($prof), 'procs' => PS::forEmployee($id), 'checklists' => $this->oldChecklists($id), 'reports' => DB::all("SELECT id, name, avatar, designation FROM users WHERE manager_id=? AND status='active' ORDER BY name LIMIT 12", [$id]), 'balances' => feature_on('leave') ? LeaveService::balances($id, $year) : []] };
+    if ($tab === 'salary') { $data['styles'][] = 'css/payroll.css'; $data['scripts'][] = 'js/payroll.js'; }
     return $this->view('hr::employees/show', $data); }
+
+  private function oldChecklists(int $id): array {
+    $out = ['onboarding' => [], 'offboarding' => []];
+    foreach (DB::all('SELECT c.*, d.name AS done_by_name FROM employee_checklists c LEFT JOIN users d ON d.id=c.done_by WHERE c.user_id=? ORDER BY c.type, c.position, c.id', [$id]) as $c) { $out[$c['type']][] = $c; }
+    return $out; }
 
   /** Onboarding & exit tab: every process of the employee, full task lists of the open ones, and templates for HR to start a new one. */
   private function processData(int $id): array {
@@ -88,18 +86,12 @@ final class EmployeeController extends Controller {
     foreach ($procs as $p) { if (in_array($p['status'], ['active', 'paused'], true) && !isset($open[$p['kind']])) { $open[$p['kind']] = ['proc' => $p] + PS::details($p); } }
     return ['procs' => $procs, 'open' => $open, 'templates' => PS::isHr() ? ['onboarding' => PS::templates('onboarding'), 'exit' => PS::templates('exit')] : []]; }
 
-  /** Work schedule tab: effective hours/off days, per-type quotas with this year's balances, and the current pay rate (read-only). */
+  /** Work & leave section: effective hours and days off, this year's leave per type, and past requests. */
   private function scheduleData(int $id, int $year): array {
-    $bal = array_column(LeaveService::balances($id, $year), null, 'id');
-    /* salary only for the person and for payroll roles; other viewers of the profile do not get it at all */
-    $pay = null; $showPay = feature_on('payroll') && ($id === $this->uid() || $this->can('payroll.manage') || $this->can('payroll.compensation.manage'));
-    if ($showPay) {
-      try { $pay = DB::first('SELECT pay_type, amount, effective_from FROM compensations WHERE user_id=? AND effective_from<=CURDATE() ORDER BY effective_from DESC, id DESC LIMIT 1', [$id]); }
-      catch (\Throwable $e) { error_log('HR schedule tab: compensation lookup failed: '.$e->getMessage()); } }
-    return ['quotas' => LeaveService::quotasFor($id), 'bal' => $bal, 'pay' => $pay, 'showPay' => $showPay, 'companyDays' => LeaveService::weekendDays(), 'companyHours' => LeaveService::companyHours(),
-      'monthDays' => LeaveService::workingDaysFor($id, date('Y-m-01'), date('Y-m-t')), 'companyMonthDays' => LeaveService::workingDays(date('Y-m-01'), date('Y-m-t'))]; }
+    return ['schedule' => LeaveService::scheduleFor($id), 'companyHours' => LeaveService::companyHours(), 'monthDays' => LeaveService::workingDaysFor($id, date('Y-m-01'), date('Y-m-t')), 'companyMonthDays' => LeaveService::workingDays(date('Y-m-01'), date('Y-m-t'))]
+      + (feature_on('leave') ? ['quotas' => LeaveService::quotasFor($id), 'bal' => array_column(LeaveService::balances($id, $year), null, 'id'),
+        'history' => DB::paginate('SELECT lr.*, t.name AS type_name, t.color, r.name AS reviewer FROM leave_requests lr JOIN leave_types t ON t.id=lr.leave_type_id LEFT JOIN users r ON r.id=lr.reviewed_by WHERE lr.user_id=? ORDER BY lr.start_date DESC, lr.id DESC', [$id], 15)] : []); }
 
-  /** HR: employee-specific hours per day, weekly off days and yearly quota overrides (current-year balances follow the change). */
   /** HR sets or removes an employee's profile photo (only a Super Admin changes a Super Admin's). */
   public function avatar(int $id): Response {
     $emp = $this->employee($id);
@@ -113,68 +105,25 @@ final class EmployeeController extends Controller {
     $this->flash($path ? 'Photo updated.' : 'Photo removed.');
     return $this->redirect('/hr/employees/'.$id); }
 
-  public function updateSchedule(int $id): Response {
-    $emp = $this->employee($id);
-    $in = $this->request->all();
-    $errors = [];
-    $hours = null;
-    if (($in['hours_mode'] ?? 'default') === 'custom') {
-      $h = (string) ($in['work_hours_per_day'] ?? '');
-      if (!is_numeric($h) || (float) $h < 0.5 || (float) $h > 16) { $errors['work_hours_per_day'] = 'Enter working hours between 0.5 and 16.'; } else { $hours = round((float) $h * 4) / 4; } }
-    $days = null; $sat = null;
-    if (($in['days_mode'] ?? 'default') === 'custom') {
-      $raw = array_map('intval', (array) ($in['off_days'] ?? []));
-      if (array_diff($raw, range(1, 7))) { $errors['off_days'] = 'Choose valid weekdays.'; }
-      elseif (count(array_unique($raw)) > 6) { $errors['off_days'] = 'At least one working day per week is required.'; }
-      else { $days = implode(',', LeaveService::parseDays(implode(',', $raw))); }
-      $sat = (string) ($in['saturday_rule'] ?? 'full');
-      if (!\Core\WorkWeek::valid($sat)) { $errors['saturday_rule'] = 'Choose a valid Saturday option.'; } }
-    $types = DB::pairs('SELECT id, annual_quota FROM leave_types WHERE active=1');
-    $over = [];
-    foreach ((array) ($in['quota'] ?? []) as $tid => $v) {
-      $tid = (int) $tid; $v = trim((string) $v);
-      if (!isset($types[$tid])) { continue; }
-      if ($v === '') { $over[$tid] = null; continue; }
-      if (!is_numeric($v) || (float) $v < 0 || (float) $v > 365) { $errors['quota_'.$tid] = 'Quota must be between 0 and 365 days.'; continue; }
-      $over[$tid] = round((float) $v * 2) / 2; }
-    if ($errors) { throw new ValidationException($errors); }
-    $year = (int) date('Y');
-    $changed = DB::transaction(function () use ($id, $hours, $days, $sat, $over, $types, $year): array {
-      $this->saveProfile($id, ['work_hours_per_day' => $hours, 'weekly_off_days' => $days, 'saturday_rule' => $days === null ? null : ($sat ?? 'full')]);
-      $old = DB::pairs('SELECT leave_type_id, annual_quota FROM employee_leave_quotas WHERE user_id=?', [$id]);
-      $log = [];
-      foreach ($over as $tid => $q) {
-        $before = isset($old[$tid]) ? (float) $old[$tid] : null;
-        if ($q !== null && (float) $q === (float) $types[$tid]) { $q = null; }
-        if ($before === $q) { continue; }
-        if ($q === null) { DB::delete('employee_leave_quotas', 'user_id=? AND leave_type_id=?', [$id, $tid]); }
-        else { DB::query('INSERT INTO employee_leave_quotas (user_id, leave_type_id, annual_quota) VALUES (?,?,?) ON DUPLICATE KEY UPDATE annual_quota=VALUES(annual_quota)', [$id, $tid, $q]); }
-        $delta = (float) ($q ?? $types[$tid]) - (float) ($before ?? $types[$tid]);
-        if ($delta != 0) { LeaveService::setAllocated($id, (int) $tid, $year, $delta, 'Yearly quota changed to '.LeaveService::days($q ?? $types[$tid]), $this->uid(), true); }
-        $log[$tid] = ['from' => $before, 'to' => $q, 'balance_delta' => $delta]; }
-      return $log; });
-    LeaveService::flush();
-    Audit::log('hr.employee.schedule', 'employee', $id, ['hours_per_day' => $hours, 'off_days' => $days, 'quotas' => $changed]);
-    $this->flash('Work schedule saved for '.$emp['name'].($changed ? ', '.plural(count($changed), 'quota change').' applied to the '.$year.' balance.' : '.'));
-    return $this->redirect('/hr/employees/'.$id.'?tab=schedule'); }
+  /** One form with everything about a person, for a new one and for changes. */
+  public function create(): Response {
+    $this->authorize('admin.users.manage');
+    return $this->form(null, ['employment_type' => 'full_time']); }
 
-  public function edit(int $id): Response {
-    $emp = $this->employee($id);
-    $prof = $this->profile($id);
-    return $this->view('hr::employees/edit', $this->workData($id) + ['title' => 'Edit HR profile', 'emp' => $emp, 'prof' => $prof, 'types' => self::TYPES, 'masked' => ['bank' => HrAccess::mask($prof['bank_account_enc'] ?? null), 'tax' => HrAccess::mask($prof['tax_id_enc'] ?? null)], 'styles' => ['css/hr.css'], 'scripts' => ['js/hr.js']]); }
+  public function edit(int $id): Response { return $this->form($this->employee($id), $this->profile($id)); }
 
-  /** Work hours, pay and this year's leave balances for the edit form (each part only when its feature and permission apply). */
-  private function workData(int $id): array {
-    $year = (int) date('Y');
-    $payOn = feature_on('payroll') && $this->can('payroll.compensation.manage');
-    $leaveOn = feature_on('leave') && $this->can('hr.leave.manage');
-    return ['schedule' => LeaveService::scheduleFor($id), 'companyDays' => LeaveService::weekendDays(), 'companyHours' => LeaveService::companyHours(), 'year' => $year,
-      'payEdit' => $payOn, 'pay' => $payOn ? DB::first('SELECT pay_type, amount, effective_from FROM compensations WHERE user_id=? AND effective_from<=CURDATE() ORDER BY effective_from DESC, id DESC LIMIT 1', [$id]) : null,
-      'leaveEdit' => $leaveOn, 'balances' => $leaveOn ? LeaveService::balances($id, $year) : []]; }
+  /** Each part only when its feature is on and the signed-in user may change it. */
+  private function form(?array $emp, array $prof): Response {
+    $id = (int) ($emp['id'] ?? 0); $year = (int) date('Y');
+    $pay = feature_on('payroll') && PayProfile::manages(); $leave = feature_on('leave'); $acct = !$emp || Accounts::canEdit($emp);
+    return $this->view('hr::employees/form', ['title' => $emp ? 'Edit '.$emp['name'] : 'Add employee', 'emp' => $emp, 'prof' => $prof, 'types' => self::TYPES, 'masked' => self::masked($prof), 'year' => $year, 'acct' => $acct ? Accounts::formData($emp) : null,
+      'schedule' => LeaveService::scheduleFor($id), 'companyDays' => LeaveService::weekendDays(), 'companyHours' => LeaveService::companyHours(), 'payEdit' => $pay, 'pay' => $pay && $id ? PayProfile::own($id)['current'] : null,
+      'leaveOn' => $leave, 'leaveEdit' => $leave && $this->can('hr.leave.manage'), 'quotas' => $leave ? LeaveService::quotasFor($id) : [], 'bal' => $leave && $id ? array_column(LeaveService::balances($id, $year), null, 'id') : [],
+      'styles' => ['css/admin.css', 'css/hr.css'], 'scripts' => ['js/admin.js', 'js/hr.js']]); }
 
-  /** Validated work-hours, pay and leave-balance input of the edit form: [profile columns, pay revision|null, [type_id => allocated], errors]. */
-  private function workInput(int $id, array $in): array {
-    $err = []; $prof = []; $pay = null; $alloc = [];
+  /** Validated work-hours, pay and leave input of the form: [profile columns, pay revision|null, [type_id => balance], [type_id => yearly quota|null], errors]. */
+  private function workInput(array $in): array {
+    $err = []; $prof = []; $pay = null; $alloc = []; $quota = [];
     $h = trim((string) ($in['work_hours_per_day'] ?? ''));
     if ($h === '') { $prof['work_hours_per_day'] = null; }
     elseif (!is_numeric($h) || (float) $h < 0.5 || (float) $h > 16) { $err['work_hours_per_day'] = 'Enter working hours between 0.5 and 16, or leave empty for the company default.'; }
@@ -196,15 +145,78 @@ final class EmployeeController extends Controller {
     if (feature_on('leave') && $this->can('hr.leave.manage')) {
       foreach ((array) ($in['leave_alloc'] ?? []) as $tid => $v) {
         $v = trim((string) $v);
-        if ($v === '') { continue; }
+        if ($v === '' || $v === trim((string) ($in['leave_was'][$tid] ?? ''))) { continue; } /* as shown when the form was opened */
         if (!is_numeric($v) || (float) $v < 0 || (float) $v > 999) { $err['leave_alloc_'.(int) $tid] = 'Balance must be between 0 and 999 days.'; continue; }
         $alloc[(int) $tid] = round((float) $v, 2); } } /* accrued balances can be quarters of a day */
-    return [$prof, $pay, $alloc, $err]; }
+    if (feature_on('leave')) {
+      foreach ((array) ($in['quota'] ?? []) as $tid => $v) {
+        $v = trim((string) $v);
+        if ($v === '') { $quota[(int) $tid] = null; }
+        elseif (!is_numeric($v) || (float) $v < 0 || (float) $v > 365) { $err['quota_'.(int) $tid] = 'Quota must be between 0 and 365 days.'; }
+        else { $quota[(int) $tid] = round((float) $v * 2) / 2; } } }
+    return [$prof, $pay, $alloc, $quota, $err]; }
 
-  public function update(int $id): Response {
-    $this->employee($id);
-    [$work, $pay, $alloc, $werr] = $this->workInput($id, $this->request->all());
-    if ($werr) { throw new ValidationException($werr); }
+  /** Own yearly quotas (null = company default); this year's balance moves by the difference. Returns the changed ones. */
+  private function saveQuotas(int $id, array $quota, int $year): array {
+    if (!$quota) { return []; }
+    $types = DB::pairs('SELECT id, annual_quota FROM leave_types WHERE active=1'); $old = DB::pairs('SELECT leave_type_id, annual_quota FROM employee_leave_quotas WHERE user_id=?', [$id]); $log = [];
+    foreach (array_intersect_key($quota, $types) as $tid => $q) {
+      $before = isset($old[$tid]) ? (float) $old[$tid] : null;
+      if ($q !== null && (float) $q === (float) $types[$tid]) { $q = null; }
+      if ($before === $q) { continue; }
+      if ($q === null) { DB::delete('employee_leave_quotas', 'user_id=? AND leave_type_id=?', [$id, $tid]); }
+      else { DB::query('INSERT INTO employee_leave_quotas (user_id, leave_type_id, annual_quota) VALUES (?,?,?) ON DUPLICATE KEY UPDATE annual_quota=VALUES(annual_quota)', [$id, $tid, $q]); }
+      $delta = (float) ($q ?? $types[$tid]) - (float) ($before ?? $types[$tid]);
+      if ($delta != 0) { LeaveService::setAllocated($id, (int) $tid, $year, $delta, 'Yearly quota changed to '.LeaveService::days($q ?? $types[$tid]), $this->uid(), true); }
+      $log[$tid] = ['from' => $before, 'to' => $q, 'balance_delta' => $delta]; }
+    return $log; }
+
+  public function store(): Response {
+    $this->authorize('admin.users.manage');
+    return $this->save(null); }
+
+  public function update(int $id): Response { return $this->save($this->employee($id)); }
+
+  /** Everything of the form at once: account (when sent and allowed), HR record, hours, salary and leave. */
+  private function save(?array $emp): Response {
+    $err = []; $acct = null; $d = [];
+    $collect = static function (callable $fn) use (&$err): mixed { try { return $fn(); } catch (ValidationException $e) { $err += $e->errors; return null; } };
+    if (!$emp || ($this->request->has('email') && Accounts::canEdit($emp))) { $acct = $collect(fn () => Accounts::input($this->request, $emp)); }
+    [$work, $pay, $alloc, $quota, $werr] = $this->workInput($this->request->all());
+    $err += $werr;
+    $d = $collect(fn () => $this->recordInput());
+    if ($err) { throw new ValidationException($err); }
+    [$d, $changed] = $d; $year = (int) date('Y');
+    [$id, $notes, $quotas] = DB::transaction(function () use ($emp, $acct, $d, $work, $pay, $alloc, $quota, $year): array {
+      if (!$emp) { $id = Accounts::create($acct); }
+      else { $id = (int) $emp['id']; if ($acct) { Accounts::save($emp, $acct); } }
+      $this->saveProfile($id, $d + $work);
+      $quotas = $this->saveQuotas($id, $quota, $year);
+      $notes = $quotas && $emp ? ['leave'] : [];
+      if ($pay) {
+        $cur = DB::first('SELECT id, pay_type, amount, effective_from FROM compensations WHERE user_id=? AND effective_from<=? ORDER BY effective_from DESC, id DESC LIMIT 1', [$id, $pay['effective_from']]);
+        if (!$cur || $cur['pay_type'] !== $pay['pay_type'] || (float) $cur['amount'] !== $pay['amount']) {
+          if ($cur && $cur['effective_from'] === $pay['effective_from']) { DB::update('compensations', $pay, 'id=?', [(int) $cur['id']]); }
+          else { DB::insert('compensations', $pay + ['user_id' => $id, 'note' => 'Set on the employee form', 'created_by' => $this->uid(), 'created_at' => date('Y-m-d H:i:s')]); }
+          Audit::log('payroll.compensation.create', 'user', $id, $pay + ['via' => 'employee_form']);
+          $notes[] = 'pay'; } }
+      if ($alloc) {
+        $types = array_map('intval', DB::column('SELECT id FROM leave_types'));
+        $old = DB::pairs('SELECT leave_type_id, allocated FROM leave_balances WHERE user_id=? AND year=?', [$id, $year]);
+        foreach ($alloc as $tid => $v) {
+          if (!in_array($tid, $types, true) || (float) ($old[$tid] ?? 0) === $v) { continue; }
+          LeaveService::setAllocated($id, $tid, $year, $v, 'Set on the employee form', $this->uid());
+          Audit::log('hr.leave.adjust', 'employee', $id, ['type_id' => $tid, 'year' => $year, 'allocated' => $v, 'before' => isset($old[$tid]) ? (float) $old[$tid] : null, 'via' => 'employee_form']);
+          $notes[] = 'leave'; } }
+      return [$id, $emp ? $notes : [], $quotas]; });
+    LeaveService::flush();
+    if (in_array('leave', $notes, true)) { Notify::user($id, 'Your leave balance was updated', 'HR updated your '.$year.' leave balance.', '/hr/leave', false, 'plane'); }
+    Audit::log('hr.employee.update', 'employee', $id, ['fields' => array_merge(array_keys(array_diff_key($d + $work, ['bank_account_enc' => 1, 'tax_id_enc' => 1])), $changed)] + ($quotas ? ['quotas' => $quotas] : []));
+    $this->flash($emp ? 'Changes saved.' : $acct[0]['name'].' was added.'.($acct[2] === '' ? ' An invitation to set a password was emailed.' : ''));
+    return $this->redirect('/hr/employees/'.$id); }
+
+  /** HR record fields: [columns, names of changed secrets for the audit log]. */
+  private function recordInput(): array {
     $d = $this->validate(['employment_type' => 'required|in:'.implode(',', array_keys(self::TYPES)), 'date_of_birth' => 'nullable|date', 'gender' => 'nullable|max:20', 'personal_email' => 'nullable|email|max:190', 'address' => 'nullable|max:1000',
       'emergency_name' => 'nullable|max:150', 'emergency_phone' => 'nullable|phone', 'bank_name' => 'nullable|max:120', 'bank_account' => 'nullable|regex:/^[A-Za-z0-9 \-]{4,34}$/', 'bank_ifsc' => 'nullable|regex:/^[A-Za-z0-9 \-]{3,30}$/',
       'tax_id' => 'nullable|regex:/^[A-Za-z0-9 \-\/]{4,30}$/', 'probation_end' => 'nullable|date', 'notes' => 'nullable|max:5000'], ['date_of_birth' => 'Date of birth', 'bank_ifsc' => 'IFSC / routing code', 'tax_id' => 'Tax ID']);
@@ -216,38 +228,17 @@ final class EmployeeController extends Controller {
     elseif ($this->request->input('clear_bank')) { $d['bank_account_enc'] = null; $changed[] = 'bank_account(cleared)'; }
     if ($tax !== null) { $d['tax_id_enc'] = Crypto::encrypt(strtoupper(preg_replace('/\s+/', '', $tax))); $changed[] = 'tax_id'; }
     elseif ($this->request->input('clear_tax')) { $d['tax_id_enc'] = null; $changed[] = 'tax_id(cleared)'; }
-    $year = (int) date('Y');
-    $notes = DB::transaction(function () use ($id, $d, $work, $pay, $alloc, $year): array {
-      $this->saveProfile($id, $d + $work);
-      $notes = [];
-      if ($pay) {
-        $cur = DB::first('SELECT id, pay_type, amount, effective_from FROM compensations WHERE user_id=? AND effective_from<=? ORDER BY effective_from DESC, id DESC LIMIT 1', [$id, $pay['effective_from']]);
-        if (!$cur || $cur['pay_type'] !== $pay['pay_type'] || (float) $cur['amount'] !== $pay['amount']) {
-          if ($cur && $cur['effective_from'] === $pay['effective_from']) { DB::update('compensations', $pay, 'id=?', [(int) $cur['id']]); }
-          else { DB::insert('compensations', $pay + ['user_id' => $id, 'note' => 'Set on the HR profile', 'created_by' => $this->uid(), 'created_at' => date('Y-m-d H:i:s')]); }
-          Audit::log('payroll.compensation.create', 'user', $id, $pay + ['via' => 'hr_profile']);
-          $notes[] = 'pay'; } }
-      if ($alloc) {
-        $types = array_map('intval', DB::column('SELECT id FROM leave_types'));
-        $old = DB::pairs('SELECT leave_type_id, allocated FROM leave_balances WHERE user_id=? AND year=?', [$id, $year]);
-        foreach ($alloc as $tid => $v) {
-          if (!in_array($tid, $types, true) || (float) ($old[$tid] ?? 0) === $v) { continue; }
-          LeaveService::setAllocated($id, $tid, $year, $v, 'Set on the HR profile', $this->uid());
-          Audit::log('hr.leave.adjust', 'employee', $id, ['type_id' => $tid, 'year' => $year, 'allocated' => $v, 'before' => isset($old[$tid]) ? (float) $old[$tid] : null, 'via' => 'hr_profile']);
-          $notes[] = 'leave'; } }
-      return array_unique($notes); });
-    LeaveService::flush();
-    if (in_array('leave', $notes, true)) { Notify::user($id, 'Your leave balance was updated', 'HR updated your '.$year.' leave balance.', '/hr/leave', false, 'plane'); }
-    Audit::log('hr.employee.update', 'employee', $id, ['fields' => array_merge(array_keys(array_diff_key($d + $work, ['bank_account_enc' => 1, 'tax_id_enc' => 1])), $changed)]);
-    $this->flash('HR profile saved.');
-    return $this->redirect('/hr/employees/'.$id); }
+    return [$d, $changed]; }
 
-  /** Employees may update their own emergency contact & personal email. */
+  /** Everyone keeps their own contact details up to date. */
   public function updateSelf(int $id): Response {
     if ($id !== $this->uid()) { $this->abort(403, 'You can only update your own details.'); }
     $d = $this->validate(['personal_email' => 'nullable|email|max:190', 'emergency_name' => 'nullable|max:150', 'emergency_phone' => 'nullable|phone'], ['emergency_name' => 'Emergency contact name', 'emergency_phone' => 'Emergency contact phone']);
+    if ($this->request->has('name')) {
+      $u = $this->validate(['name' => 'required|max:150', 'phone' => 'nullable|phone', 'whatsapp' => 'nullable|phone'], ['whatsapp' => 'WhatsApp number']);
+      DB::update('users', $u + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]); }
     $this->saveProfile($id, $d);
-    Audit::log('hr.employee.self_update', 'employee', $id, ['fields' => array_keys($d)]);
+    Audit::log('hr.employee.self_update', 'employee', $id, ['fields' => array_keys($d + ($u ?? []))]);
     $this->flash('Your contact details were updated.');
     return $this->redirect('/hr/employees/'.$id); }
 

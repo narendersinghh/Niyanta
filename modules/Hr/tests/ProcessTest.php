@@ -247,13 +247,11 @@ return [
     assert_eq('employee', $t['owner'], 'upload tasks belong to the employee');
     onb_post('/hr/template-tasks/'.$t['id'].'/delete');
     assert_true(!DB::find('hr_template_tasks', (int) $t['id']), 'removed'); },
-  'user edit and HR edit link to each other' => function () {
+  'user edit opens the one employee form' => function () {
     ['emp' => $emp, 'other' => $other] = onb_fixture();
     act_as($GLOBALS['ADMIN_ID']);
-    $a = http('GET', "/admin/users/$emp/edit")->body();
-    assert_true(str_contains($a, "/hr/employees/$emp/edit") && str_contains($a, 'HR profile'), 'user edit links to HR profile');
-    $h = http('GET', "/hr/employees/$emp/edit")->body();
-    assert_true(str_contains($h, "/admin/users/$emp/edit") && str_contains($h, 'Account, role'), 'HR edit links to the account');
+    foreach (["/admin/users/$emp/edit" => "/hr/employees/$emp/edit", '/admin/users/create' => '/hr/employees/create'] as $from => $to) { $r = http('GET', $from); assert_true($r->status() === 302 && str_ends_with((string) ($r->headers()['Location'] ?? ''), $to), $from); }
+    with_off(['feature:employees'], static function () use ($emp) { act_as($GLOBALS['ADMIN_ID']); assert_true(str_contains((string) http('GET', "/admin/users/$emp/edit")->body(), 'name="email"'), 'HR records off: the account form'); });
     act_as(onb_fixture()['hr']);
     $h = http('GET', "/hr/employees/$other/edit");
     assert_eq(200, $h->status()); },
