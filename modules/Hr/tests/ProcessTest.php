@@ -251,7 +251,9 @@ return [
     ['emp' => $emp, 'other' => $other] = onb_fixture();
     act_as($GLOBALS['ADMIN_ID']);
     foreach (["/admin/users/$emp/edit" => "/hr/employees/$emp/edit", '/admin/users/create' => '/hr/employees/create'] as $from => $to) { $r = http('GET', $from); assert_true($r->status() === 302 && str_ends_with((string) ($r->headers()['Location'] ?? ''), $to), $from); }
-    with_off(['feature:employees'], static function () use ($emp) { act_as($GLOBALS['ADMIN_ID']); assert_true(str_contains((string) http('GET', "/admin/users/$emp/edit")->body(), 'name="email"'), 'HR records off: the account form'); });
+    \Core\Features::set('feature:employees', false);
+    try { act_as($GLOBALS['ADMIN_ID']); assert_true(str_contains((string) http('GET', "/admin/users/$emp/edit")->body(), 'name="email"'), 'HR records off: the account form'); }
+    finally { \Core\Features::set('feature:employees', true); \Core\Gate::flush(); }
     act_as(onb_fixture()['hr']);
     $h = http('GET', "/hr/employees/$other/edit");
     assert_eq(200, $h->status()); },

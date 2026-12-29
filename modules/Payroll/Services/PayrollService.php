@@ -79,55 +79,69 @@ final class PayrollService {
   public const FLEX_SHORT = ['monthly' => 'Flexible over the month', 'weekly' => 'Flexible over the week', 'daily' => 'Fixed daily hours'];
   public const OT_RATES = ['1' => '1x hourly rate', '1.5' => '1.5x hourly rate', '2' => '2x hourly rate', 'manual' => 'Manual multiplier'];
 
-  /** Flexible hours mode (setting payroll.flex_mode): monthly (default), weekly or daily (no flexibility). */
-  /** Short days: [hours one day may miss and still count as full, short days in a row that may be rounded up (0 = no limit)] for a period starting $from. Used from payroll.day_gap_from (December 2026) on. */
+  /** Do the rules per day (grace time and short days) apply to a period starting $from? From payroll.day_gap_from (December 2026) on; earlier months keep the grace time per month. */
+  public static function dayRules(string $from): bool { return substr($from, 0, 7) >= (string) (Settings::get('payroll.day_gap_from', '2026-12') ?: '2026-12'); }
+
+  /** Short days: [hours one day may miss and still count as full, short days in a row that may be rounded up (0 = no limit)] for a period starting $from. */
   public static function dayGap(string $from): array {
-    if (substr($from, 0, 7) < (string) (Settings::get('payroll.day_gap_from', '2026-12') ?: '2026-12')) { return [0.0, 0]; }
+    if (!self::dayRules($from)) { return [0.0, 0]; }
     $n = static fn (string $k, int $def, int $max): int => ($v = Settings::get($k, $def)) === null || $v === '' ? $def : max(0, min($max, (int) $v));
     return [$n('payroll.day_gap_minutes', 30, 480) / 60, $n('payroll.day_gap_days', 2, 31)]; }
+
+  /** dayGap() plus the hours of grace time per day of an employee ($setting as stored): the last argument of payable(). */
+  public static function dayRule(string $from, ?int $setting = null): array { return [...self::dayGap($from), self::dayRules($from) ? self::graceMinutes($setting) / 60 : 0.0]; }
 
   /** "Up to 30 min, 2 days in a row" or "Off". */
   public static function dayGapLabel(string $from): string { [$g, $n] = self::dayGap($from); return $g > 0 ? 'Up to '.(int) round($g * 60).' min'.($n ? ', '.$n.' day'.($n === 1 ? '' : 's').' in a row' : '') : 'Off'; }
 
   /**
-   * Hours that make short days full (pure): a day worked at most $gap hours less than expected counts as a full day. Of short days in a row only the
-   * first $max are rounded up, the real hours count from the next one until a full day. Days off, leave and days without any time neither count nor
-   * end the row. [Y-m-d => hours added].
+   * Hours that make short days full (pure). A day missing at most $grace hours is a full day, always. A day missing at most $gap hours is one too, but of
+   * such days in a row only the first $max: the real hours count from the next one until a full day. Days off, leave and days without any time neither
+   * count nor end the row. [Y-m-d => hours added].
    */
-  public static function dayRounding(array $expected, array $worked, float $gap, int $max): array {
+  public static function dayRounding(array $expected, array $worked, float $gap, int $max, float $grace = 0.0): array {
     $out = []; $row = 0;
-    if ($gap <= 0) { return $out; }
+    if ($gap <= 0 && $grace <= 0) { return $out; }
     foreach ($expected as $d => $x) {
       $w = (float) ($worked[$d] ?? 0);
       if (!$x || $w <= 0) { continue; }
       $miss = $x - $w;
       if ($miss < 0.0005) { $row = 0; continue; }
-      if ((!$max || ++$row <= $max) && $miss <= $gap + 0.0005) { $out[$d] = $miss; } }
+      if ($miss <= $grace + 0.0005) { $row = 0; $out[$d] = $miss; }
+      elseif ((!$max || ++$row <= $max) && $miss <= $gap + 0.0005) { $out[$d] = $miss; } }
     return $out; }
 
-  /** Company grace time in minutes (setting payroll.grace_minutes, 0 = off). */
-  public static function graceDefault(): int { $v = Settings::get('payroll.grace_minutes', 90); return $v === null || $v === '' ? 90 : max(0, min(1440, (int) $v)); }
+  /** Company grace time in minutes per day (setting payroll.day_grace_minutes, 0 = off). */
+  public static function graceDefault(): int { $v = Settings::get('payroll.day_grace_minutes', 10); return $v === null || $v === '' ? 10 : max(0, min(120, (int) $v)); }
 
-  /** Employee grace time as stored (payroll_employee_settings): null = company setting, 0 = off, N minutes. */
-  public static function graceSetting(int $uid): ?int { $v = DB::value('SELECT grace_minutes FROM payroll_employee_settings WHERE user_id=? AND grace_minutes IS NOT NULL', [$uid]); return $v === null || $v === false ? null : (int) $v; }
+  /** Employee grace time per day as stored (payroll_employee_settings): null = company setting, 0 = off, N minutes. */
+  public static function graceSetting(int $uid): ?int { return self::graceSettings([$uid])[$uid] ?? null; }
 
-  /** Stored settings of many employees: [uid => minutes|null], one query. */
-  public static function graceSettings(array $uids): array { return $uids ? array_map(static fn ($v) => $v === null ? null : (int) $v, DB::pairs('SELECT user_id, grace_minutes FROM payroll_employee_settings WHERE user_id IN '.DB::in($uids), $uids)) : []; }
+  /** Stored settings of many employees: [uid => minutes], one query; people on the company setting are left out. */
+  public static function graceSettings(array $uids): array { return $uids ? array_map('intval', DB::pairs('SELECT user_id, day_minutes FROM payroll_employee_settings WHERE day_minutes IS NOT NULL AND user_id IN '.DB::in($uids), $uids)) : []; }
 
-  /** Minutes regularised for a stored setting (null = company setting). */
-  public static function graceMinutes(?int $setting): int { return $setting === null ? self::graceDefault() : max(0, min(1440, $setting)); }
+  /** Minutes per day for a stored setting (null = company setting). */
+  public static function graceMinutes(?int $setting): int { return $setting === null ? self::graceDefault() : max(0, min(120, $setting)); }
 
-  /** Short label: "Company setting (90 min)", "60 min", "Off". */
-  public static function graceLabel(?int $setting): string { return $setting === null ? 'Company setting ('.(self::graceDefault() ? self::graceDefault().' min' : 'off').')' : ($setting === 0 ? 'Off' : $setting.' min'); }
+  /** Months before the rules per day: hours of grace time in the whole month, [uid => hours]; 0 from then on. */
+  public static function monthGrace(array $uids, string $from): array {
+    if (!$uids || self::dayRules($from)) { return array_fill_keys($uids, 0.0); }
+    $v = Settings::get('payroll.grace_minutes', 90); $def = $v === null || $v === '' ? 90 : (int) $v;
+    $own = DB::pairs('SELECT user_id, grace_minutes FROM payroll_employee_settings WHERE grace_minutes IS NOT NULL AND user_id IN '.DB::in($uids), $uids); $out = [];
+    foreach ($uids as $u) { $out[$u] = round(max(0, min(1440, (int) ($own[$u] ?? $def))) / 60, 4); }
+    return $out; }
 
-  /** Save an employee's override from the salary form; null (company setting) removes the override. Audit-logged when it changes. */
+  /** Short label: "Company setting (10 min a day)", "15 min a day", "Off". */
+  public static function graceLabel(?int $setting): string { return $setting === null ? 'Company setting ('.(self::graceDefault() ? self::graceDefault().' min a day' : 'off').')' : ($setting === 0 ? 'Off' : $setting.' min a day'); }
+
+  /** Save an employee's override from the salary form; null = company setting. Audit-logged when it changes. */
   public static function setGrace(int $uid, ?int $minutes): void {
     $before = self::graceSetting($uid);
     if ($before === $minutes) { return; }
-    if ($minutes === null) { DB::delete('payroll_employee_settings', 'user_id=?', [$uid]); }
-    else { DB::query('INSERT INTO payroll_employee_settings (user_id, grace_minutes, updated_by, updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE grace_minutes=VALUES(grace_minutes), updated_by=VALUES(updated_by), updated_at=VALUES(updated_at)', [$uid, $minutes, Auth::id(), date('Y-m-d H:i:s')]); }
-    Audit::log('payroll.grace.update', 'user', $uid, ['before' => $before, 'after' => $minutes]); }
+    DB::query('INSERT INTO payroll_employee_settings (user_id, day_minutes, updated_by, updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE day_minutes=VALUES(day_minutes), updated_by=VALUES(updated_by), updated_at=VALUES(updated_at)', [$uid, $minutes, Auth::id(), date('Y-m-d H:i:s')]);
+    Audit::log('payroll.grace.update', 'user', $uid, ['before' => $before, 'after' => $minutes, 'per' => 'day']); }
 
+  /** Flexible hours mode (setting payroll.flex_mode): monthly (default), weekly or daily (no flexibility). */
   public static function flexMode(): string { $m = (string) Settings::get('payroll.flex_mode', 'monthly'); return isset(self::FLEX[$m]) ? $m : 'monthly'; }
 
   public const EXTRA = ['leave' => 'Credit them as leave', 'pay' => 'Pay them as extra salary', 'discard' => 'Discard them (no leave, no pay)'];
@@ -213,11 +227,11 @@ final class PayrollService {
    * Payable and overtime hours from expected and worked hours per date (pure). The cap depends on the flexible hours mode:
    * monthly: min(worked, expected) over the whole period; weekly: per ISO week (clipped to the period) min(worked, expected)
    * summed; daily: per day min(worked, expected) summed, and time on days without expected hours (day off, holiday, leave) fills hours missing on
-   * other days. Overtime = the hours above the cap at the same granularity. 'rounded' = missing hours that short days ($gap from dayGap()) make up;
+   * other days. Overtime = the hours above the cap at the same granularity. 'rounded' = missing hours that short days ($gap from dayRule()) make up;
    * they are not part of 'payable' and never become overtime.
    * Dates with a null expectation (outside employment) and worked dates outside the plan are ignored.
    */
-  public static function payable(array $expected, array $worked, string $mode, array $gap = [0.0, 0]): array {
+  public static function payable(array $expected, array $worked, string $mode, array $gap = [0.0, 0, 0.0]): array {
     $b = []; $off = 0.0; $up = self::dayRounding($expected, $worked, ...$gap);
     foreach ($expected as $d => $x) {
       if ($x === null) { continue; }
@@ -234,9 +248,9 @@ final class PayrollService {
   public static function hoursBreakdown(array $userIds, string $from, string $to): array {
     $plan = self::hoursPlan($userIds, $from, $to);
     $byDay = self::approvedHoursByDay(array_keys($plan), $from, $to);
-    $mode = self::flexMode(); $ot = self::overtimeMultiplier(); $gap = self::dayGap($from);
+    $mode = self::flexMode(); $ot = self::overtimeMultiplier(); $grace = self::graceSettings(array_keys($plan));
     $out = [];
-    foreach ($plan as $u => $p) { $out[$u] = self::payable($p['days'], $byDay[$u] ?? [], $mode, $gap) + ['expected_full' => $p['expected_full'], 'scheduled_full' => $p['scheduled_full'], 'scheduled_in' => $p['scheduled_in'], 'ot_multiplier' => $ot]; }
+    foreach ($plan as $u => $p) { $out[$u] = self::payable($p['days'], $byDay[$u] ?? [], $mode, self::dayRule($from, $grace[$u] ?? null)) + ['expected_full' => $p['expected_full'], 'scheduled_full' => $p['scheduled_full'], 'scheduled_in' => $p['scheduled_in'], 'ot_multiplier' => $ot]; }
     return $out; }
 
   /** Hours per working day of each user (their HR schedule, else the company setting). */
@@ -368,7 +382,7 @@ final class PayrollService {
       $hx['covered'] = 0.0; $hx['regularised'] = 0.0; $hx['topped'] = 0.0;
       /* short days counted as full days (see dayRounding()), before grace time and paid leave */
       if (!$hourly && !isset($ov['payable']) && ($r = round((float) ($hx['rounded'] ?? 0), 2)) > 0) { $hx['topped'] = $r; $hx['payable'] = round((float) $hx['payable'] + $r, 2); }
-      /* grace time: up to calc['grace'] hours of a monthly shortage count as worked, before paid leave covers the rest; not when HR set the payable hours */
+      /* grace time of months before the rules per day: up to calc['grace'] hours of a monthly shortage count as worked, before paid leave covers the rest; not when HR set the payable hours */
       if (!$hourly && !isset($ov['payable']) && ($g = (float) ($calc['grace'] ?? 0)) > 0) {
         $r = round(min($g, max(0.0, (float) $hx['expected'] - (float) $hx['payable'])), 2);
         if ($r > 0) { $hx['regularised'] = $r; $hx['payable'] = round((float) $hx['payable'] + $r, 2); } }
@@ -436,7 +450,7 @@ final class PayrollService {
       /* Hours-based pay needs time tracking: hourly pay is capped by the schedule, monthly salary only while "from tracked time" is on. */
       $byHours = array_merge(self::hoursPay() ? $hourly : [], self::trackedSalary() ? $monthly : []);
       $hx = self::hoursBreakdown($byHours, $from, $to);
-      $grace = self::graceSettings($monthly);
+      $grace = self::monthGrace($monthly, $from);
       $hpd = $byHours ? self::hoursPerDay($byHours) : [];
       $plain = array_values(array_diff($hourly, $byHours));
       $hours = self::approvedHours($plain, $from, $to);
@@ -454,7 +468,7 @@ final class PayrollService {
         $x = $hx[$u] ?? null;
         $calc = ['comp' => ['pay_type' => $c['pay_type'], 'amount' => (float) $c['amount']], 'wd' => $ownDays[$u] ?? $wd, 'unpaid' => $unpaid[$u] ?? 0.0, 'hours' => $x ? (float) $x['worked'] : ($hours[$u] ?? 0.0),
           'components' => array_map(static fn ($k) => array_diff_key($k, ['user_id' => 1]), [...$global, ...($personal[$u] ?? [])]), 'reimb' => array_sum(array_map(static fn ($r) => (float) $r['amount'], $mine)), 'hx' => $x, 'hpd' => $hpd[$u] ?? null,
-          'grace' => $x && $c['pay_type'] === 'monthly' ? round(self::graceMinutes($grace[$u] ?? null) / 60, 4) : 0.0];
+          'grace' => $x && $c['pay_type'] === 'monthly' ? ($grace[$u] ?? 0.0) : 0.0];
         $edits = $discardEdits ? [] : ($prev[$u]['edits'] ?? []);
         $s = self::computeSlip($calc, $edits, self::coverFor($calc, $u, $run['period_month'], true, !empty($prev[$u]['cover']['hours'])));
         $flagged += (int) $s['flagged']; $kept += (int) $s['edited']; $covered += (int) ($s['shortage_cover'] !== null);
@@ -515,7 +529,7 @@ final class PayrollService {
     $x = $byHours ? (self::hoursBreakdown([$u], $from, $to)[$u] ?? null) : null;
     $wd = self::workingDaysFor([$u], $from, $to)[$u] ?? self::workingDays($from, $to);
     $hours = $x ? (float) $x['worked'] : ($comp['pay_type'] === 'hourly' ? (self::approvedHours([$u], $from, $to)[$u] ?? 0.0) : 0.0);
-    return self::computeSlip(['comp' => $comp, 'wd' => $wd, 'unpaid' => $comp['pay_type'] === 'hourly' ? 0.0 : (self::unpaidLeave([$u], $from, $to)[$u] ?? 0.0), 'hours' => $hours, 'components' => [], 'reimb' => 0.0, 'hx' => $x]); } /* month so far: no grace time (it applies when salary is generated) */
+    return self::computeSlip(['comp' => $comp, 'wd' => $wd, 'unpaid' => $comp['pay_type'] === 'hourly' ? 0.0 : (self::unpaidLeave([$u], $from, $to)[$u] ?? 0.0), 'hours' => $hours, 'components' => [], 'reimb' => 0.0, 'hx' => $x]); }
 
   /** New draft run for "Y-m" with its payslips generated. $auto: created by the monthly scheduler (no user). */
   public static function createRun(string $month, bool $auto = false): int {

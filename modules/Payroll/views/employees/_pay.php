@@ -67,7 +67,7 @@ $dn = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7
           <div class="hint<?= $pt === 'monthly' ? ' hide' : '' ?>" data-pay-label="hourly">Paid for each approved hour worked<?= $byHours ? ', up to the expected hours (overtime only when enabled in Payroll settings)' : '' ?>.</div><?= error_for('amount') ?></div>
         <div class="field"><label for="effective_from">Effective from *</label><input id="effective_from" type="date" name="effective_from" value="<?= e(old('effective_from', date('Y-m-01'))) ?>" required><?= error_for('effective_from') ?></div>
         <div class="field"><label for="note">Note</label><input id="note" type="text" name="note" value="<?= e(old('note')) ?>" maxlength="255" placeholder="e.g. Annual appraisal"><?= error_for('note') ?></div>
-        <div data-pay-label="monthly"<?= $pt === 'hourly' ? ' class="hide"' : '' ?>><?= partial('payroll::employees/_grace', ['g' => $grace, 'id' => 'rev']) ?><p class="hint mt0">Missing minutes in a month up to this limit are counted as worked when salary is generated. Leave on Company setting unless <?= e(explode(' ', $emp['name'])[0]) ?> needs a different limit.</p></div>
+        <div data-pay-label="monthly"<?= $pt === 'hourly' ? ' class="hide"' : '' ?>><?= partial('payroll::employees/_grace', ['g' => $grace, 'id' => 'rev']) ?><p class="hint mt0">A day short by up to this many minutes counts as a full day.</p></div>
         <div class="form-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary"><?= icon('check', 'sm') ?> Save salary</button></div>
   </form>
 </dialog>

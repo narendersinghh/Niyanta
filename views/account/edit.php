@@ -30,7 +30,7 @@
         <div class="field"><label for="a-new">New password</label><input id="a-new" type="password" name="password" required minlength="10" autocomplete="new-password"><div class="hint">At least 10 characters with letters and numbers.</div></div>
         <div class="field"><label for="a-conf">Confirm new password</label><input id="a-conf" type="password" name="password_confirmation" required autocomplete="new-password"></div>
       </div>
-      <div class="form-actions"><button class="btn"><?= icon('lock', 'sm') ?> Update password</button></div>
+      <div class="form-actions"><button class="btn primary"><?= icon('lock', 'sm') ?> Update password</button></div>
     </form>
   </div>
   <div class="stack">

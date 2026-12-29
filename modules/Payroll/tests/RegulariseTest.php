@@ -2,7 +2,7 @@
 use Core\{DB, Settings};
 use Modules\Payroll\Services\PayrollService;
 
-/** Grace time: up to N minutes of a monthly shortage count as worked (company setting, 90 by default; per salary revision: custom or off). */
+/** Grace time per day (10 minutes by default, own minutes or off per employee), short days, and the monthly grace time of months before December 2026. */
 return [
   'short days: a day short by up to the gap is a full day, only the first two of a row; days off do not end the row, a full day does' => function () {
     $e = ['2036-09-01' => 7, '2036-09-02' => 7, '2036-09-03' => 7, '2036-09-04' => 7, '2036-09-05' => 7, '2036-09-06' => 0, '2036-09-07' => 0, '2036-09-08' => 7, '2036-09-09' => 7];
@@ -12,6 +12,13 @@ return [
     assert_eq(['2036-09-01' => 0.5, '2036-09-02' => 0.5, '2036-09-04' => 0.5], $r([6.5, 6.5, 7, 6.5]), 'a full day starts a new row');
     assert_eq(['2036-09-04' => 0.5, '2036-09-05' => 0.5], $r([7, 7, 7, 6.5, 6.5, 3, 0, 6.5, 6.5]), 'a weekend, also a worked one, does not end the row');
     assert_eq(4, count($r([6.5, 6.5, 6.5, 6.5], 0.5, 0)), '0 = no limit'); assert_eq(1, count($r([5, 6.5, 6.5])), 'a much shorter day is part of the row'); assert_eq(1, count($r([0, 0, 0, 6.5])), 'days without time are not'); },
+
+  'grace time per day: a day within it is always full, also after two short days, and starts a new row' => function () {
+    $e = array_fill_keys(['2036-09-01', '2036-09-02', '2036-09-03', '2036-09-04', '2036-09-05'], 7); $r = static fn (array $w, float $g = 0.5) => array_keys(PayrollService::dayRounding($e, array_combine(array_keys($e), $w), $g, 2, 1 / 6));
+    assert_eq(5, count($r([6.9, 6.9, 6.9, 6.9, 6.9])), 'every day'); assert_eq(['2036-09-01', '2036-09-02', '2036-09-04', '2036-09-05'], $r([6.5, 6.5, 6.5, 6.85, 6.5]), 'the third short day counts its real hours');
+    assert_eq(['2036-09-01'], $r([6.9, 6.5, 7, 7, 7], 0.0), 'only grace time'); assert_eq(4, count($r([6.9, 6.9, 0, 6.9, 6.9])), 'a day without time stays missing');
+    assert_eq([0.5, 2, 10 / 60], PayrollService::dayRule('2026-12-01')); assert_eq([0.0, 0, 0.0], PayrollService::dayRule('2026-11-01')); assert_eq([0.5, 2, 0.25], PayrollService::dayRule('2026-12-01', 15));
+    assert_eq([7 => 0.0], PayrollService::monthGrace([7], '2026-12-01')); Settings::set('payroll.grace_minutes', ''); assert_eq([7 => 1.5], PayrollService::monthGrace([7], '2026-11-01'), 'older months keep 90 minutes a month'); },
 
   'short days: they fill missing hours only, never extra hours; payslip, employee override and months before the rule' => function () {
     $e = ['2036-09-01' => 7, '2036-09-02' => 7, '2036-09-03' => 7];
@@ -42,12 +49,12 @@ return [
     $h = PayrollService::computeSlip(['comp' => ['pay_type' => 'hourly', 'amount' => 100], 'wd' => 0, 'unpaid' => 0, 'hours' => 150, 'components' => [], 'reimb' => 0, 'hx' => $hx(150.0), 'grace' => 1.5]);
     assert_eq(0.0, (float) $h['regularised_hours'], 'never for hourly pay'); },
 
-  'regularise: company default 90 min; stored once per employee from the salary form (custom or off), audit-logged, used when generating' => function () {
-    Settings::set('payroll.grace_minutes', '');
-    assert_eq(90, PayrollService::graceMinutes(null), 'default');
-    Settings::set('payroll.grace_minutes', '60');
-    assert_eq([60, 30, 0], [PayrollService::graceMinutes(null), PayrollService::graceMinutes(30), PayrollService::graceMinutes(0)], 'company, custom, off');
-    Settings::set('payroll.grace_minutes', '90');
+  'regularise: company default 10 min a day; stored once per employee from the salary form (custom or off), audit-logged, used when generating' => function () {
+    Settings::set('payroll.day_grace_minutes', '');
+    assert_eq(10, PayrollService::graceMinutes(null), 'default');
+    Settings::set('payroll.day_grace_minutes', '20');
+    assert_eq([20, 30, 0], [PayrollService::graceMinutes(null), PayrollService::graceMinutes(30), PayrollService::graceMinutes(0)], 'company, custom, off');
+    Settings::set('payroll.day_grace_minutes', '10');
     $hr = make_user('hr', 'hr@regunit.test', ['name' => 'Zz Reg HR']); $emp = make_user('employee', 'emp@regunit.test', ['name' => 'Zz Reg Emp']);
     act_as($hr);
     http('POST', '/payroll/employees/'.$emp.'/compensation', ['pay_type' => 'monthly', 'amount' => '20000', 'effective_from' => date('Y-m-01', strtotime('-1 month')), 'grace_mode' => 'custom', 'grace_minutes' => '45']);
