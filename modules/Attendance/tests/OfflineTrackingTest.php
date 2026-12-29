@@ -8,6 +8,8 @@ function ot_entry(int $uid, int $startAgo, int $beatAgo): int {
   return DB::insert('time_entries', ['user_id' => $uid, 'started_at' => date('Y-m-d H:i:s', $now - $startAgo), 'last_heartbeat_at' => date('Y-m-d H:i:s', $now - $beatAgo), 'online_at' => date('Y-m-d H:i:s', $now - $beatAgo),
     'is_running' => 1, 'status' => 'draft', 'source' => 'desktop', 'billable' => 1, 'created_at' => date('Y-m-d H:i:s', $now - $startAgo)]); }
 function ot_row(int $id): array { return DB::first('SELECT * FROM time_entries WHERE id=?', [$id]); }
+/** The person's newest entry: after midnight the tracked time goes on in a new entry of the new day. */
+function ot_last(int $uid): array { return DB::first('SELECT * FROM time_entries WHERE user_id=? ORDER BY started_at DESC, id DESC LIMIT 1', [$uid]); }
 
 return [
   'offline tracking: within the allowance the offline time is added back once the app reconnects' => function () {
@@ -19,9 +21,9 @@ return [
     $r = ot_row($id);
     assert_true(!$r['is_running'] && $r['stale_at'], 'stopped for silence, marked stale');
     $hb = T::heartbeat($u, 3600, 0, date('c', time() - 3600));
-    assert_true($hb !== null && (int) $hb['id'] === $id, 'the replayed beat reopens the same entry');
+    assert_true($hb !== null, 'the replayed beat reopens the entry');
     T::heartbeat($u, 3540, 60, date('c'));
-    $r = ot_row($id);
+    $r = ot_last($u);
     assert_true($r['is_running'] && !$r['stale_at'], 'running again');
     assert_true(abs(strtotime($r['last_heartbeat_at']) - time()) <= 5 && abs(strtotime($r['online_at']) - time()) <= 5, 'extended to now, live again');
     assert_true((bool) DB::value("SELECT 1 FROM audit_logs WHERE action='time.offline_resume' AND entity_id=?", [$id]), 'audited');
@@ -36,13 +38,13 @@ return [
     assert_true(T::heartbeat($u, 3600, 0, date('c', time() - 3600), null, 'network') === null && !ot_row($id)['is_running'], 'an hour without internet is not reopened');
     $s = ot_entry($u, 1800, 1500);
     T::staleTimers();
-    assert_true(T::heartbeat($u, 1200, 0, date('c', time() - 300), null, 'server') !== null && ot_row($s)['is_running'], '20 minutes while the workspace did not answer: reopened and counted');
+    assert_true(T::heartbeat($u, 1200, 0, date('c', time() - 300), null, 'server') !== null && ot_last($u)['is_running'], '20 minutes while the workspace did not answer: reopened and counted');
     T::stop($u);
     Settings::set('attendance.offline_minutes', '30');
     $id2 = ot_entry($u, 3600, 3600);
     $live = time() - 3600;
     assert_true(T::heartbeat($u, 3600, 0, date('c')) === null, 'over the limit: stopped');
-    $r = ot_row($id2);
+    $r = ot_last($u);
     assert_true(!$r['is_running'] && abs(strtotime($r['ended_at']) - ($live + 1800)) <= 5, 'counted 30 minutes of the hour offline: ended '.$r['ended_at']);
     assert_true(!$r['stale_at'], 'a stop at the limit is never reopened');
     Settings::set('attendance.offline_minutes', null); },
