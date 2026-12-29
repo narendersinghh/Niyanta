@@ -3,24 +3,22 @@ namespace Modules\Notices\Controllers;
 use Core\{Audit, Auth, Controller, DB, Html, Response, Storage, ValidationException};
 use Modules\Notices\Services\Notices as N;
 
-/** Notices, SOPs and guidelines: one list for everybody, writing for admins (everyone) and team leads (their team members). */
+/** Team notes: one list for everybody, writing for admins (everyone) and team leads (their team members). */
 final class NoticeController extends Controller {
   private const MAX_FILES = 10;
 
   private function notice(int $id, bool $edit = false): array {
-    $n = N::find($id, $this->user()) ?? $this->abort(404, 'This notice was removed or is not meant for you.');
+    $n = N::find($id, $this->user()) ?? $this->abort(404, 'This note was removed or is not meant for you.');
     if ($edit && !N::canEdit($n)) { $this->abort(403, 'Only the person who wrote it or an admin can change this.'); }
     return $n; }
 
   public function index(): Response {
     $me = $this->uid(); [$w, $p] = N::scope($this->user());
-    $kind = $this->request->str('kind'); $q = mb_substr($this->request->str('q'), 0, 100); $mine = N::writes() && $this->request->str('by') === 'me';
+    $q = mb_substr($this->request->str('q'), 0, 100); $mine = N::writes() && $this->request->str('by') === 'me';
     if ($q !== '') { $w .= ' AND (n.title LIKE ? OR n.body_text LIKE ?)'; $l = DB::like($q); array_push($p, $l, $l); }
     if ($mine) { $w .= ' AND n.created_by=?'; $p[] = $me; }
-    $counts = array_map('intval', DB::pairs("SELECT n.kind, COUNT(*) FROM notices n WHERE $w GROUP BY n.kind", $p));
-    if (isset(N::KINDS[$kind])) { $w .= ' AND n.kind=?'; $p[] = $kind; } else { $kind = ''; }
     [$sql, $p] = N::listSql($me, $w, $p);
-    return $this->view('notices::index', ['title' => 'Notices & guides', 'list' => DB::paginate($sql, $p, per_page(20)), 'counts' => $counts, 'kind' => $kind, 'q' => $q, 'mine' => $mine, 'writes' => N::writes(), 'styles' => ['css/notices.css']]); }
+    return $this->view('notices::index', ['title' => 'Team notes', 'list' => DB::paginate($sql, $p, per_page(20)), 'q' => $q, 'mine' => $mine, 'writes' => N::writes(), 'styles' => ['css/notices.css']]); }
 
   public function show(int $id): Response {
     $n = $this->notice($id); $edit = N::canEdit($n); $me = $this->uid(); $to = $edit ? N::recipients($n) : [];
@@ -35,9 +33,9 @@ final class NoticeController extends Controller {
 
   private function form(?array $n): Response {
     $people = N::people($this->user()); $sel = $n ? array_map('intval', DB::column('SELECT user_id FROM notice_people WHERE notice_id=?', [(int) $n['id']])) : array_filter([$this->request->int('person')]);
-    if (!$n && !$people) { $this->flash('You have no team members yet. A notice needs someone to read it.', 'error'); return $this->redirect('/notices'); }
+    if (!$n && !$people) { $this->flash('You have no team members yet. A note needs someone to read it.', 'error'); return $this->redirect('/notices'); }
     if ($gone = array_diff($sel, array_keys($people))) { $people += $n ? DB::pairs('SELECT id, name FROM users WHERE id IN '.DB::in($gone), array_values($gone)) : []; }
-    return $this->view('notices::form', ['title' => $n ? 'Edit '.$n['title'] : 'Add a notice or guide', 'n' => $n, 'people' => $people, 'sel' => $sel, 'audiences' => $this->audiences($n), 'kind' => isset(N::KINDS[$k = $this->request->str('kind')]) ? $k : 'notice', 'files' => $n ? Storage::files('notice', (int) $n['id']) : [],
+    return $this->view('notices::form', ['title' => $n ? 'Edit '.$n['title'] : 'Add a team note', 'n' => $n, 'people' => $people, 'sel' => $sel, 'audiences' => $this->audiences($n), 'files' => $n ? Storage::files('notice', (int) $n['id']) : [],
       'styles' => ['css/editor.css', 'css/projects.css', 'css/notices.css'], 'scripts' => ['js/editor.js', 'js/projects.js', 'js/notices.js']]); }
 
   /** Choices of "Who is it for?": everyone (admins), the author's team, chosen people. */
@@ -51,7 +49,7 @@ final class NoticeController extends Controller {
 
   private function save(?array $n): Response {
     $aud = $this->audiences($n);
-    $d = $this->validate(['kind' => 'required|in:'.implode(',', array_keys(N::KINDS)), 'title' => 'required|max:190', 'audience' => 'required|in:'.implode(',', array_keys($aud))], ['audience' => 'Who is it for']);
+    $d = $this->validate(['title' => 'required|max:190', 'audience' => 'required|in:'.implode(',', array_keys($aud))], ['audience' => 'Who is it for']);
     try { $d['body_html'] = Html::clean($this->request->str('body'), static fn (): bool => false); } catch (\LengthException $e) { throw new ValidationException(['body' => $e->getMessage()]); }
     $d['body_text'] = Html::text($d['body_html']); $d['pinned'] = $this->request->input('pinned') ? 1 : 0;
     $up = $this->request->files('files'); $drop = array_map('intval', $this->request->arr('drop')); $id = (int) ($n['id'] ?? 0);
@@ -73,8 +71,8 @@ final class NoticeController extends Controller {
     $row = N::find($id, $this->user()); $to = $row ? N::recipients($row) : [];
     if ($n) { if ($tell) { N::tell($row, array_values(array_intersect($to, $before)), true); } N::tell($row, array_values(array_diff($to, $before))); }
     elseif ($tell) { N::tell($row, $to); }
-    Audit::log($n ? 'notice.update' : 'notice.create', 'notice', $id, ['title' => $d['title'], 'kind' => $d['kind'], 'audience' => $d['audience'], 'people' => count($to)]);
-    $this->flash($n ? 'Changes saved.' : N::KINDS[$d['kind']][0].' added for '.(count($to) === 1 ? 'one person' : count($to).' people').'.');
+    Audit::log($n ? 'notice.update' : 'notice.create', 'notice', $id, ['title' => $d['title'], 'audience' => $d['audience'], 'people' => count($to)]);
+    $this->flash($n ? 'Changes saved.' : 'Note added for '.(count($to) === 1 ? 'one person' : count($to).' people').'.');
     return $this->redirect('/notices/'.$id); }
 
   public function destroy(int $id): Response {
@@ -83,5 +81,5 @@ final class NoticeController extends Controller {
     foreach ($files as $f) { Storage::remove((int) $f['id']); }
     DB::delete('notifications', 'url=?', ['/notices/'.$id]);
     Audit::log('notice.delete', 'notice', $id, ['title' => $n['title']]);
-    $this->flash(N::KINDS[$n['kind']][0].' deleted.');
+    $this->flash('Note deleted.');
     return $this->redirect('/notices'); } }

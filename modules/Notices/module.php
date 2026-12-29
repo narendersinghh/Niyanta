@@ -3,13 +3,13 @@ use Modules\Notices\Controllers\NoticeController as C;
 use Modules\Notices\Services\Notices;
 
 return [
-  'key' => 'notices', 'name' => 'Notices & guides', 'icon' => 'megaphone', 'order' => 19, 'version' => '1.0.0',
-  'description' => 'Notices, work SOPs and guidelines for everyone, a team or chosen people, kept in one place for reference.',
+  'key' => 'notices', 'name' => 'Team notes', 'icon' => 'megaphone', 'order' => 19, 'version' => '1.0.0',
+  'description' => 'Notes for everyone, a team or chosen people: a notice, an SOP, guidelines or anything else they may need.',
   'permissions' => [
-    'notices.view' => ['label' => 'Read the notices, SOPs and guidelines meant for them', 'roles' => ['manager', 'hr', 'employee']],
-    'notices.team' => ['label' => 'Add notices, SOPs and guidelines for their own team members', 'roles' => ['manager']],
-    'notices.manage' => ['label' => 'Add notices, SOPs and guidelines for everyone, and change those of others', 'roles' => []]],
-  'nav' => [['label' => 'Notices & Guides', 'icon' => 'megaphone', 'color' => '#FE8A29', 'url' => '/notices', 'perm' => 'notices.view', 'section' => 'main', 'order' => 5, 'badge' => [Notices::class, 'badge']]],
+    'notices.view' => ['label' => 'Read the team notes meant for them', 'roles' => ['manager', 'hr', 'employee']],
+    'notices.team' => ['label' => 'Add team notes for their own team members', 'roles' => ['manager']],
+    'notices.manage' => ['label' => 'Add team notes for everyone, and change those of others', 'roles' => []]],
+  'nav' => [['label' => 'Team Notes', 'icon' => 'megaphone', 'color' => '#FE8A29', 'url' => '/notices', 'perm' => 'notices.view', 'section' => 'main', 'order' => 5, 'badge' => [Notices::class, 'badge']]],
   'routes' => function (Core\Router $r): void {
     $p = 'notices.view'; $w = ['notices.team', 'notices.manage'];
     $r->get('/notices', [C::class, 'index'], $p);
