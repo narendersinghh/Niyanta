@@ -14,7 +14,7 @@
 [data-theme=dark] .tt-chip.live,[data-theme=dark] .tt-chip.idle{background:var(--surface)}
 .tt-main{display:flex;align-items:center;justify-content:space-between;gap:1.2rem;flex-wrap:wrap}
 .tt-digits{font-size:clamp(2.6rem,6vw,4.2rem);font-weight:780;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}
-.tt-sub{color:rgba(255,255,255,.94);font-size:.88rem;margin-top:8px}
+.tt-sub{color:#fff;font-size:.88rem;margin-top:8px}
 .tt-sub b{color:#fff;font-weight:700}
 .tt-btn{width:76px;height:76px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;flex:none;transition:transform .12s,box-shadow .2s;font:inherit;background:#fff}
 .tt-btn .ic{width:30px;height:30px;stroke-width:2.4}
@@ -36,7 +36,7 @@
 .tt-card .muted{color:rgba(255,255,255,.78)}
 .tt-card a{color:#fff;text-decoration:underline;text-underline-offset:3px}
 .tt-card .pill{background:rgba(255,255,255,.2);color:#fff}
-.tt-foot{display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin-top:14px;flex-wrap:wrap;font-size:.84rem;color:rgba(255,255,255,.86)}
+.tt-foot{display:flex;align-items:center;justify-content:space-between;gap:.8rem;margin-top:14px;flex-wrap:wrap;font-size:.84rem;color:#fff}
 .tt-run-meta{display:flex;flex-direction:column;gap:6px;margin-top:18px;padding:14px 16px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);border-radius:18px}
 .tt-run-meta .pj{font-weight:700;font-size:1rem}
 /* Dashboard side timer: deep navy so it stands apart from the light and dark app background */
@@ -535,11 +535,11 @@ a.ta-stat:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,t
 /* live card: one clear number, the target, the status line */
 .live-card{padding:24px}
 .live-card .tt-top{margin-bottom:16px}
-.tt-cap{font-size:.79rem;font-weight:650;text-transform:uppercase;letter-spacing:.08em;color:rgba(255,255,255,.94);margin-bottom:6px}
+.tt-cap{font-size:.79rem;font-weight:650;text-transform:uppercase;letter-spacing:.08em;color:#fff;margin-bottom:6px}
 .tt-goal{margin-top:16px}
 .tt-goal-bar{height:8px;border-radius:99px;background:rgba(255,255,255,.24);overflow:hidden}
 .tt-goal-bar i{display:block;height:100%;border-radius:99px;background:#fff;transition:width .4s}
-.tt-goal-t{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:.86rem;color:rgba(255,255,255,.95)}
+.tt-goal-t{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:.86rem;color:#fff}
 .tt-goal-t b{color:#fff}
 /* this week mini chart */
 .wk-sum{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
