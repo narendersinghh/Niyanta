@@ -410,6 +410,22 @@ final class LeaveService {
       self::ledger($userId, $typeId, $year, 'adjustment', $delta, null, null, $reason, $by);
       return $alloc; }); }
 
+  /**
+   * Set a balance's allocation to $days (HR profile form) or, with $delta, move an existing one by $days (never below zero). The real change
+   * goes to the ledger: the first value set by hand counts as the opening balance, so the yearly quota is not added on top. Returns the change.
+   */
+  public static function setAllocated(int $userId, int $typeId, int $year, float $days, string $note, ?int $by, bool $delta = false): float {
+    return DB::transaction(static function () use ($userId, $typeId, $year, $days, $note, $by, $delta): float {
+      if (!$delta) { self::ensureRow($userId, $typeId, $year); }
+      $was = DB::value('SELECT allocated FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=? FOR UPDATE', [$userId, $typeId, $year]);
+      if ($was === null || $was === false) { return 0.0; }
+      $new = round(max(0.0, $delta ? (float) $was + $days : $days), 2); $d = round($new - (float) $was, 2);
+      if ($d == 0) { return 0.0; }
+      DB::update('leave_balances', ['allocated' => $new], 'user_id=? AND leave_type_id=? AND year=?', [$userId, $typeId, $year]);
+      $open = !$delta && !DB::value("SELECT 1 FROM leave_ledger WHERE user_id=? AND leave_type_id=? AND year=? AND kind IN ('opening','allocation') LIMIT 1", [$userId, $typeId, $year]);
+      self::ledger($userId, $typeId, $year, $open ? 'opening' : 'adjustment', $d, $open ? 'open' : null, null, $note, $by);
+      return $d; }); }
+
   /** Book an approved request against the balance (used += days) with a ledger entry; flexible leave (flex=1) is not charged. Call inside the approval transaction. */
   public static function recordUsage(array $lr, ?int $by = null): void {
     if (!empty($lr['flex'])) { return; }

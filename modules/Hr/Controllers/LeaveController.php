@@ -290,12 +290,15 @@ final class LeaveController extends Controller {
     $q = round((float) $d['quota'] * 2) / 2;
     $oh = DB::first('SELECT * FROM leave_types WHERE code=?', [LeaveService::OPTIONAL_CODE]) ?? throw new ValidationException(['quota' => 'The Optional Holiday (OH) leave type is missing. Create a leave type with code OH first.']);
     $year = (int) date('Y');
-    $n = DB::transaction(static function () use ($q, $oh, $d, $year): int {
+    $n = DB::transaction(function () use ($q, $oh, $d, $year): int {
       $old = (float) $oh['annual_quota'];
       Settings::set('hr.optional_holidays_default', (string) $q);
       DB::update('leave_types', ['annual_quota' => $q], 'id=?', [$oh['id']]);
       if (!$d['apply_current'] || $q == $old) { return 0; }
-      return DB::query('UPDATE leave_balances b LEFT JOIN employee_leave_quotas eq ON eq.user_id=b.user_id AND eq.leave_type_id=b.leave_type_id SET b.allocated=GREATEST(0, b.allocated + ?) WHERE b.leave_type_id=? AND b.year=? AND eq.user_id IS NULL', [$q - $old, $oh['id'], $year])->rowCount(); });
+      $n = 0;
+      foreach (DB::column('SELECT b.user_id FROM leave_balances b LEFT JOIN employee_leave_quotas eq ON eq.user_id=b.user_id AND eq.leave_type_id=b.leave_type_id WHERE b.leave_type_id=? AND b.year=? AND eq.user_id IS NULL', [$oh['id'], $year]) as $u) {
+        $n += (int) (LeaveService::setAllocated((int) $u, (int) $oh['id'], $year, $q - $old, 'Optional days changed to '.LeaveService::num($q).' per year', $this->uid(), true) != 0); }
+      return $n; });
     Audit::log('hr.leave.optional_quota', 'leave_type', (int) $oh['id'], ['from' => (float) $oh['annual_quota'], 'to' => $q, 'balances_updated' => $n]);
     $this->flash('Optional holidays set to '.rtrim(rtrim(number_format($q, 1), '0'), '.').' days per year'.($n ? ', '.plural($n, 'employee balance')." for $year updated." : '.'));
     return $this->redirect('/hr/leave/types'); }

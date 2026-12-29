@@ -38,7 +38,7 @@
         <thead><tr><th>Leave type</th><th class="num">Allocated</th><th class="num">Used</th><th class="num">Left</th></tr></thead>
         <tbody><?php foreach ($balances as $b): $tid = (int) $b['id']; ?><tr>
           <td><span class="pill pill-<?= e($b['color']) ?>"><?= e($b['name']) ?></span><?= (int) $b['paid'] ? '' : ' <span class="xs muted">unpaid</span>' ?></td>
-          <td class="num"><label class="sr" for="la-<?= $tid ?>">Allocated <?= e($b['name']) ?></label><input id="la-<?= $tid ?>" class="hr-quota-in" type="number" step="0.5" min="0" max="999" name="leave_alloc[<?= $tid ?>]" value="<?= e(old('leave_alloc.'.$tid, $LS::num($b['allocated']))) ?>"><?= error_for('leave_alloc_'.$tid) ?></td>
+          <td class="num"><label class="sr" for="la-<?= $tid ?>">Allocated <?= e($b['name']) ?></label><input id="la-<?= $tid ?>" class="hr-quota-in" type="number" step="any" min="0" max="999" name="leave_alloc[<?= $tid ?>]" value="<?= e(old('leave_alloc.'.$tid, $LS::num($b['allocated']))) ?>"><?= error_for('leave_alloc_'.$tid) ?></td>
           <td class="num"><?= e($LS::num($b['used'])) ?></td>
           <td class="num"><b><?= e($LS::num(max(0, (float) $b['allocated'] - (float) $b['used']))) ?></b></td>
         </tr><?php endforeach ?></tbody>

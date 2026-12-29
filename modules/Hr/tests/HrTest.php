@@ -136,6 +136,23 @@ return [
     assert_eq(12.0, (float) DB::value('SELECT annual_quota FROM leave_types WHERE id=?', [hr_oh()]));
     assert_eq('12', \Core\Settings::get('hr.optional_holidays_default'));
     http('POST', '/hr/leave/optional-quota', ['quota' => 15]); },
+  'balance changes from the profile, the quota form and the optional days setting are in the ledger' => function () {
+    ['hr' => $hr] = hr_fixture();
+    $u = make_user('employee', 'ledger@hrunit.test'); $y = (int) date('Y'); $t = hr_oh();
+    $b = static function () use ($u, $y, $t): float { $a = (float) DB::value('SELECT allocated FROM leave_balances WHERE user_id=? AND leave_type_id=? AND year=?', [$u, $t, $y]); assert_eq($a, (float) DB::value('SELECT COALESCE(SUM(days),0) FROM leave_ledger WHERE user_id=? AND leave_type_id=? AND year=?', [$u, $t, $y]), 'ledger = allocated'); return $a; };
+    act_as($hr);
+    http('POST', "/hr/employees/$u", ['employment_type' => 'full_time', 'leave_alloc' => [$t => '7.25']]);
+    assert_eq(7.25, $b(), 'set on the profile, a quarter day is kept');
+    LeaveService::allocateYear($y);
+    assert_eq(7.25, $b(), 'no quota on top of a balance set by HR');
+    http('POST', "/hr/employees/$u", ['employment_type' => 'full_time', 'leave_alloc' => [$t => '6']]);
+    assert_eq(6.0, $b());
+    http('POST', '/hr/leave/optional-quota', ['quota' => 17, 'apply_current' => 1]);
+    assert_eq(8.0, $b(), 'two more optional days');
+    http('POST', "/hr/employees/$u/schedule", ['hours_mode' => 'default', 'days_mode' => 'default', 'quota' => [$t => '5']]);
+    assert_eq(0.0, $b(), 'never below zero');
+    http('POST', "/hr/employees/$u/schedule", ['hours_mode' => 'default', 'days_mode' => 'default', 'quota' => [$t => '']]);
+    http('POST', '/hr/leave/optional-quota', ['quota' => 15, 'apply_current' => 1]); },
   'company documents: HR publishes, everyone reads' => function () {
     ['hr' => $hr, 'emp' => $emp] = hr_fixture();
     $id = DB::insert('company_documents', ['title' => 'Leave policy', 'category' => 'policy', 'created_by' => $hr, 'created_at' => date('Y-m-d H:i:s')]);

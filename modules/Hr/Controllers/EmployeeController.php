@@ -149,7 +149,7 @@ final class EmployeeController extends Controller {
         if ($q === null) { DB::delete('employee_leave_quotas', 'user_id=? AND leave_type_id=?', [$id, $tid]); }
         else { DB::query('INSERT INTO employee_leave_quotas (user_id, leave_type_id, annual_quota) VALUES (?,?,?) ON DUPLICATE KEY UPDATE annual_quota=VALUES(annual_quota)', [$id, $tid, $q]); }
         $delta = (float) ($q ?? $types[$tid]) - (float) ($before ?? $types[$tid]);
-        if ($delta != 0) { DB::query('UPDATE leave_balances SET allocated=GREATEST(0, allocated + ?) WHERE user_id=? AND leave_type_id=? AND year=?', [$delta, $id, $tid, $year]); }
+        if ($delta != 0) { LeaveService::setAllocated($id, (int) $tid, $year, $delta, 'Yearly quota changed to '.LeaveService::days($q ?? $types[$tid]), $this->uid(), true); }
         $log[$tid] = ['from' => $before, 'to' => $q, 'balance_delta' => $delta]; }
       return $log; });
     LeaveService::flush();
@@ -197,7 +197,7 @@ final class EmployeeController extends Controller {
         $v = trim((string) $v);
         if ($v === '') { continue; }
         if (!is_numeric($v) || (float) $v < 0 || (float) $v > 999) { $err['leave_alloc_'.(int) $tid] = 'Balance must be between 0 and 999 days.'; continue; }
-        $alloc[(int) $tid] = round((float) $v * 2) / 2; } }
+        $alloc[(int) $tid] = round((float) $v, 2); } } /* accrued balances can be quarters of a day */
     return [$prof, $pay, $alloc, $err]; }
 
   public function update(int $id): Response {
@@ -231,7 +231,7 @@ final class EmployeeController extends Controller {
         $old = DB::pairs('SELECT leave_type_id, allocated FROM leave_balances WHERE user_id=? AND year=?', [$id, $year]);
         foreach ($alloc as $tid => $v) {
           if (!in_array($tid, $types, true) || (float) ($old[$tid] ?? 0) === $v) { continue; }
-          DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,?,0) ON DUPLICATE KEY UPDATE allocated=VALUES(allocated)', [$id, $tid, $year, $v]);
+          LeaveService::setAllocated($id, $tid, $year, $v, 'Set on the HR profile', $this->uid());
           Audit::log('hr.leave.adjust', 'employee', $id, ['type_id' => $tid, 'year' => $year, 'allocated' => $v, 'before' => isset($old[$tid]) ? (float) $old[$tid] : null, 'via' => 'hr_profile']);
           $notes[] = 'leave'; } }
       return array_unique($notes); });
