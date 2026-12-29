@@ -79,5 +79,5 @@
 .brief-hist .grow{min-width:0}
 .brief-hist li.on a{background:var(--lav-s)}
 .brief-hist a:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,transparent);outline-offset:1px}
-@media (max-width:700px){.rte-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;top:62px}.rte-area{padding:14px;min-height:300px}.rte-area.is-empty::before{left:14px;right:14px;top:14px}.rte-doc table{display:block;overflow-x:auto;width:auto;max-width:100%}.rte-hint{display:none}.rte-foot .btn{flex:1}}
+@media (max-width:700px){.rte-bar{top:62px}.rte-bar .rte-sep{display:none}.rte-bar .rte-b{flex:1 0 calc(10% - 2px);min-width:0;padding:0}.rte-tbl{flex:1 0 100%}.rte-area{padding:14px;min-height:300px}.rte-area.is-empty::before{left:14px;right:14px;top:14px}.rte-doc table{font-size:.76rem}.rte-doc :is(th,td){padding:.4em .45em;min-width:0;overflow-wrap:break-word}.rte-hint{display:none}.rte-foot .btn{flex:1}}
 @media print{.rte-bar,.rte-foot,.brief-side-acts{display:none}.rte-doc hr[data-break]{break-after:page}}
