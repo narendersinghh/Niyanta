@@ -68,6 +68,9 @@ function avatar_upload(?string $name, ?string $img, string $action, string $size
   $f = '<form method="post" action="'.e(url($action)).'" enctype="multipart/form-data" class="av-up">'.csrf_field();
   return $f.avatar($name, $img, $size).'<label class="av-up-btn" title="'.($img ? 'Change photo' : 'Add photo').'">'.icon('camera', 'sm').'<span class="sr">'.($img ? 'Change photo' : 'Add photo').'</span><input type="file" name="photo" accept="image/png,image/jpeg,image/webp" data-autosubmit hidden></label>'.($img ? '<button class="av-up-rm" name="remove" value="1" title="Remove photo" data-confirm="Remove this photo?">'.icon('x', 'sm').'<span class="sr">Remove photo</span></button>' : '').'</form>'; }
 
+/** Icon colours of the side menu and the settings list, in turn: neighbours always differ, whatever features are on. */
+function menu_color(int $i): string { return ['#0966F4', '#FE8A29', '#0FA38F', '#7C5CFF', '#EC4889', '#0597C7'][$i % 6]; }
+
 /** Status pill with a colour mapped from common statuses. */
 function badge(?string $status, ?string $label = null): string {
   $map = ['active' => 'mint', 'done' => 'mint', 'paid' => 'mint', 'approved' => 'mint', 'completed' => 'mint', 'accepted' => 'mint', 'present' => 'mint', 'success' => 'mint', 'finalized' => 'mint', 'won' => 'mint',

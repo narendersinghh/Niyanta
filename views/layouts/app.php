@@ -33,8 +33,8 @@ echo partial('partials/head', get_defined_vars());
     <span class="truncate"><small>Workspace</small><b class="truncate"><?= e(company_name()) ?></b></span>
   </div>
   <nav class="nav" data-nav>
-    <a href="<?= e(url('/')) ?>" class="<?= $path === '/' ? 'active' : '' ?>"><span class="ni" style="--c:#0966F4"><?= icon('home') ?></span> Dashboard</a>
-    <?php /* icon colours: the two brand colours in turn, whatever features are switched on */ $navN = 0; ?>
+    <a href="<?= e(url('/')) ?>" class="<?= $path === '/' ? 'active' : '' ?>"><span class="ni" style="--c:<?= menu_color(0) ?>"><?= icon('home') ?></span> Dashboard</a>
+    <?php $navN = 0; ?>
     <?php foreach ($nav as $sec => $items): [$label] = Modules::SECTIONS[$sec]; if ($sec === 'clients' && !feature_on('clients')) { $label = 'Billing'; }
       /* only the longest matching url is highlighted (Leave approvals at /hr/leave/approvals, not also Leave at /hr/leave) */
       $mlen = static fn (array $n): int => max(0, ...array_map(static fn ($x) => $isActive($x) ? strlen((string) parse_url($x, PHP_URL_PATH)) : 0, [$n['url'], ...($n['also'] ?? [])]));
@@ -44,7 +44,7 @@ echo partial('partials/head', get_defined_vars());
       $links = '';
       foreach ($items as $i => $n) {
         $nb = 0; if (isset($n['badge']) && is_callable($n['badge'])) { try { $nb = (int) ($n['badge'])(); } catch (\Throwable $ex) { error_log('nav badge: '.$ex->getMessage()); } }
-        $links .= '<a href="'.e(url($n['url'])).'" class="'.($on($n) ? 'active' : '').'"><span class="ni" style="--c:'.(++$navN % 2 ? '#FE8A29' : '#0966F4').'">'.icon($n['icon'] ?? 'grid').'</span> '.e($n['label']).($nb > 0 ? ' <span class="nav-badge" title="'.$nb.' waiting">'.($nb > 99 ? '99+' : $nb).'</span>' : '').'</a>'; } ?>
+        $links .= '<a href="'.e(url($n['url'])).'" class="'.($on($n) ? 'active' : '').'"><span class="ni" style="--c:'.menu_color(++$navN).'">'.icon($n['icon'] ?? 'grid').'</span> '.e($n['label']).($nb > 0 ? ' <span class="nav-badge" title="'.$nb.' waiting">'.($nb > 99 ? '99+' : $nb).'</span>' : '').'</a>'; } ?>
       <?php if ($label): ?><div class="nav-group"><?= e($label) ?></div><?php endif ?><?= $links ?>
     <?php endforeach ?>
   </nav>

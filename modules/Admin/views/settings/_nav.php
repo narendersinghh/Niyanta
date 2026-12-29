@@ -1,6 +1,6 @@
 <?php /* Settings navigation: category tabs on top (Overview + one per bundle), and a side panel listing only the selected category's pages. $tabs, $tab */
 $pages = \Modules\Admin\Controllers\SettingsController::PAGES;
-$cats = [];
+$cats = []; $at = array_flip(array_keys($tabs));
 foreach ($tabs as $k => $t) { $cats[$t[5]] ??= ['label' => $t[3], 'first' => $k, 'items' => []]; $cats[$t[5]]['items'][$k] = $t; }
 $short = ['workspace' => ['Workspace', 'globe'], 'people' => ['HR & People', 'users'], 'work' => ['Team & Work', 'kanban'], 'clients' => ['Clients & Billing', 'briefcase'], 'system' => ['System', 'server']];
 $cur = $tab === 'home' ? 'home' : ($tabs[$tab][5] ?? 'home');
@@ -13,8 +13,8 @@ $href = static fn (string $k): string => url($pages[$k] ?? '/admin/settings/'.$k
 <?php if (!$solo): ?>
 <nav class="set-nav" aria-label="<?= e($cats[$cur]['label']) ?> settings">
   <div class="grp"><?= e($cats[$cur]['label']) ?></div>
-<?php foreach ($cats[$cur]['items'] as $k => [$label, $ic, , , $c]): ?>
-  <a href="<?= e($href($k)) ?>" class="<?= $k === $tab ? 'active' : '' ?>"<?= $k === $tab ? ' aria-current="page"' : '' ?>><span class="sn-ic" style="--c:var(--<?= e($c) ?>)"><?= icon($ic, 'sm') ?></span> <span class="truncate"><?= e($label) ?></span></a>
+<?php foreach ($cats[$cur]['items'] as $k => [$label, $ic]): ?>
+  <a href="<?= e($href($k)) ?>" class="<?= $k === $tab ? 'active' : '' ?>"<?= $k === $tab ? ' aria-current="page"' : '' ?>><span class="sn-ic" style="--c:<?= menu_color($at[$k]) ?>"><?= icon($ic, 'sm') ?></span> <span class="truncate"><?= e($label) ?></span></a>
 <?php endforeach ?>
 </nav>
 <?php endif ?>
