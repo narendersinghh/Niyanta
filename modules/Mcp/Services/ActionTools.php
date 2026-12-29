@@ -106,7 +106,7 @@ final class ActionTools {
     $first = $svc ? reset($svc) : null;
     $in = ['name' => self::s($a, 'name', 200), 'client_id' => $client ? (string) $client['id'] : '', 'manager_id' => (string) $mgr['id'], 'service_ids' => array_keys($svc),
       'start_date' => self::s($a, 'start_date') ?: date('Y-m-d'), 'deadline' => self::s($a, 'deadline'), 'priority' => self::s($a, 'priority') ?: 'medium', 'status' => self::s($a, 'status') ?: 'active', 'billing_type' => self::s($a, 'billing_type') ?: 'fixed',
-      'description' => self::s($a, 'description', 20100), 'color' => $first && in_array($first['color'], PS::COLORS, true) ? $first['color'] : PS::COLORS[random_int(0, count(PS::COLORS) - 1)], 'members' => array_map('strval', array_keys($team))];
+      'description' => self::s($a, 'description', 20100), 'color' => $first && in_array($first['color'], PS::COLORS, true) ? $first['color'] : array_rand(PS::SWATCHES), 'members' => array_map('strval', array_keys($team))];
     $id = ProjectWrite::create($in, (int) $u['id']);
     $note = null;
     $p = DB::first('SELECT p.id, p.name, p.code, p.status, p.priority, p.start_date, p.deadline, p.billing_type, c.name AS client, m.name AS manager FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE p.id=?', [$id]) ?? ['id' => $id];

@@ -26,7 +26,7 @@ $ai = Modules::exists('ai') && class_exists(\Modules\Ai\Services\Usage::class); 
 <?php endforeach ?>
 </div>
 <?php if ($ai): $aiOn = \Modules\Ai\Services\Usage::enabled(); $aiReady = \Modules\Ai\Services\Assistant::status()[0]; ?>
-<section class="card bundle-card mt2<?= $aiOn ? '' : ' is-off' ?>" style="--bc:#F0508A" id="feature-ai">
+<section class="card bundle-card mt2<?= $aiOn ? '' : ' is-off' ?>" style="--bc:#FE8A29" id="feature-ai">
   <header class="bundle-head">
     <span class="bundle-ic"><?= icon('sparkles', 'lg') ?></span>
     <div class="grow"><h3>AI Assistant</h3><p class="muted small mb0">Goraiya, a chat drawer that answers questions from workspace data within each person's own access. <?php if ($aiOn): ?><?= !$aiReady ? '<b>Add a model</b> in ' : 'Models, budgets and privacy in ' ?><a href="<?= e(url('/ai/settings')) ?>">AI assistant settings</a>.<?php else: ?>Turn it on to choose models, budgets and privacy.<?php endif ?></p></div>

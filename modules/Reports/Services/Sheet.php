@@ -10,27 +10,27 @@ final class Sheet {
   public const L = 40.0;
   public const R = 555.28;
   private const BOTTOM = 790.0;
-  public const INK = '#17162E';
-  public const MUTED = '#6B6985';
-  public const LINE = '#E4E3EE';
+  public const INK = '#19191C';
+  public const MUTED = '#6B6B6E';
+  public const LINE = '#E4E4E7';
   public const SOFT = '#F5F5FB';
   /** Chart and status colours by the names the screen uses (css/reports.css). */
-  public const HEX = ['good' => '#12B5A0', 'mint' => '#12B5A0', 'warn' => '#E0940F', 'lemon' => '#E0940F', 'bad' => '#EF4444', 'red' => '#EF4444', 'lav' => '#5B4CF5', 'sky' => '#2E9BF6', 'idle' => '#A9A7BD', 'peach' => '#FF6F59', 'pink' => '#F0508A'];
+  public const HEX = ['good' => '#12B5A0', 'mint' => '#12B5A0', 'warn' => '#FE8A29', 'lemon' => '#FE8A29', 'bad' => '#EF4444', 'red' => '#EF4444', 'lav' => '#0966F4', 'sky' => '#0966F4', 'idle' => '#A9A9AC', 'peach' => '#FE8A29', 'pink' => '#FE8A29'];
   /** Status label colours: [background, text]. */
-  private const PILL = ['ok' => ['#DDF6F1', '#0A8573'], 'warn' => ['#FFF2DA', '#8F5700'], 'risk' => ['#FEE9E9', '#C42626'], 'hold' => ['#EFEEF6', '#5F5D78'], 'done' => ['#E2F0FE', '#156DBF']];
+  private const PILL = ['ok' => ['#DDF6F1', '#0A8573'], 'warn' => ['#FFF0E2', '#A04500'], 'risk' => ['#FEE9E9', '#C42626'], 'hold' => ['#EFEEF6', '#5F5F62'], 'done' => ['#BBD5FF', '#0966F4']];
   private Pdf $pdf;
   private int $page = 1;
   public float $y = 0;
 
   public function __construct(private readonly string $title, string $sub, string $period, string $against, private readonly string $brand) {
     $this->pdf = new Pdf($title);
-    $this->rect(0, 0, $this->pdf->width(), 104, $brand)->rect(0, 104, $this->pdf->width(), 4, '#FF6F59');
-    $this->font(true, 9)->text(self::L, 32, mb_strtoupper(company_name()), '#E9E6FF');
+    $this->rect(0, 0, $this->pdf->width(), 104, $brand)->rect(0, 104, $this->pdf->width(), 4, '#FE8A29');
+    $this->font(true, 9)->text(self::L, 32, mb_strtoupper(company_name()), '#EFF5FF');
     $this->font(true, 21); $this->text(self::L, 58, $this->fit($title, 330), '#FFFFFF');
-    $this->font(false, 10); $this->text(self::L, 78, $this->fit($sub, 330), '#E9E6FF');
-    $this->font(false, 9)->text(self::R, 32, 'Company report', '#E9E6FF', 'right');
+    $this->font(false, 10); $this->text(self::L, 78, $this->fit($sub, 330), '#EFF5FF');
+    $this->font(false, 9)->text(self::R, 32, 'Company report', '#EFF5FF', 'right');
     $this->font(true, 13)->text(self::R, 58, $period, '#FFFFFF', 'right');
-    $this->font(false, 9)->text(self::R, 78, 'compared with '.$against, '#E9E6FF', 'right');
+    $this->font(false, 9)->text(self::R, 78, 'compared with '.$against, '#EFF5FF', 'right');
     $this->footer(); $this->y = 128; }
 
   /** Helvetica character widths for codes 32 to 126 (regular, bold); Core\Pdf only estimates them, which is too coarse for right-aligned columns. */
@@ -123,7 +123,7 @@ final class Sheet {
 
   /** One bar in parts [[label, value, colour], ...]. */
   public function split(float $x, float $y, float $w, float $h, array $parts, ?float $of = null): void {
-    $this->rect($x, $y, $w, $h, '#E9E8F2'); $parts = array_values(array_filter($parts, static fn ($p) => $p[1] > 0)); $of = max($of ?? array_sum(array_column($parts, 1)), 0.0001); $at = $x;
+    $this->rect($x, $y, $w, $h, '#E9E9EC'); $parts = array_values(array_filter($parts, static fn ($p) => $p[1] > 0)); $of = max($of ?? array_sum(array_column($parts, 1)), 0.0001); $at = $x;
     foreach ($parts as $i => [, $v, $c]) { $pw = $w * $v / $of; $this->rect($at, $y, max(1, $pw - ($i < count($parts) - 1 ? 1.2 : 0)), $h, self::HEX[$c]); if ($i < count($parts) - 1) { $this->rect($at + $pw - 1.2, $y, 1.2, $h, '#FFFFFF'); } $at += $pw; } }
 
   public function legend(array $parts, bool $values = true): void {
@@ -144,7 +144,7 @@ final class Sheet {
     foreach ($all as $i => [$l, $vals, $c, $u]) {
       $x = self::L + $i * ($w + $gap); $y = $this->y; $max = max([0, ...array_values($vals)]); $top = Charts::top($max); $px = $x + 22; $pw = $w - 22; $n = count($vals); $cw = $pw / $n; $base = $y + 30 + $H; $hit = false;
       $this->rect($x, $y + 3, 8, 8, self::HEX[$c])->font(true, 9)->text($x + 12, $y + 10.5, $l, self::INK)->text($x + $w, $y + 10.5, number_format(array_sum($vals)).$u, self::INK, 'right');
-      foreach ([0, .5, 1] as $g) { $gy = $base - $H * $g; $this->line($px, $gy, $x + $w, $gy, $g ? '#ECEBF4' : '#C9C7DA', .6); $this->font(false, 7)->text($px - 5, $gy + 2.5, Charts::num($top * $g), self::MUTED, 'right'); }
+      foreach ([0, .5, 1] as $g) { $gy = $base - $H * $g; $this->line($px, $gy, $x + $w, $gy, $g ? '#F5F6F8' : '#C9C9CC', .6); $this->font(false, 7)->text($px - 5, $gy + 2.5, Charts::num($top * $g), self::MUTED, 'right'); }
       $every = max(1, (int) ceil($n / 6)); $k = 0; $bw = min(18, max(1.5, $cw - max(1.5, $cw * .25)));
       foreach ($vals as $d => $v) {
         $cx = $px + $cw * ($k + .5); $bh = $H * $v / $top;
@@ -162,8 +162,8 @@ final class Sheet {
     $sum = array_sum(array_column($cols, 1)); $x = self::L; $at = [];
     foreach ($cols as [, $w]) { $cw = (self::R - self::L) * $w / $sum; $at[] = [$x, $cw]; $x += $cw; }
     $head = function () use ($cols, $at): void {
-      $this->rect(self::L, $this->y, self::R - self::L, 19, '#EEEBFF'); $this->font(true, 7.8);
-      foreach ($cols as $i => $c) { $r = ($c[2] ?? '') === 'right'; $this->text($r ? $at[$i][0] + $at[$i][1] - 6 : $at[$i][0] + 6, $this->y + 12.6, $c[0], '#3B2FB8', $r ? 'right' : 'left'); }
+      $this->rect(self::L, $this->y, self::R - self::L, 19, '#EFF5FF'); $this->font(true, 7.8);
+      foreach ($cols as $i => $c) { $r = ($c[2] ?? '') === 'right'; $this->text($r ? $at[$i][0] + $at[$i][1] - 6 : $at[$i][0] + 6, $this->y + 12.6, $c[0], '#0966F4', $r ? 'right' : 'left'); }
       $this->y += 19; };
     $this->need(60); $head();
     foreach ($rows as $row) {

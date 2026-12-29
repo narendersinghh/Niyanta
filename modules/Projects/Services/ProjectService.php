@@ -10,7 +10,10 @@ final class ProjectService {
   public const TASK_COLORS = ['todo' => 'gray', 'in_progress' => 'sky', 'review' => 'lav', 'done' => 'mint'];
   public const BILLING = ['fixed' => 'Fixed price', 'hourly' => 'Hourly', 'retainer' => 'Retainer', 'non_billable' => 'Non-billable'];
   public const COLORS = ['lav', 'mint', 'lemon', 'peach', 'sky', 'pink'];
-  public const PRIO_COLORS = ['low' => 'mint', 'medium' => 'lemon', 'high' => 'peach', 'urgent' => 'red'];
+  /** Offered to choose from: the two brand colours. Older values stay valid and are shown in the nearest of the two. */
+  public const SWATCHES = ['lav' => 'Blue', 'peach' => 'Orange'];
+  public static function swatch(?string $c): string { return in_array($c, ['peach', 'lemon', 'pink'], true) ? 'peach' : 'lav'; }
+  public const PRIO_COLORS = ['low' => 'gray', 'medium' => 'sky', 'high' => 'peach', 'urgent' => 'red'];
   private static array $on = [];
 
   /** Optional integrations: work reports feature, attendance (time entries) and CRM client pages. */

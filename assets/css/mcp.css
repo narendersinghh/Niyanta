@@ -1,7 +1,7 @@
 /* AI apps (MCP): token page, setup help, admin list and the OAuth consent page */
-.mx-code{display:flex;align-items:center;gap:.6rem;background:#17162E;color:#e6e6ef;border-radius:14px;padding:8px 8px 8px 14px;margin:6px 0 4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82rem}
+.mx-code{display:flex;align-items:center;gap:.6rem;background:#19191C;color:#e7e7ea;border-radius:14px;padding:8px 8px 8px 14px;margin:6px 0 4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82rem}
 .mx-code code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
-.mx-code .btn{background:#2a2850;color:#fff;flex:none}
+.mx-code .btn{background:#2d2d30;color:#fff;flex:none}
 .mx-steps{margin:14px 0 0;padding-left:1.2rem;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
 .mx-steps code{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0 5px;font-size:.85em}
 .mx-fresh{border:1px dashed var(--primary)}

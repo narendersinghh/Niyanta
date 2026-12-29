@@ -6,7 +6,7 @@ return [
   'key' => 'mcp', 'name' => 'AI apps (MCP)', 'icon' => 'link', 'order' => 61, 'version' => '1.0.0',
   'description' => 'Remote MCP server for Super Admins only: use Niyanta from Claude, ChatGPT and other AI apps (personal access tokens or OAuth connectors). Salary, payslips and bank or tax details are never sent to AI apps.',
   'nav' => [
-    ['label' => 'AI apps (MCP)', 'icon' => 'link', 'color' => '#7C5CFF', 'url' => '/admin/ai-apps', 'perm' => '__super_admin', 'section' => 'system', 'order' => 7],
+    ['label' => 'AI apps (MCP)', 'icon' => 'link', 'color' => '#0966F4', 'url' => '/admin/ai-apps', 'perm' => '__super_admin', 'section' => 'system', 'order' => 7],
   ],
   'routes' => function (Core\Router $r): void {
     /* machine endpoints: bearer token or public OAuth, no session or CSRF (see App::runHttp) */

@@ -13,7 +13,7 @@ final class RichPdf {
   public const REV = 1;
   private const W = 595.28, H = 841.89, L = 56.0, R = 539.28, TOP = 56.0, BOTTOM = 776.0;
   private const B = 1, I = 2, U = 4, S = 8, C = 16;
-  private const INK = '#1d1c33', MUTED = '#6d6b85', RULE = '#dcdbe8', SOFT = '#f5f5fb';
+  private const INK = '#1f1f22', MUTED = '#6d6d70', RULE = '#dcdcdf', SOFT = '#f5f5fb';
   private const HELV = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584,350,556,350,222,556,333,1000,556,556,333,1000,667,333,1000,350,611,350,350,222,222,333,333,350,556,1000,333,1000,500,333,944,350,500,667,278,333,556,556,556,556,260,556,333,737,370,556,584,333,737,333,400,584,333,333,333,556,537,278,333,333,365,556,834,834,834,611,667,667,667,667,667,667,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,500,556,556,556,556,278,278,278,278,556,556,556,556,556,556,556,584,611,556,556,556,556,500,556,500];
   private const BOLD = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584,350,556,350,278,556,500,1000,556,556,333,1000,667,333,1000,350,611,350,350,278,278,500,500,350,556,1000,333,1000,556,333,944,350,500,667,278,333,556,556,556,556,280,556,333,737,370,556,584,333,737,333,400,584,333,333,333,611,556,278,333,333,365,556,834,834,834,611,722,722,722,722,722,722,1000,722,667,667,667,667,278,278,278,278,722,722,778,778,778,778,778,584,778,722,722,722,722,667,667,611,556,556,556,556,556,556,889,556,556,556,556,556,278,278,278,278,611,611,611,611,611,611,611,584,611,611,611,611,611,556,611,556];
   /** Windows-1252 bytes 0x80-0x9F. */
@@ -204,7 +204,7 @@ final class RichPdf {
   private function segs(array $line, float $x, float $base, float $size, string $color): void {
     foreach ($line[0] as [$sx, $s, $st, $href, $w]) {
       if ($st & self::C) { $this->rect($x + $sx - 1, $base - $size * .82, $w + 2, $size * 1.1, '#ededf5'); }
-      $this->put($x + $sx, $base, $s, $href ? $st | self::U : $st, $size, $href ? '#4335d6' : $color);
+      $this->put($x + $sx, $base, $s, $href ? $st | self::U : $st, $size, $href ? '#0966f4' : $color);
       if ($href) { $this->annots[count($this->pages)][] = [$x + $sx, $base - $size * .8, $w, $size * 1.1, $href]; } } }
 
   /** A paragraph of inline tokens (images become blocks of their own). */
@@ -250,7 +250,7 @@ final class RichPdf {
       if (!$li instanceof \DOMElement) { continue; }
       if (strtolower($li->nodeName) !== 'li') { $this->items($li, $x + $ind, $w - $ind, $depth + 1); continue; }
       $k++; $this->need(31.2); $y = $this->y; $page = count($this->pages); $base = $y + 7.8 + 10.5 * .2555; $done = $li->getAttribute('data-checked') === 'true';
-      if ($check) { $this->rect($x + 1, $base - 8.6, 9.2, 9.2, $done ? $this->m['brand'] : null, $done ? $this->m['brand'] : '#8d8ba5', .9); if ($done) { $this->put($x + 2, $base - 1, '✓', 0, 9.4, '#ffffff'); } }
+      if ($check) { $this->rect($x + 1, $base - 8.6, 9.2, 9.2, $done ? $this->m['brand'] : null, $done ? $this->m['brand'] : '#8d8d90', .9); if ($done) { $this->put($x + 2, $base - 1, '✓', 0, 9.4, '#ffffff'); } }
       elseif ($ol) { $this->put($x + $ind - 6, $base, $k.'.', 0, 10.5, self::INK, 'right'); }
       else { $this->put($x + 4, $base, $depth % 2 ? '–' : '•', 0, 10.5, $this->m['brand']); }
       $run = []; $any = false;
@@ -347,7 +347,7 @@ final class RichPdf {
     $drawRow = function (int $i, int $from, int $take) use (&$lay, $at, $cw, $cols, $size, $lh, $px, $py, $head): void {
       $h = $take * $lh + 2 * $py; $y = $this->y; $this->advance($h);
       foreach ($lay[$i] as $c => $cell) { if ($c === 'n') { continue; } [$lines, $span, $src] = $cell;
-        if ($i < $head || !empty($src['h'])) { $this->rect($at[$c], $y, $span, $h, '#eeeef7'); } }
+        if ($i < $head || !empty($src['h'])) { $this->rect($at[$c], $y, $span, $h, '#f5f6f8'); } }
       $right = $at[$cols - 1] + $cw[$cols - 1];
       $this->line($at[0], $y, $at[0], $y + $h); $this->line($right, $y, $right, $y + $h);
       foreach ($lay[$i] as $c => $cell) { if ($c === 'n') { continue; } [$lines, $span, $src] = $cell;

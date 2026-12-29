@@ -10,8 +10,8 @@ return [
     'meetings.manage' => ['label' => 'See every meeting incl. the unmatched notes inbox and check the inbox', 'roles' => []],
   ],
   'nav' => [
-    ['label' => 'Meetings', 'icon' => 'message', 'color' => '#7C5CFF', 'url' => '/meetings', 'perm' => 'meetings.use', 'feature' => 'meetings', 'section' => 'clients', 'order' => 2],
-    ['label' => 'My meetings', 'icon' => 'calendar', 'color' => '#7C5CFF', 'url' => '/meetings/my', 'hide_if' => 'meetings.use', 'feature' => 'meetings', 'section' => 'work', 'order' => 60],
+    ['label' => 'Meetings', 'icon' => 'message', 'color' => '#0966F4', 'url' => '/meetings', 'perm' => 'meetings.use', 'feature' => 'meetings', 'section' => 'clients', 'order' => 2],
+    ['label' => 'My meetings', 'icon' => 'calendar', 'color' => '#0966F4', 'url' => '/meetings/my', 'hide_if' => 'meetings.use', 'feature' => 'meetings', 'section' => 'work', 'order' => 60],
   ],
   'routes' => function (Core\Router $r): void {
     $u = 'meetings.use';

@@ -58,7 +58,7 @@ function initials(string $name): string { $p = preg_split('/\s+/', trim($name)) 
 /** Avatar circle; colour derived from the name. */
 function avatar(?string $name, ?string $img = null, string $size = ''): string {
   $name ??= '?';
-  $palette = ['lav', 'mint', 'lemon', 'peach', 'sky', 'pink'];
+  $palette = ['lav', 'peach', 'sky', 'lav', 'peach', 'pink'];
   $c = $palette[crc32($name) % count($palette)];
   if ($img) { return '<span class="avatar '.$size.'"><img src="'.e(url('avatar/'.basename($img))).'" alt="'.e($name).'" loading="lazy" decoding="async"></span>'; }
   return '<span class="avatar bg-'.$c.' '.$size.'" title="'.e($name).'">'.e(initials($name)).'</span>'; }
@@ -72,7 +72,7 @@ function avatar_upload(?string $name, ?string $img, string $action, string $size
 function badge(?string $status, ?string $label = null): string {
   $map = ['active' => 'mint', 'done' => 'mint', 'paid' => 'mint', 'approved' => 'mint', 'completed' => 'mint', 'accepted' => 'mint', 'present' => 'mint', 'success' => 'mint', 'finalized' => 'mint', 'won' => 'mint',
     'in_progress' => 'sky', 'sent' => 'sky', 'submitted' => 'sky', 'review' => 'lav', 'partial' => 'lemon', 'pending' => 'lemon', 'draft' => 'gray', 'todo' => 'gray', 'lead' => 'lav', 'on_hold' => 'lemon', 'planning' => 'lav',
-    'overdue' => 'red', 'rejected' => 'red', 'cancelled' => 'red', 'failed' => 'red', 'inactive' => 'gray', 'absent' => 'red', 'urgent' => 'red', 'high' => 'peach', 'medium' => 'lemon', 'low' => 'mint', 'expired' => 'red', 'lost' => 'red', 'half_day' => 'lemon', 'leave' => 'sky', 'holiday' => 'peach'];
+    'overdue' => 'red', 'rejected' => 'red', 'cancelled' => 'red', 'failed' => 'red', 'inactive' => 'gray', 'absent' => 'red', 'urgent' => 'red', 'high' => 'peach', 'medium' => 'sky', 'low' => 'gray', 'expired' => 'red', 'lost' => 'red', 'half_day' => 'lemon', 'leave' => 'sky', 'holiday' => 'peach'];
   $s = (string) $status;
   return '<span class="pill pill-'.($map[$s] ?? 'gray').'">'.e($label ?? ucwords(str_replace('_', ' ', $s))).'</span>'; }
 

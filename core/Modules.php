@@ -64,7 +64,7 @@ final class Modules {
         /* super admin holds everything: hide_if entries stay hidden unless the hiding permission's feature is switched off */
         if (!empty($n['hide_if']) && Auth::isSuperAdmin() && array_filter((array) $n['hide_if'], [Features::class, 'permEnabled'])) { continue; }
         $sec = $n['section'] ?? ($legacy[$n['group'] ?? 'Main'] ?? 'work');
-        $out[$sec][] = $n + ['order' => 50, 'module' => $k, 'color' => '#8B85C9']; } }
+        $out[$sec][] = $n + ['order' => 50, 'module' => $k, 'color' => '#0966F4']; } }
     foreach ($out as &$g) { usort($g, static fn ($a, $b) => $a['order'] <=> $b['order']); }
     return array_filter($out); }
 

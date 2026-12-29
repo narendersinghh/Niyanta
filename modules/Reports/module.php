@@ -10,7 +10,7 @@ return [
     'reports.view' => ['label' => 'See Company Reports for the whole company, download them and write notes to people', 'roles' => ['admin']],
   ],
   'nav' => [
-    ['label' => 'Company Reports', 'icon' => 'trend-up', 'color' => '#5B4CF5', 'url' => '/reports', 'perm' => 'reports.view', 'section' => 'main', 'order' => 6],
+    ['label' => 'Company Reports', 'icon' => 'trend-up', 'color' => '#0966F4', 'url' => '/reports', 'perm' => 'reports.view', 'section' => 'main', 'order' => 6],
   ],
   'routes' => function (Core\Router $r): void {
     $v = 'reports.view'; $dl = ['perm' => $v, 'throttle' => [30, 60]];

@@ -65,7 +65,7 @@ final class ProjectController extends Controller {
   public function create(): Response {
     $cid = $this->request->int('client_id'); $sid = $this->request->int('service_id');
     $lk = $this->lookups(null);
-    $pr = ['id' => null, 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => PS::COLORS[random_int(0, 5)], 'manager_id' => $this->uid(), 'client_id' => $cid ?: null, 'service_ids' => [], 'start_date' => date('Y-m-d')];
+    $pr = ['id' => null, 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'color' => array_rand(PS::SWATCHES), 'manager_id' => $this->uid(), 'client_id' => $cid ?: null, 'service_ids' => [], 'start_date' => date('Y-m-d')];
     if ($s = $lk['services'][$sid] ?? null) { $pr = ['service_ids' => [$sid], 'color' => $s['color'], 'description' => $s['description'], 'name' => SC::uniqueNames([SC::projectName($lk['clientNames'][$cid] ?? null, $s['name'])])[0]] + $pr; }
     if (($n = mb_substr($this->request->str('name'), 0, 190)) !== '') { $pr['name'] = $n; }
     return $this->view('projects::projects/form', ['title' => 'New project', 'pr' => $pr] + $lk); }
@@ -99,7 +99,7 @@ final class ProjectController extends Controller {
     $in = $this->input();
     if ($this->request->str('quick') === '1') {
       $color = DB::value('SELECT color FROM services WHERE id=?', [(int) (((array) ($in['service_ids'] ?? []))[0] ?? 0)]);
-      $in += ['status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'start_date' => date('Y-m-d'), 'manager_id' => $this->uid(), 'color' => in_array($color, PS::COLORS, true) ? $color : PS::COLORS[random_int(0, 5)]]; }
+      $in += ['status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'start_date' => date('Y-m-d'), 'manager_id' => $this->uid(), 'color' => in_array($color, PS::COLORS, true) ? $color : array_rand(PS::SWATCHES)]; }
     $id = PW::create($in, $this->uid());
     $this->flash('Project created.');
     return $this->redirect('/projects/'.$id); }

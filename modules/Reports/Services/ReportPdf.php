@@ -6,8 +6,8 @@ final class ReportPdf {
   private const BAD = '#C42626';
 
   private static function sheet(string $title, string $sub, Period $p): Sheet {
-    $c = (string) (setting('appearance.primary_color') ?: setting('branding.primary_color', '#5B4CF5'));
-    return new Sheet($title, $sub, $p->label(), $p->against(), preg_match('/^#[0-9a-f]{6}$/i', $c) ? $c : '#5B4CF5'); }
+    $c = (string) (setting('appearance.primary_color') ?: setting('branding.primary_color', '#0966F4'));
+    return new Sheet($title, $sub, $p->label(), $p->against(), preg_match('/^#[0-9a-f]{6}$/i', $c) ? $c : '#0966F4'); }
   private static function parts(array $def, array $v): array { return array_map(static fn ($k, $d) => [$d[0], $v[$k], $d[1]], array_keys($def), $def); }
   private static function per(Period $p, array $trend): string { return $p->days() < 2 ? 'Last 14 days' : 'Per '.$trend['unit']; }
 

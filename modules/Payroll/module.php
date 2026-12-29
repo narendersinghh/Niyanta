@@ -15,10 +15,10 @@ return [
     'payroll.reimbursements.approve' => ['label' => 'Approve reimbursement claims', 'roles' => ['hr']],
   ],
   'nav' => [
-    ['label' => 'My Pay', 'icon' => 'file-text', 'color' => '#7C5CFF', 'url' => '/payslips', 'also' => ['/reimbursements'], 'perm' => 'payroll.view_own', 'section' => 'me', 'order' => 5],
-    ['label' => 'Reimbursements', 'icon' => 'receipt', 'color' => '#F0508A', 'url' => '/reimbursements', 'perm' => ['payroll.reimbursements.request', 'payroll.reimbursements.approve'], 'hide_if' => 'payroll.view_own', 'section' => 'me', 'order' => 6],
-    ['label' => 'Payroll', 'icon' => 'wallet', 'color' => '#7C5CFF', 'url' => '/payroll', 'perm' => 'payroll.manage', 'section' => 'hr', 'order' => 4],
-    ['label' => 'Team payslips', 'icon' => 'wallet', 'color' => '#7C5CFF', 'url' => '/payroll', 'perm' => 'payroll.payslips.edit', 'hide_if' => 'payroll.manage', 'section' => 'hr', 'order' => 4, 'badge' => static fn (): int => PayrollAccess::draftRunsForTeam()],
+    ['label' => 'My Pay', 'icon' => 'file-text', 'color' => '#0966F4', 'url' => '/payslips', 'also' => ['/reimbursements'], 'perm' => 'payroll.view_own', 'section' => 'me', 'order' => 5],
+    ['label' => 'Reimbursements', 'icon' => 'receipt', 'color' => '#FE8A29', 'url' => '/reimbursements', 'perm' => ['payroll.reimbursements.request', 'payroll.reimbursements.approve'], 'hide_if' => 'payroll.view_own', 'section' => 'me', 'order' => 6],
+    ['label' => 'Payroll', 'icon' => 'wallet', 'color' => '#0966F4', 'url' => '/payroll', 'perm' => 'payroll.manage', 'section' => 'hr', 'order' => 4],
+    ['label' => 'Team payslips', 'icon' => 'wallet', 'color' => '#0966F4', 'url' => '/payroll', 'perm' => 'payroll.payslips.edit', 'hide_if' => 'payroll.manage', 'section' => 'hr', 'order' => 4, 'badge' => static fn (): int => PayrollAccess::draftRunsForTeam()],
   ],
   'routes' => function (Core\Router $r): void {
     $m = 'payroll.manage'; $c = 'payroll.compensation.manage'; $t = [$m, 'payroll.payslips.edit'];

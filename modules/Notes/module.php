@@ -8,7 +8,7 @@ return [
   /* only for the person: a Super Admin logged in as somebody has no notes.* permission (menu, top bar, dashboard, search, images) */
   'own_only' => true,
   'permissions' => ['notes.use' => ['label' => 'Write private notes and share them with team members', 'roles' => ['manager', 'hr', 'employee']]],
-  'nav' => [['label' => 'Notes', 'icon' => 'file-text', 'color' => '#2E9BF6', 'url' => '/notes', 'perm' => 'notes.use', 'section' => 'main', 'order' => 4, 'badge' => [Notes::class, 'badge']]],
+  'nav' => [['label' => 'Notes', 'icon' => 'file-text', 'color' => '#0966F4', 'url' => '/notes', 'perm' => 'notes.use', 'section' => 'main', 'order' => 4, 'badge' => [Notes::class, 'badge']]],
   'routes' => function (Core\Router $r): void {
     $p = 'notes.use';
     $r->get('/notes', [N::class, 'index'], $p);

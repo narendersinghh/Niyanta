@@ -12,7 +12,7 @@ final class SettingsSchema {
   public const FONTS = ['System' => 'System default', 'Plus Jakarta Sans' => 'Plus Jakarta Sans', 'Inter' => 'Inter', 'Poppins' => 'Poppins', 'DM Sans' => 'DM Sans', 'Manrope' => 'Manrope', 'Outfit' => 'Outfit', 'Nunito' => 'Nunito', 'Roboto' => 'Roboto'];
   public const DAYS = ['1' => 'Mon', '2' => 'Tue', '3' => 'Wed', '4' => 'Thu', '5' => 'Fri', '6' => 'Sat', '7' => 'Sun'];
   /** Theme defaults mirror assets/css/app.css. Values equal to these are never stored, so the stylesheet palette applies. */
-  public const DEFAULTS = ['appearance.primary_color' => '#5b4cf5', 'appearance.sidebar_color' => '#0c0c0d', 'appearance.accent_1' => '#5b4cf5', 'appearance.accent_2' => '#12b5a0', 'appearance.accent_3' => '#f5a524', 'appearance.accent_4' => '#ff6f59', 'appearance.font_size' => '14', 'appearance.radius' => '22'];
+  public const DEFAULTS = ['appearance.primary_color' => '#0966f4', 'appearance.sidebar_color' => '#0c0c0d', 'appearance.accent_1' => '#0966f4', 'appearance.accent_2' => '#12b5a0', 'appearance.accent_3' => '#fe8a29', 'appearance.accent_4' => '#fe8a29', 'appearance.font_size' => '14', 'appearance.radius' => '22'];
   public const THEME_KEYS = ['appearance.primary_color', 'appearance.sidebar_color', 'appearance.accent_1', 'appearance.accent_2', 'appearance.accent_3', 'appearance.accent_4', 'appearance.font_size', 'appearance.radius'];
   /** Category key => [label, description, icon, colour]. */
   public const GROUPS = [
@@ -86,25 +86,25 @@ final class SettingsSchema {
     $g = static fn (string $k) => self::GROUPS[$k][0];
     [$pay, $reimb, $proj, $wr, $qt, $inv] = array_map('feature_on', ['payroll', 'reimbursements', 'projects', 'work_reports', 'quotations', 'invoices']);
     $tabs = [
-      'general' => ['General', 'globe', 'Region, formats, currency and your company identity.', $g('workspace'), 'sky', 'workspace', null],
-      'appearance' => ['Branding & appearance', 'palette', 'Company logo, colours, typography and theme.', $g('workspace'), 'pink', 'workspace', null],
-      'email' => ['Email', 'mail', 'Email provider, SMTP credentials and sender identity.', $g('workspace'), 'peach', 'workspace', null],
-      'notifications' => ['Email notifications', 'bell', 'Which notifications are also sent by email. All off by default.', $g('workspace'), 'sky', 'workspace', null],
+      'general' => ['General', 'globe', 'Region, formats, currency and your company identity.', $g('workspace'), 'lav', 'workspace', null],
+      'appearance' => ['Branding & appearance', 'palette', 'Company logo, colours, typography and theme.', $g('workspace'), 'peach', 'workspace', null],
+      'email' => ['Email', 'mail', 'Email provider, SMTP credentials and sender identity.', $g('workspace'), 'lav', 'workspace', null],
+      'notifications' => ['Email notifications', 'bell', 'Which notifications are also sent by email. All off by default.', $g('workspace'), 'peach', 'workspace', null],
       'users' => ['Users & security', 'shield', 'Password policy, sessions and sign-in protection.', $g('workspace'), 'lav', 'workspace', null],
-      'features' => ['Features', 'puzzle', 'Which bundles and features are switched on.', $g('workspace'), 'mint', 'workspace', null],
-      'ai' => ['AI assistant', 'sparkles', 'Goraiya chat assistant, AI models, budgets and privacy.', $g('workspace'), 'pink', 'workspace', null],
-      'employees' => [feature_on('employees') ? 'Employees & schedule' : 'Work schedule', 'id-card', 'Company default working hours and weekly off days.', $g('people'), 'mint', 'people', 'people'],
-      'leave' => ['Leave & holidays', 'umbrella', 'Leave types and policies, monthly accrual, hour shortage cover and holidays.', $g('people'), 'sky', 'people', 'people'],
-      'attendance' => ['Attendance & time tracking', 'timer', 'Desktop tracker, idle detection, screenshots and app downloads.', $g('people'), 'lemon', 'people', 'people'],
-      'payroll' => [$pay && $reimb ? 'Payroll & reimbursements' : ($pay ? 'Payroll' : 'Reimbursements'), $pay ? 'wallet' : 'receipt', $pay ? 'Automatic monthly draft and payslip footer note.' : 'How expense claims are submitted and approved.', $g('people'), 'pink', 'people', 'people'],
+      'features' => ['Features', 'puzzle', 'Which bundles and features are switched on.', $g('workspace'), 'peach', 'workspace', null],
+      'ai' => ['AI assistant', 'sparkles', 'Goraiya chat assistant, AI models, budgets and privacy.', $g('workspace'), 'lav', 'workspace', null],
+      'employees' => [feature_on('employees') ? 'Employees & schedule' : 'Work schedule', 'id-card', 'Company default working hours and weekly off days.', $g('people'), 'lav', 'people', 'people'],
+      'leave' => ['Leave & holidays', 'umbrella', 'Leave types and policies, monthly accrual, hour shortage cover and holidays.', $g('people'), 'peach', 'people', 'people'],
+      'attendance' => ['Attendance & time tracking', 'timer', 'Desktop tracker, idle detection, screenshots and app downloads.', $g('people'), 'lav', 'people', 'people'],
+      'payroll' => [$pay && $reimb ? 'Payroll & reimbursements' : ($pay ? 'Payroll' : 'Reimbursements'), $pay ? 'wallet' : 'receipt', $pay ? 'Automatic monthly draft and payslip footer note.' : 'How expense claims are submitted and approved.', $g('people'), 'peach', 'people', 'people'],
       'projects' => [$proj ? 'Projects & tasks' : 'Work reports', $proj ? 'kanban' : 'clipboard', $proj && $wr ? 'Reminders and defaults for projects and work reports.' : ($proj ? 'Reminders and defaults for projects and tasks.' : 'How daily and weekly work reports are reviewed.'), $g('work'), 'lav', 'work', 'work'],
-      'invoicing' => [$qt && $inv ? 'Quotations & invoicing' : ($inv ? 'Invoicing' : 'Quotations'), $inv ? 'receipt' : 'file-text', $inv ? 'Document numbering, tax, payment terms and reminders.' : 'Quotation numbering, tax and default terms.', $g('clients'), 'peach', 'clients', 'clients'],
-      'meetings' => ['Meeting notes', 'message', 'Notes inbox, notetaker senders, AI summaries and transcript retention.', $g('clients'), 'lav', 'clients', 'clients'],
-      'overview' => ['System health', 'activity', 'Health of your installation at a glance.', $g('system'), 'mint', 'system', null],
-      'retention' => ['Storage & data retention', 'database', 'Disk usage, upload limits and how long logs and activity data are kept.', $g('system'), 'lav', 'system', null],
-      'demo' => ['Demo data', 'layers', 'Load a realistic sample agency to explore, then remove it.', $g('system'), 'sky', 'system', null],
-      'backups' => ['Backups', 'cloud', 'Automatic database and file backups.', $g('system'), 'mint', 'system', null],
-      'cron' => ['Cron & scheduler', 'clock', 'Background jobs, reminders and the mail queue.', $g('system'), 'lemon', 'system', null],
+      'invoicing' => [$qt && $inv ? 'Quotations & invoicing' : ($inv ? 'Invoicing' : 'Quotations'), $inv ? 'receipt' : 'file-text', $inv ? 'Document numbering, tax, payment terms and reminders.' : 'Quotation numbering, tax and default terms.', $g('clients'), 'lav', 'clients', 'clients'],
+      'meetings' => ['Meeting notes', 'message', 'Notes inbox, notetaker senders, AI summaries and transcript retention.', $g('clients'), 'peach', 'clients', 'clients'],
+      'overview' => ['System health', 'activity', 'Health of your installation at a glance.', $g('system'), 'lav', 'system', null],
+      'retention' => ['Storage & data retention', 'database', 'Disk usage, upload limits and how long logs and activity data are kept.', $g('system'), 'peach', 'system', null],
+      'demo' => ['Demo data', 'layers', 'Load a realistic sample agency to explore, then remove it.', $g('system'), 'lav', 'system', null],
+      'backups' => ['Backups', 'cloud', 'Automatic database and file backups.', $g('system'), 'peach', 'system', null],
+      'cron' => ['Cron & scheduler', 'clock', 'Background jobs, reminders and the mail queue.', $g('system'), 'lav', 'system', null],
       'updates' => ['Updates', 'refresh', 'Update source, channel and access token.', $g('system'), 'peach', 'system', null],];
     return array_filter($tabs, static fn ($k) => self::tabOn($k), ARRAY_FILTER_USE_KEY); }
 
@@ -158,10 +158,10 @@ final class SettingsSchema {
       'appearance' => [
         ['key' => 'appearance.primary_color', 'label' => 'Primary', 'type' => 'color', 'section' => 'Colours', 'var' => '--primary', 'hint' => 'Buttons, links, focus rings.'],
         ['key' => 'appearance.sidebar_color', 'label' => 'Sidebar', 'type' => 'color', 'var' => '--sidebar', 'hint' => 'Keep it dark for contrast.'],
-        ['key' => 'appearance.accent_1', 'label' => 'Accent: indigo', 'type' => 'color', 'var' => '--lav'],
-        ['key' => 'appearance.accent_2', 'label' => 'Accent: teal', 'type' => 'color', 'var' => '--mint'],
-        ['key' => 'appearance.accent_3', 'label' => 'Accent: amber', 'type' => 'color', 'var' => '--lemon'],
-        ['key' => 'appearance.accent_4', 'label' => 'Accent: coral', 'type' => 'color', 'var' => '--peach'],
+        ['key' => 'appearance.accent_1', 'label' => 'Accent: blue', 'type' => 'color', 'var' => '--lav'],
+        ['key' => 'appearance.accent_2', 'label' => 'Done and paid: green', 'type' => 'color', 'var' => '--mint'],
+        ['key' => 'appearance.accent_3', 'label' => 'Highlights: orange', 'type' => 'color', 'var' => '--lemon'],
+        ['key' => 'appearance.accent_4', 'label' => 'Accent: orange', 'type' => 'color', 'var' => '--peach'],
         ['key' => 'appearance.font_family', 'label' => 'Font family', 'type' => 'select', 'rules' => 'required', 'options' => self::FONTS, 'section' => 'Typography & shape', 'preview' => 'font', 'default' => 'Plus Jakarta Sans'],
         ['key' => 'appearance.default_theme', 'label' => 'Default theme', 'type' => 'select', 'rules' => 'required', 'options' => ['system' => 'Follow device', 'light' => 'Light', 'dark' => 'Dark'], 'hint' => 'Users can override this from the top bar.', 'default' => 'system'],
         $num('appearance.font_size', 'Base font size', 12, 18, '', ['type' => 'range', 'var' => '--fs', 'unit' => 'px']),
@@ -314,7 +314,7 @@ final class SettingsSchema {
           $out[$k] = implode(',', $d); break;
         case 'color':
           $v = is_string($raw) ? strtolower(trim($raw)) : '';
-          if (!preg_match('/^#[0-9a-f]{6}$/', $v)) { $errors[$k] = $f['label'].' must be a hex colour like #5b4cf5.'; break; }
+          if (!preg_match('/^#[0-9a-f]{6}$/', $v)) { $errors[$k] = $f['label'].' must be a hex colour like #0966f4.'; break; }
           $out[$k] = $v; break;
         case 'secret':
           if (!empty($clear[$k])) { $out[$k] = null; break; }

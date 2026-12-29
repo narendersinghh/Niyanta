@@ -14,7 +14,7 @@ final class DocPdf {
   /** Can the text be printed as a PDF? See RichPdf::check(). */
   public static function check(string $title, string $html, string $about = ''): array { return RichPdf::check($title.' '.$about.' '.company_name().' '.Html::text($html)); }
 
-  private static function brand(): string { $c = (string) (setting('appearance.primary_color') ?: setting('branding.primary_color', '#5B4CF5')); return preg_match('/^#[0-9a-f]{6}$/i', $c) ? $c : '#5B4CF5'; }
+  private static function brand(): string { $c = (string) (setting('appearance.primary_color') ?: setting('branding.primary_color', '#0966F4')); return preg_match('/^#[0-9a-f]{6}$/i', $c) ? $c : '#0966F4'; }
 
   /** Everything that is printed around the text. $v: version number, 0 = draft. */
   private static function options(array $d, int $v, ?string $at): array {

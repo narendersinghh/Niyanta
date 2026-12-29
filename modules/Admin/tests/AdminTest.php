@@ -34,7 +34,7 @@ return [
     assert_true($v['appearance.radius'] === null && $v['appearance.font_size'] === null, 'default size/radius become null');
     assert_eq('#123456', $v['appearance.accent_4'], 'override kept');
     act_as($GLOBALS['ADMIN_ID']);
-    Settings::setMany(['appearance.primary_color' => '#5b4cf5', 'appearance.accent_1' => '#abcdef']);
+    Settings::setMany(['appearance.primary_color' => '#0966f4', 'appearance.accent_1' => '#abcdef']);
     assert_eq(302, http('POST', '/admin/settings/appearance/reset')->status(), 'reset theme');
     assert_true(Settings::get('appearance.primary_color') === null && Settings::get('appearance.accent_1') === null, 'theme overrides removed'); },
   'settings pages render for super admin' => function () {

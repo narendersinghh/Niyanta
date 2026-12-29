@@ -10,7 +10,7 @@ use Modules\Projects\Services\ProjectAccess as PA;
  * and notes stay out of the AI assistant, MCP and (title or text) the activity log.
  */
 final class Notes {
-  public const COLORS = ['' => 'No colour', 'lemon' => 'Yellow', 'mint' => 'Green', 'sky' => 'Blue', 'lav' => 'Purple', 'pink' => 'Pink', 'peach' => 'Coral'];
+  public const COLORS = ['' => 'No colour', 'lav' => 'Blue', 'peach' => 'Orange', 'mint' => 'Green'];
   public const VIEWS = ['all' => ['All', 'file-text'], 'pinned' => ['Pinned', 'pin'], 'with_me' => ['Shared with me', 'users'], 'by_me' => ['Shared by me', 'send'], 'archived' => ['Archived', 'package'], 'trash' => ['Trash', 'trash']];
   public const PER = 40;
   public const TRASH_DAYS = 30;

@@ -10,7 +10,7 @@ use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
  */
 final class Todos {
   public const PRIORITIES = ['low' => 'Low', 'medium' => 'Medium', 'high' => 'High', 'urgent' => 'Urgent'];
-  public const PRIO_PILL = ['urgent' => 'red', 'high' => 'peach', 'medium' => 'lemon', 'low' => 'sky'];
+  public const PRIO_PILL = ['urgent' => 'red', 'high' => 'peach', 'medium' => 'sky', 'low' => 'gray'];
   /** Status in the task form: open to-dos keep the chosen stage (todos.stage), Done completes it. Same keys as project task statuses. */
   public const STAGES = ['todo' => 'To do', 'in_progress' => 'In progress', 'review' => 'In review'];
   /** ORDER BY fragment for priority (alias t). */

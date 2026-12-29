@@ -277,7 +277,7 @@ final class LeaveController extends Controller {
   public function types(): Response {
     $types = DB::all('SELECT t.*, (SELECT COUNT(*) FROM leave_requests r WHERE r.leave_type_id=t.id) AS uses, (SELECT COUNT(*) FROM employee_leave_quotas q WHERE q.leave_type_id=t.id) AS overrides FROM leave_types t ORDER BY t.active DESC, t.code=? DESC, t.paid DESC, t.id', [LeaveService::OPTIONAL_CODE]);
     $oh = LeaveService::optionalType();
-    return $this->base('types', ['title' => 'Leave types', 'types' => $types, 'colors' => self::COLORS, 'optional' => $oh, 'cutoff' => LeaveService::accrualCutoff(), 'shortageOn' => Settings::bool('hr.leave.shortage_cover', true), 'ohDefault' => (float) Settings::get('hr.optional_holidays_default', $oh['annual_quota'] ?? 15),
+    return $this->base('types', ['title' => 'Leave types', 'types' => $types, 'colors' => ['lav', 'peach', 'mint', 'gray'], 'optional' => $oh, 'cutoff' => LeaveService::accrualCutoff(), 'shortageOn' => Settings::bool('hr.leave.shortage_cover', true), 'ohDefault' => (float) Settings::get('hr.optional_holidays_default', $oh['annual_quota'] ?? 15),
       'optionalDays' => (int) DB::value('SELECT COUNT(*) FROM holidays WHERE optional=1 AND holiday_date BETWEEN ? AND ?', [date('Y-01-01'), date('Y-12-31')])]); }
 
   /** HR setting hr.optional_holidays_default: yearly optional-holiday pool; keeps the OH leave type quota in sync. */

@@ -13,8 +13,8 @@ return [
     'attendance.screenshots.view' => ['label' => 'View monitoring screenshots of team', 'roles' => []],
   ],
   'nav' => [
-    ['label' => 'Time & Attendance', 'icon' => 'timer', 'color' => '#F5A524', 'url' => '/time', 'also' => ['/timesheets', '/attendance'], 'perm' => 'attendance.track', 'section' => 'main', 'order' => 3],
-    ['label' => 'Time & Attendance', 'icon' => 'timer', 'color' => '#F5A524', 'url' => '/attendance/team', 'also' => ['/timesheets', '/time'], 'perm' => 'attendance.view_all', 'hide_if' => 'attendance.track', 'section' => 'main', 'order' => 3],
+    ['label' => 'Time & Attendance', 'icon' => 'timer', 'color' => '#FE8A29', 'url' => '/time', 'also' => ['/timesheets', '/attendance'], 'perm' => 'attendance.track', 'section' => 'main', 'order' => 3],
+    ['label' => 'Time & Attendance', 'icon' => 'timer', 'color' => '#FE8A29', 'url' => '/attendance/team', 'also' => ['/timesheets', '/time'], 'perm' => 'attendance.view_all', 'hide_if' => 'attendance.track', 'section' => 'main', 'order' => 3],
   ],
   'settings_view' => 'attendance::settings',
   'routes' => function (Core\Router $r): void {

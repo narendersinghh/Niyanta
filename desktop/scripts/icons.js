@@ -18,7 +18,7 @@ const jobs = [
   ...[16, 24, 32, 48, 64, 128, 256, 512].map(n => [`build/icons/${n}x${n}.png`, logo, n]),
   ['src/renderer/icon.png', logo, 256],
   ['build/tray/tray.png', logo, 32], ['build/tray/tray@2x.png', logo, 64],
-  ['build/tray/tray-active.png', dot('#12B5A0'), 32], ['build/tray/tray-paused.png', dot('#F5A524'), 32], ['build/tray/tray-offline.png', dot('#9896B5'), 32],
+  ['build/tray/tray-active.png', dot('#12B5A0'), 32], ['build/tray/tray-paused.png', dot('#FE8A29'), 32], ['build/tray/tray-offline.png', dot('#A3A3A8'), 32],
   ['build/tray/trayTemplate.png', template, 16], ['build/tray/trayTemplate@2x.png', template, 32]
 ];
 

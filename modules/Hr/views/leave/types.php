@@ -13,7 +13,7 @@ $typeDialog = static function (string $dlg, string $title, string $sub, string $
   $sec = static fn (string $ic, string $tone, string $h, string $p, string $hid = '') => '<header class="lv-sh"><span class="lv-si '.$tone.'">'.icon($ic, 'sm').'</span><div><h4 id="'.e($hid).'">'.e($h).'</h4><p>'.e($p).'</p></div></header>';
   $tog = static fn (string $name, bool $on, string $label, string $help, string $attr = '') => '<label class="lv-tog"><input type="checkbox" name="'.$name.'" value="1"'.$attr.($on ? ' checked' : '').'><span class="lv-sw" aria-hidden="true"></span><span class="lv-tt"><b>'.e($label).'</b><small>'.e($help).'</small></span></label>';
   $unit = static fn (string $input, string $u) => '<div class="lv-unit">'.$input.'<span aria-hidden="true">'.e($u).'</span></div>';
-  $colorNames = ['lav' => 'Lavender'];
+  $colorNames = ['lav' => 'Blue', 'peach' => 'Orange', 'mint' => 'Green', 'gray' => 'Grey']; $near = ['sky' => 'lav', 'lemon' => 'peach', 'pink' => 'peach'];
   $allow = ['yearly' => ['Yearly quota', 'Given on 1 January'], 'monthly' => ['Monthly accrual', 'Credited on the 1st'], 'none' => ['No allowance', 'HR adds days by hand']];
   $allowed = (string) $v('allowance', 'yearly');
   ob_start(); ?>
@@ -26,7 +26,7 @@ $typeDialog = static function (string $dlg, string $title, string $sub, string $
           <div class="field"><label for="<?= $id('name') ?>">Name *</label><input id="<?= $id('name') ?>" type="text" name="name" maxlength="100" value="<?= e($v('name')) ?>" placeholder="e.g. Paid Leave" required><?= $err('name') ?></div>
           <div class="field"><label for="<?= $id('code') ?>">Code *</label><input id="<?= $id('code') ?>" type="text" name="code" maxlength="20" value="<?= e($v('code')) ?>" class="mono" placeholder="e.g. PL" required<?= $isOh ? ' readonly' : '' ?>><div class="hint"><?= $isOh ? 'The OH code powers optional festival days and cannot change.' : 'Short label on calendars, letters and numbers only.' ?></div><?= $err('code') ?></div>
           <div class="field full"><label for="<?= $id('description') ?>">Description</label><input id="<?= $id('description') ?>" type="text" name="description" maxlength="255" value="<?= e($v('description')) ?>" placeholder="Shown to employees when they pick this type"></div>
-          <fieldset class="field full lv-colors"><legend>Colour</legend><div class="lv-swatches"><?php foreach ($colors as $col): ?><label class="hr-c-<?= e($col) ?>" title="<?= e($colorNames[$col] ?? ucfirst($col)) ?>"><input type="radio" name="color" value="<?= e($col) ?>"<?= checked($col === $v('color', 'mint')) ?>><span aria-hidden="true"></span><span class="sr"><?= e($colorNames[$col] ?? ucfirst($col)) ?></span></label><?php endforeach ?></div></fieldset>
+          <fieldset class="field full lv-colors"><legend>Colour</legend><div class="lv-swatches"><?php foreach ($colors as $col): ?><label class="hr-c-<?= e($col) ?>" title="<?= e($colorNames[$col] ?? ucfirst($col)) ?>"><input type="radio" name="color" value="<?= e($col) ?>"<?= checked($col === ($near[$v('color', 'mint')] ?? $v('color', 'mint'))) ?>><span aria-hidden="true"></span><span class="sr"><?= e($colorNames[$col] ?? ucfirst($col)) ?></span></label><?php endforeach ?></div></fieldset>
           <?= $tog('paid', (bool) $c('paid', 1), 'Paid leave', 'Uses a balance; pay is not cut.', ' data-lv-paid') ?>
           <?= $tog('active', (bool) $c('active', 1), 'Active', 'Employees can pick it in new requests.') ?>
         </div></section>

@@ -18,8 +18,8 @@ return [
   ],
   'nav' => [
     ['label' => 'My Tasks', 'icon' => 'check-square', 'color' => '#12B5A0', 'url' => '/tasks', 'perm' => 'projects.view', 'hide_if' => 'todos.use', 'section' => 'main', 'order' => 2],
-    ['label' => 'Projects', 'icon' => 'folder', 'color' => '#7C5CFF', 'url' => '/projects', 'perm' => 'projects.view', 'section' => 'work', 'order' => 1],
-    ['label' => 'Work Reports', 'icon' => 'clipboard', 'color' => '#F0508A', 'url' => '/work-reports', 'perm' => ['projects.reports.submit', 'projects.reports.approve'], 'section' => 'work', 'order' => 4],
+    ['label' => 'Projects', 'icon' => 'folder', 'color' => '#0966F4', 'url' => '/projects', 'perm' => 'projects.view', 'section' => 'work', 'order' => 1],
+    ['label' => 'Work Reports', 'icon' => 'clipboard', 'color' => '#FE8A29', 'url' => '/work-reports', 'perm' => ['projects.reports.submit', 'projects.reports.approve'], 'section' => 'work', 'order' => 4],
   ],
   'routes' => function (Core\Router $r): void {
     $view = ['projects.view', 'projects.view_all'];

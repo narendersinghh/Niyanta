@@ -1,6 +1,6 @@
 /* Tasks & routines (modules/Todos) */
 .td .ac-lav,.td.ac-lav{--ac:var(--lav);--ac-s:var(--lav-s);--ac-d:var(--lav-d)}
-.td .ac-mint{--ac:var(--mint);--ac-s:var(--mint-s);--ac-d:var(--mint-d)}
+.td .ac-mint{--ac:var(--lav);--ac-s:var(--lav-s);--ac-d:var(--lav-d)}
 .td .ac-lemon{--ac:var(--lemon);--ac-s:var(--lemon-s);--ac-d:var(--lemon-d)}
 .td .ac-peach{--ac:var(--peach);--ac-s:var(--peach-s);--ac-d:var(--peach-d)}
 .td .ac-sky{--ac:var(--sky);--ac-s:var(--sky-s);--ac-d:var(--sky-d)}

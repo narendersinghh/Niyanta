@@ -14,7 +14,7 @@ $connect = $offer ? '<a class="btn sm soft" href="'.e(url('/meetings/google/conn
   <div class="card-head"><div class="flex"><span class="mp-ic"><?= icon('calendar', 'sm') ?></span><h3 id="mp-w-t">Upcoming meetings</h3></div><div class="flex"><?= $connect ?><a class="btn icon sm ghost" href="<?= e(url($listUrl)) ?>" title="All upcoming meetings" aria-label="All upcoming meetings"><?= icon('arrow-right', 'sm') ?></a></div></div>
   <div class="mp-w-grid<?= $next && $rows ? '' : ' one' ?>">
   <?php if ($next): $mineOrg = (int) ($next['user_id'] ?? 0) === $uid; $live = Upcoming::live($next); $team = array_slice($people, 0, 5); ?>
-    <div class="mp-hero<?= $live ? ' live' : '' ?>">
+    <div class="mp-hero glow-cool<?= $live ? ' live' : '' ?>">
       <div class="mp-hero-top"><span class="mp-rel" data-mp-rel<?= Upcoming::clock($next) ?>><?= e(Upcoming::rel($next)) ?></span><span class="mp-tag"><?= !empty($next['google']) ? 'Google Calendar' : ($mineOrg ? 'You organise' : 'Invited'.($next['owner_name'] ? ' by '.e($next['owner_name']) : '')) ?></span></div>
       <h4 class="mp-hero-t"><a<?= $href($next) ?>><?= e($next['title']) ?></a></h4>
       <p class="mp-hero-m"><span><?= icon('clock', 'sm') ?> <?= e($day($next['occurred_at'])) ?>, <?= e($time($next)) ?></span><?php if (empty($next['google'])): ?><span><?= icon($next['client_id'] ? 'briefcase' : 'users', 'sm') ?> <?= e(Schedule::where($next)) ?></span><?php elseif ($next['owner_name'] !== ''): ?><span><?= icon('user', 'sm') ?> <?= e($next['owner_name']) ?></span><?php endif ?></p>

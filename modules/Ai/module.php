@@ -9,7 +9,7 @@ return [
     'ai.usage.view' => ['label' => 'View AI usage & costs', 'roles' => []],
   ],
   'nav' => [
-    ['label' => 'AI Usage', 'icon' => 'cpu', 'color' => '#F0508A', 'url' => '/ai/usage', 'perm' => 'ai.usage.view', 'feature' => 'ai', 'section' => 'system', 'order' => 6],
+    ['label' => 'AI Usage', 'icon' => 'cpu', 'color' => '#FE8A29', 'url' => '/ai/usage', 'perm' => 'ai.usage.view', 'feature' => 'ai', 'section' => 'system', 'order' => 6],
   ],
   'routes' => function (Core\Router $r): void {
     $sa = ['perm' => '__super_admin'];

@@ -68,7 +68,7 @@ $sec = static fn (string $ic, string $color, string $title, string $help) => '<d
       <section class="card">
         <h4>Colour</h4>
         <p class="xs muted">Used for the project card, board and dashboard.</p>
-        <div class="swatches"><?php foreach (PS::COLORS as $c): ?><label class="swatch ac-<?= e($c) ?>" title="<?= e(ucfirst($c)) ?>"><input type="radio" name="color" value="<?= e($c) ?>"<?= checked($v('color') === $c) ?> aria-label="<?= e(ucfirst($c)) ?>"><span><?= icon('check', 'sm') ?></span></label><?php endforeach ?></div>
+        <div class="swatches"><?php foreach (PS::SWATCHES as $c => $cn): ?><label class="swatch ac-<?= e($c) ?>" title="<?= e($cn) ?>"><input type="radio" name="color" value="<?= e($c) ?>"<?= checked(PS::swatch($v('color')) === $c) ?> aria-label="<?= e($cn) ?>"><span><?= icon('check', 'sm') ?></span></label><?php endforeach ?></div>
       </section>
       <section class="card side-tip">
         <?= illus('kanban-board') ?>

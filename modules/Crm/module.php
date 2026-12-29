@@ -18,10 +18,10 @@ return [
     'crm.reports.view' => ['label' => 'View client & project financial reports', 'roles' => ['manager']],
   ],
   'nav' => [
-    ['label' => 'Clients', 'icon' => 'briefcase', 'color' => '#FF6F59', 'url' => '/clients', 'perm' => 'crm.clients.view', 'section' => 'clients', 'order' => 1],
-    ['label' => 'Quotations', 'icon' => 'file-text', 'color' => '#F5A524', 'url' => '/quotations', 'perm' => 'crm.quotations.view', 'section' => 'clients', 'order' => 2],
+    ['label' => 'Clients', 'icon' => 'briefcase', 'color' => '#FE8A29', 'url' => '/clients', 'perm' => 'crm.clients.view', 'section' => 'clients', 'order' => 1],
+    ['label' => 'Quotations', 'icon' => 'file-text', 'color' => '#FE8A29', 'url' => '/quotations', 'perm' => 'crm.quotations.view', 'section' => 'clients', 'order' => 2],
     ['label' => 'Invoices', 'icon' => 'receipt', 'color' => '#12B5A0', 'url' => '/invoices', 'perm' => 'crm.finance.view', 'section' => 'clients', 'order' => 3],
-    ['label' => 'Financial Reports', 'icon' => 'chart', 'color' => '#2E9BF6', 'url' => '/crm/reports', 'perm' => 'crm.reports.view', 'feature' => 'invoices', 'section' => 'clients', 'order' => 4],
+    ['label' => 'Financial Reports', 'icon' => 'chart', 'color' => '#0966F4', 'url' => '/crm/reports', 'perm' => 'crm.reports.view', 'feature' => 'invoices', 'section' => 'clients', 'order' => 4],
   ],
   'routes' => function (Core\Router $r): void {
     $v = 'crm.clients.view'; $m = 'crm.clients.manage'; $fv = 'crm.finance.view'; $fm = 'crm.finance.manage';
