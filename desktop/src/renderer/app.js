@@ -13,6 +13,9 @@
   const { hms, hm, mmss } = S;
   let ui = null;
   let noticeShown = 0;
+  const N = window.NyNotices;
+  let noteOpen = null;  /* the message whose Details popup is open */
+  const notes = {};     /* the messages on screen with details, by their place */
   let pickerKey = '';
   let modalKind = null;
   let modalKey = '';
@@ -73,16 +76,22 @@
     $('si-browser-label').textContent = working ? 'Connecting...' : 'Sign in with your browser';
     const msg = cn.message || (!pwOpen && ui.error ? { text: ui.error, kind: 'error' } : null);
     show('si-cn-msg', !!msg);
-    $('si-cn-msg').className = 'alert ' + (msg && msg.kind === 'info' ? 'info' : 'error') + (msg ? '' : ' hide');
-    $('si-cn-text').textContent = msg ? msg.text : '';
+    signinNote('si-cn-msg', 'si-cn-text', 'signin', msg);
     show('si-retry', !!(cn.message && cn.retry));
     show('si-form', pwOpen);
     $('si-pw-toggle').setAttribute('aria-expanded', String(pwOpen));
     $('si-pw-toggle').textContent = pwOpen ? 'Hide email and password' : 'Use email and password instead';
     $('si-submit').disabled = ui.busy || working;
     $('si-submit').textContent = ui.busy && !working ? 'Signing in...' : 'Sign in';
-    $('si-error').textContent = pwOpen && ui.error ? ui.error : '';
-    $('si-error').classList.toggle('hide', !(pwOpen && ui.error)); }
+    signinNote('si-error', 'si-error-text', 'password', pwOpen && ui.error ? { text: ui.error, kind: 'error' } : null); }
+
+  /** A message on the sign-in screen: colour and icon by kind, the short text and Details. */
+  function signinNote(box, text, key, msg) {
+    const n = msg ? N.describe(msg.text, msg.kind, { signin: true }) : null, el = $(box);
+    el.className = 'alert ' + (n ? n.kind : 'hide');
+    if (!n) { setHtml(text, ''); return; }
+    el.querySelector('use').setAttribute('href', '#i-' + KIND_ICON[n.kind]);
+    setHtml(text, noteText(key, n)); }
 
   function renderTracker() {
     const st = ui.state || { state: 'not_started', totals: {}, day: {} };
@@ -109,7 +118,7 @@
     renderMonitoring();
     const sync = $('sync');
     sync.classList.toggle('off', !!ui.offline); sync.classList.toggle('busy', !ui.offline && !!ui.pending);
-    $('sync-text').textContent = `v${ui.version} · ` + (ui.offline ? `${ui.noServer ? 'Workspace not reachable' : 'Offline'}, ${ui.pending} waiting to sync` : (ui.pending ? `Syncing ${ui.pending}...` : 'All changes synced')); }
+    $('sync-text').textContent = `v${ui.version} · ` + (ui.offline ? `Offline, ${ui.pending} waiting` : (ui.pending ? `Syncing ${ui.pending}...` : 'All changes synced')); }
 
   /** How much offline time the workspace counts: no internet (settings.offline_minutes) or the workspace not answering (server_down_minutes). */
   function offlineNote() {
@@ -201,6 +210,11 @@
 
   /** The x that closes a notice (main.js tracker:dismiss, ids in guard.DISMISS_IDS). */
   const closeX = id => `<button class="x-btn" type="button" data-close="${id}" aria-label="Dismiss" title="Dismiss">${icon('x', 'sm')}</button>`;
+  const KIND_ICON = { info: 'info', warn: 'warn', error: 'error' };
+  /** Short text of a message plus its Details link (popup); keeps the message for the popup under `key`. */
+  function noteText(key, n) { notes[key] = n; return `${esc(n.title)}${N.more(n) ? ` <button class="more" type="button" data-more="${key}">Details</button>` : ''}`; }
+  /** One message: icon and colour by kind (blue notice, orange warning, red error), one short line, Details. */
+  function note(key, n, actions = '', id = null) { return banner(n.kind, `${icon(KIND_ICON[n.kind], 'sm')}<span>${noteText(key, n)}</span>`, actions, id); }
   function banner(kind, html, actions = '', id = null) { return `<div class="alert ${kind}" role="status"><div class="grow">${html}</div>${actions}${id ? closeX(id) : ''}</div>`; }
   /** Banner with its buttons on a row below the text (pomodoro). */
   function stackBanner(kind, html, actions, id = null) { return `<div class="alert stack ${kind}" role="status"><div>${html}${id ? closeX(id) : ''}</div><div class="acts">${actions}</div></div>`; }
@@ -216,14 +230,18 @@
   function renderBanners(st) {
     const b = [];
     const dis = ui.dismissed || {};
-    if (ui.remote) b.push(stackBanner('info', `${icon('monitor', 'sm')} <span><b>Tracking on ${esc(ui.remote.device || 'another computer')}</b><br>Not recording activity or screenshots on this computer.</span>`, '<button class="btn" data-takeover>Track on this computer instead</button><button class="btn" data-remote-pause>Pause</button>'));
-    if (ui.notice && ui.notice.id !== noticeShown) b.push(banner(ui.notice.kind === 'error' ? 'error' : 'info', esc(ui.notice.text), ui.notice.action === 'meeting-on' ? `<button class="btn" data-meeting-on="${ui.notice.id}">Turn back on</button>` : '', 'notice'));
+    if (ui.remote) b.push(stackBanner('info', `${icon('monitor', 'sm')} <span><b>Tracking on ${esc(ui.remote.device || 'another computer')}</b><br>This computer is not recording.</span>`, '<button class="btn" data-takeover>Track on this computer instead</button><button class="btn" data-remote-pause>Pause</button>'));
+    if (ui.notice && ui.notice.id !== noticeShown) b.push(note('notice', N.describe(ui.notice.text, ui.notice.kind), ui.notice.action === 'meeting-on' ? `<button class="btn" data-meeting-on="${ui.notice.id}">Turn back on</button>` : '', 'notice'));
     b.push(...pomodoroBanners(st));
-    if (ui.idlePause && ui.idlePause.back && !ui.idlePause.dismissed && st.state === 'paused') b.push(banner('info', `${icon('coffee', 'sm')} Tracking paused after ${+ui.idlePause.minutes} min idle. Resume when you are back.`, '<button class="btn" data-resume>Resume</button>', 'idle'));
-    if (ui.offline && !dis.offline) b.push(banner('warn', `${icon('cloud-off', 'sm')} <span>${ui.noServer ? '<b>Your workspace is not answering</b> (the internet works). Retrying every minute; your actions are saved and sync automatically.' : '<b>Offline.</b> Your actions are saved and sync automatically.'} ${offlineNote()}${ui.netReason ? `<br><small>${esc(ui.netReason)}</small>` : ''}</span>`, '', 'offline'));
+    if (ui.idlePause && ui.idlePause.back && !ui.idlePause.dismissed && st.state === 'paused') b.push(banner('info', `${icon('coffee', 'sm')}<span>Paused after ${+ui.idlePause.minutes} min without activity</span>`, '<button class="btn" data-resume>Resume</button>', 'idle'));
+    if (ui.offline && !dis.offline) {
+      const net = ui.netReason ? N.describe(ui.netReason, 'warn') : { detail: [], steps: [], code: '' };
+      b.push(note('offline', { kind: 'warn', title: ui.noServer ? 'Workspace is not answering' : 'Offline, your work is saved', detail: [ui.noServer ? 'The internet works, but your workspace does not answer. Your work is saved on this computer, and the app tries again every minute.' : 'Your actions are saved on this computer and sent by themselves when the internet is back.', offlineNote(), ...(ui.noServer ? net.detail.slice(0, 1) : [])], steps: ui.noServer ? net.steps : [], code: net.code }, '', 'offline')); }
     const perm = ui.monitoring && ui.monitoring.permission;
-    if (ui.monitoring && ui.settings.screenshots_enabled && ui.consent && ui.consent.given && (perm === 'denied' || perm === 'reallow') && !dis.permission) b.push(banner(perm === 'reallow' ? 'warn' : 'error', perm === 'reallow' ? '<span>macOS needs you to allow Screen Recording again after the update. Choose <b>Allow</b> when macOS asks (then <b>Quit &amp; Reopen</b>).</span>' : '<span>Screenshots need the <b>Screen Recording</b> permission. Turn it on for Niyanta Tracker in System Settings.</span>', '<button class="btn" data-open="permissions">Open settings</button>', 'permission'));
-    if (ui.consent && ui.consent.needed && st.state === 'tracking' && !ui.remote && modalKind !== 'consent' && !dis.consent) b.push(banner('warn', 'Screen monitoring is on in your workspace. Please review the notice.', '<button class="btn" data-consent>Review</button>', 'consent'));
+    if (ui.monitoring && ui.settings.screenshots_enabled && ui.consent && ui.consent.given && (perm === 'denied' || perm === 'reallow') && !dis.permission) b.push(note('permission', perm === 'reallow'
+      ? { kind: 'warn', title: 'Allow screen recording again', detail: ['macOS asks for this permission again after an update. Your time is still tracked, only screenshots are missing.'], steps: ['Choose Allow when macOS asks.', 'Then choose Quit & Reopen.'] }
+      : { kind: 'warn', title: 'Screenshots are blocked on this Mac', detail: ['Your workspace uses screenshots, but macOS does not let the app take them. Your time is still tracked.'], steps: ['Choose Open settings.', 'Turn on Niyanta Tracker under Screen Recording.', 'Restart the app.'] }, '<button class="btn" data-open="permissions">Open settings</button>', 'permission'));
+    if (ui.consent && ui.consent.needed && st.state === 'tracking' && !ui.remote && modalKind !== 'consent' && !dis.consent) b.push(note('consent', { kind: 'warn', title: 'Please review the screen monitoring notice' }, '<button class="btn" data-consent>Review</button>', 'consent'));
     setHtml('banners', b.join('')); }
 
   /* A notice that appears while Settings is open (e.g. after Check for updates) would be hidden behind the drawer: close
@@ -266,12 +284,15 @@
       const label = { downloading: `Downloading${up.auto && up.mode !== 'deb' && !msi ? '' : ' the installer'}... ${+up.percent || 0}%`, verifying: 'Checking the download...', ready: msi ? 'Opening the installer. The app closes in a moment.' : 'Installing. The app restarts in a moment.', installing: msi ? 'Opening the installer. The app closes in a moment.' : 'Installing. The app restarts in a moment.' }[up.status];
       return card('info', head(`Updating to Niyanta Tracker ${v}`, up.auto ? 'Keep working. Tracking pauses for the restart and continues by itself.' : '') + `<div class="upd-bar" role="progressbar" aria-label="Update progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pc}"><span data-pc="${pc}"></span></div><small class="upd-label">${label}</small>`); }
     if (up.status === 'error') {
-      return card('error', head(`Niyanta Tracker ${v} is available`, esc(up.error || 'The automatic update did not work.')) + (up.mode === 'portable' ? '<p class="upd-p">Download the new zip from your workspace and extract it.</p>' : '<p class="upd-p">Get the new version in one step instead: it downloads inside the app (no browser) and opens the installer.</p>') + '<div class="acts"><button class="btn primary sm" data-download-installer>Download the new version</button>' + (up.auto ? '<button class="btn sm" data-install-update>Try again</button>' : '') + '</div>'); }
-    const notes = up.notes && up.notes.length ? `<ul class="upd-notes">${up.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
+      const n = N.describe(up.error || 'The automatic update did not work.', 'warn');
+      notes.update = { kind: 'warn', title: 'The automatic update did not work', detail: (n.detail.length ? n.detail : [n.title]).concat('Your current version keeps working and your time is safe.'), steps: up.mode === 'portable' ? ['Download the new zip from your workspace.', 'Extract it and use it instead of this folder.'] : ['Choose Download: it downloads inside the app and opens the installer.', 'Follow the installer to the end. It keeps your sign-in.'], code: n.code };
+      return card('warn', head(`Version ${v} was not installed`, 'The automatic update did not work. <button class="more" type="button" data-more="update">Details</button>') + '<div class="acts"><button class="btn primary sm" data-download-installer>Download</button>' + (up.auto ? '<button class="btn sm" data-install-update>Try again</button>' : '') + '</div>'); }
+    const list = up.notes && up.notes.length ? `<ul class="upd-notes">${up.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
     const sub = up.mode === 'portable' ? 'This is the portable version: get the new zip from your workspace, extract it and use it instead of this folder.'
       : up.mode === 'msi' ? 'Downloads the new MSI installer and opens it; the app closes so it can be replaced. Click through the installer, then tracking continues.'
       : up.auto ? (up.mode === 'deb' ? 'Downloads the new package and opens your software installer.' : 'One click: it downloads, installs and restarts. Tracking continues.') : 'Downloads the installer inside the app and opens it.';
-    return card('hot', head(`Niyanta Tracker ${v} is available`, `You have ${esc(up.current)}. ${sub}`) + notes + `<div class="acts">${up.auto ? '<button class="btn light" data-install-update>Update now</button>' : '<button class="btn light" data-download-installer>Download the new version</button>'}</div>`); }
+    notes.new = { kind: 'info', title: `Updating to version ${up.latest || ''}`, detail: [sub, 'Your sign-in and your tracked time stay as they are.'], steps: [] };
+    return card('hot', head(`Version ${v} is available`, `You have ${esc(up.current)}. <button class="more" type="button" data-more="new">Details</button>`) + list + `<div class="acts">${up.auto ? '<button class="btn light" data-install-update>Update now</button>' : '<button class="btn light" data-download-installer>Download the new version</button>'}</div>`); }
 
   /** One quiet line about screen monitoring (screenshots themselves are never shown in the app) and the last activity level. */
   function renderMonitoring() {
@@ -354,6 +375,7 @@
     if (ui.quitSync) return 'sync';
     if (uninstallAsk) return 'uninstall-ask';
     if (ui.connect && ui.connect.phase === 'confirm') return 'connect';
+    if (noteOpen) return 'note';
     if (ui.screen !== 'tracker') return null;
     if (remoteAsk && !(remoteAsk.kind === 'pause' && !ui.remote)) return 'remote';
     if (ui.consent && ui.consent.needed && (modalKind === 'consent' || (ui.state && ui.state.state === 'tracking' && !ui.remote && !consentLater))) return 'consent';
@@ -367,7 +389,7 @@
     $('modal').classList.toggle('hide', !kind);
     if (!kind) { modalKey = ''; if (was && modalReturn && document.contains(modalReturn)) modalReturn.focus(); modalReturn = null; return; }
     if (!was) modalReturn = document.activeElement;
-    const key = kind + '|' + (kind === 'remote' ? remoteAsk.kind + '|' + remoteAsk.device : kind === 'update' ? ui.update.latest : kind === 'connect' ? ui.connect.host + '|' + ui.connect.switching : kind === 'uninstall' ? (ui.uninstall.step || '') + '|' + (ui.uninstall.error || '') : '');
+    const key = kind + '|' + (kind === 'note' ? noteOpen.title : kind === 'remote' ? remoteAsk.kind + '|' + remoteAsk.device : kind === 'update' ? ui.update.latest : kind === 'connect' ? ui.connect.host + '|' + ui.connect.switching : kind === 'uninstall' ? (ui.uninstall.step || '') + '|' + (ui.uninstall.error || '') : '');
     const fresh = key !== modalKey;
     modalKey = key;
     if (kind === 'sync') { renderSync(fresh); return; }
@@ -389,6 +411,13 @@
       $('m-actions').innerHTML = u.error ? '<button class="btn primary" data-uninstall="ok">OK</button>' : '';
       setTimeout(() => { const b = $('m-actions').querySelector('button'); if (b) b.focus(); }, 0);
       return; }
+    if (kind === 'note') {
+      const n = noteOpen;
+      $('m-art').innerHTML = `<div class="bubble ${n.kind}">${icon(KIND_ICON[n.kind])}</div>`;
+      $('m-title').textContent = n.title;
+      $('m-body').className = 'm-body long';
+      $('m-body').innerHTML = (n.detail || []).map(x => `<p>${esc(x)}</p>`).join('') + (n.steps && n.steps.length ? `<p><b>What to do</b></p><ol>${n.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '') + (n.code ? `<p class="note">Error code: ${esc(n.code)}</p>` : '');
+      $('m-actions').innerHTML = (n.code ? `<button class="btn ghost" data-copy-text="${esc(n.title + ' (' + n.code + ')')}">Copy error</button>` : '') + '<button class="btn primary" data-note-ok>OK</button>'; }
     if (kind === 'remote') {
       const dev = esc(remoteAsk.device || 'another computer');
       const pause = remoteAsk.kind === 'pause';
@@ -423,7 +452,7 @@
         : up.auto ? 'Update now downloads and installs it, then the app restarts by itself. Your tracking continues where you left off.' : 'Download the new version: the app saves the installer and opens it.';
       $('m-body').innerHTML = `${notes}<p>${how}</p><p class="note">You have version ${esc(up.current)}.</p>`;
       $('m-actions').innerHTML = `<button class="btn ghost" data-prompt-later>Later</button><button class="btn primary" data-prompt-update>${up.auto ? 'Update now' : 'Download'}</button>`; }
-    setTimeout(() => { const b = $('m-actions').querySelector('.primary'); if (b) b.focus(); }, 0); }
+    setTimeout(() => { const b = $('m-actions').querySelector('.primary'); if (b) b.focus({ preventScroll: true }); $('m-body').scrollTop = 0; }, 0); }
 
   function renderSync(fresh) {
     const q = ui.quitSync;
@@ -511,13 +540,13 @@
   $('si-form').addEventListener('submit', async e => {
     e.preventDefault();
     const url = $('si-url').value.trim(), email = $('si-email').value.trim(), password = $('si-pass').value;
-    if (!url || !email || !password) { if (!url) { wsOpen = true; renderSignin(); } $('si-error').textContent = 'Enter your workspace address, email and password.'; $('si-error').classList.remove('hide'); return; }
+    if (!url || !email || !password) { if (!url) { wsOpen = true; renderSignin(); } signinNote('si-error', 'si-error-text', 'password', { text: 'Enter your workspace address, email and password.', kind: 'error' }); return; }
     const r = await T.signIn({ url, email, password });
     if (r && r.ok) $('si-pass').value = ''; });
 
   $('si-browser').addEventListener('click', () => {
     const url = $('si-url').value.trim() || ui.login.url;
-    if (!url) { wsOpen = true; renderSignin(); $('si-url').focus(); $('si-cn-text').textContent = 'Enter your workspace address first.'; $('si-cn-msg').className = 'alert error'; return; }
+    if (!url) { wsOpen = true; renderSignin(); $('si-url').focus(); signinNote('si-cn-msg', 'si-cn-text', 'signin', { text: 'Enter your workspace address first.', kind: 'error' }); return; }
     T.connect('browser', url); });
   $('si-url').addEventListener('keydown', e => { if (e.key === 'Enter' && !pwOpen) { e.preventDefault(); $('si-browser').click(); } });
   $('si-cancel').addEventListener('click', () => T.connect('cancel'));
@@ -588,6 +617,7 @@
   $('open-web').addEventListener('click', () => T.open('time'));
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if (modalKind === 'note') { noteOpen = null; renderModal(); return; }
     if (modalKind === 'update') { laterPrompt(); return; }
     if (modalKind === 'connect') { T.connect('decline'); return; }
     if (modalKind === 'uninstall-ask') { uninstallAsk = false; renderModal(); return; }
@@ -600,6 +630,8 @@
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.close) { if (t.dataset.close === 'notice' && ui.notice) noticeShown = ui.notice.id; t.closest('.alert,.upd').classList.add('hide'); T.dismiss(t.dataset.close); }
+    if (t.dataset.more) { noteOpen = notes[t.dataset.more] || null; renderModal(); }
+    if ('noteOk' in t.dataset) { noteOpen = null; renderModal(); }
     if (t.dataset.meetingOn) { noticeShown = +t.dataset.meetingOn; t.disabled = true; T.setMeeting(true); renderBanners(ui.state || {}); }
     if (t.dataset.open) T.open(t.dataset.open);
     if ('installUpdate' in t.dataset) { t.disabled = true; T.installUpdate(); }

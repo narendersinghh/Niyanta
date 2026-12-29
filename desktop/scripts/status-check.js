@@ -21,6 +21,28 @@ let bad = 0, n = 0;
 const ok = (c, m) => { n++; if (!c) { bad++; console.error('FAIL ' + m); } };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
 
+/* ---------- messages: short text, right colour, details in the popup ---------- */
+const N = require(path.join(root, 'src', 'shared', 'notices.js'));
+const NET = 'Cannot reach your workspace: a firewall or security app on this computer is blocking Niyanta Tracker. (Error: net::ERR_NETWORK_ACCESS_DENIED)';
+[[NET, 'error', 'warn'], [NET, 'error', 'error', { signin: true }], ['Could not check for updates: ' + NET, 'error', 'warn'],
+  ['Tracking was interrupted: your workspace heard nothing from this computer for over 10 minutes (no connection, the connection was blocked, or the computer was asleep). That time is not counted; tracking continues now. Last problem: ' + NET, 'info', 'warn'],
+  ['Niyanta Tracker was closed unexpectedly at 3:04 pm. The time it was not running is not counted; tracking continues.', 'info', 'warn'],
+  ['Niyanta Tracker was not running since 3:04 pm (the computer was switched off or the app was closed). Tracking stopped at that time. Press Resume to continue.', 'info', 'warn'],
+  ['This computer was asleep from 3:04 pm to 3:40 pm. That time is not counted; tracking continues.', 'info', 'info'],
+  ['Tracking was paused from another device. Press Resume to track on this computer.', 'info', 'info'],
+  ['Tracking moved to OFFICE-PC. This computer stopped tracking.', 'info', 'info'],
+  ['The update to 1.4.20 could not be installed automatically. Use Download the new version below. Tracking continues.', 'error', 'warn'],
+  ['Updated to version 1.4.20. Tracking continues where you left off.', 'info', 'info'],
+  ['This sign-in link has expired. Please try again.', 'error', 'warn'], ['Time tracking is turned off for this workspace. Ask your administrator.', 'error', 'error'],
+  ['Meeting mode turned off after 30 minutes. Activity counts again.', 'info', 'info'],
+  ['The workspace did not answer within 20 seconds. (Error: timeout)', 'error', 'warn'],
+  ['This project is closed, so time can no longer be added to it. Choose another project from the list, or ask your project manager to open it again.', 'error', 'error']].forEach(([text, kind, want, opts]) => {
+  const n = N.describe(text, kind, opts), at = `message "${text.slice(0, 50)}"`;
+  eq(n.kind, want, at + ' colour'); ok(n.title.length <= N.MAX, `${at}: too long (${n.title.length}): ${n.title}`); ok(N.more(n) || text.length <= N.MAX, at + ': the rest is in the popup'); ok(!/undefined|net::/.test(n.title + n.detail.join(' ')), at + ': plain words'); });
+eq(N.describe(NET, 'error').code, 'net::ERR_NETWORK_ACCESS_DENIED', 'message: the error code stays available');
+ok(!N.more(N.describe('Break skipped.', 'info')), 'message: a short one has no Details link');
+eq(N.describe('Wrong email or password.', 'error', { signin: true }), { kind: 'error', title: 'Wrong email or password.', detail: [], steps: [], code: '' }, 'message: short ones stay as they are');
+
 /* ---------- big counter: time of the current status ---------- */
 const NOW = Date.UTC(2026, 10, 7, 10, 0, 0);
 const iso = ms => new Date(ms).toISOString();
@@ -133,7 +155,7 @@ eq(px(st, 100, 79, 79), [0xA0, 0xB5, 0x12, 255], 'dot in the lower right corner'
   ok(/this\.permFix\.waiting \|\| \(this\.captureStale && this\.permission === 'granted'\) \? 'reallow'/.test(trJs) && /this\.permFix\.failed\(this\.permission\)/.test(trJs) && /this\.permFix\.worked\(\)/.test(trJs), 'capture failing while macOS says granted resets the permission (once per version) and asks to allow again');
   const mainJs = require('fs').readFileSync(path.join(root, 'src', 'main', 'main.js'), 'utf8'), appJs2 = require('fs').readFileSync(path.join(root, 'src', 'renderer', 'app.js'), 'utf8');
   ok(!/fix-permission/.test(mainJs + appJs2 + require('fs').readFileSync(path.join(root, 'src', 'main', 'guard.js'), 'utf8')) && !/Fix permission/.test(appJs2) && !/relaunch/.test(mainJs.slice(mainJs.indexOf('function openTarget'), mainJs.indexOf('function openConnectPage'))), 'no Fix permission button or open target; no restart for the permission');
-  ok(appJs2.includes('macOS needs you to allow Screen Recording again after the update. Choose <b>Allow</b> when macOS asks (then <b>Quit &amp; Reopen</b>).'), 'the waiting notice'); }
+  ok(appJs2.includes("title: 'Allow screen recording again'") && appJs2.includes("steps: ['Choose Allow when macOS asks.', 'Then choose Quit & Reopen.']"), 'the waiting notice'); }
 
 /* ---------- activity from the system idle time, the same on every platform ---------- */
 /*
