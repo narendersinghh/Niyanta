@@ -30,10 +30,10 @@ final class Attach {
 
   /** The visible log that already holds this meeting (dedupe across uploads, e-mail and Fireflies), or null. */
   public static function duplicateLog(array $doc, array $u, ?int $editing = null): ?array {
-    $dup = MeetingService::duplicate($doc['external_id'] ?? null, Parser::hash((string) $doc['text']), (string) $doc['title'], $doc['meeting_at'] ?? null, (string) $doc['text']);
+    $dup = Same::find(['link' => Same::link($doc['link'] ?? null)] + $doc, (string) $doc['text'], (int) $u['id'])[0] ?? null;
     if (!$dup || !$dup['activity_id'] || (int) $dup['activity_id'] === (int) $editing) { return null; }
     $a = DB::first('SELECT id, title, client_id, project_id FROM client_activities WHERE id=?', [$dup['activity_id']]);
-    if (!$a || !MeetingAccess::canSee($u, ['owner_id' => $dup['owner_id'], 'client_id' => $a['client_id'], 'project_id' => $a['project_id'], 'activity_id' => $a['id']])) { return null; }
+    if (!$a || !MeetingAccess::canSee($u, ['id' => $dup['id'], 'owner_id' => $dup['owner_id'], 'client_id' => $a['client_id'], 'project_id' => $a['project_id'], 'activity_id' => $a['id']])) { return null; }
     return ['activity_id' => (int) $a['id'], 'title' => $a['title'], 'url' => self::logUrl($a), 'transcript_id' => (int) $dup['id']]; }
 
   /** Store the document on the saved log entry; returns a short note for the flash message. */

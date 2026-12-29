@@ -31,7 +31,7 @@ $return = '/hr/processes/'.$pid;
           <div class="field"><label for="nt-o">Owner</label><select id="nt-o" name="owner"><?php foreach (PS::OWNERS as $k => $l): ?><option value="<?= e($k) ?>"><?= e($l) ?></option><?php endforeach ?></select><div class="hint">Uploads, signatures and acknowledgements are always the employee's.</div></div>
           <div class="field"><label for="nt-d">Due date</label><input id="nt-d" type="date" name="due_date"></div>
           <div class="field"><label for="nt-doc">Company document</label><select id="nt-doc" name="company_doc_id"><option value="">None</option><?php foreach ($companyDocs ?? [] as $k => $l): ?><option value="<?= (int) $k ?>"><?= e($l) ?></option><?php endforeach ?></select><div class="hint">For sign or acknowledge tasks.</div></div>
-          <div class="field full"><label for="nt-ds">Instructions</label><textarea id="nt-ds" name="description" rows="2" maxlength="1000"></textarea></div>
+          <div class="field full"><label for="nt-ds">Instructions</label><textarea id="nt-ds" name="description" data-write="task instructions" rows="2" maxlength="1000"></textarea></div>
         </div>
         <div class="form-actions"><button class="btn primary"><?= icon('plus', 'sm') ?> Add task</button></div></form>
     </details>

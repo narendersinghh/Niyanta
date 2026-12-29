@@ -28,7 +28,7 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
 
 <div class="grid g3 mini-stats ai-set-stats">
   <div class="tile bg-lav"><span class="tile-ic"><?= icon('cpu') ?></span><div><div class="num"><?= e(number_format($used)) ?></div><div class="lbl">Tokens this month<?= $budget ? ' · '.$pct.'% of budget' : '' ?></div></div></div>
-  <div class="tile bg-mint"><span class="tile-ic"><?= icon('message') ?></span><div><div class="num"><?= (int) $requestsToday ?></div><div class="lbl">Questions answered today</div></div></div>
+  <div class="tile bg-mint"><span class="tile-ic"><?= icon('message') ?></span><div><div class="num"><?= (int) $requestsToday ?></div><div class="lbl">Answered today</div></div></div>
   <div class="tile bg-peach"><span class="tile-ic"><?= icon('layers') ?></span><div><div class="num"><?= count($models) ?></div><div class="lbl">Models configured</div></div></div>
 </div>
 
@@ -65,7 +65,7 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
   <header class="set-card-head"><h3>Budgets &amp; limits</h3><p>Keep costs predictable. 0 means no limit.</p></header>
   <div class="form-grid">
     <div class="field<?= error_for('monthly_token_budget') ? ' has-error' : '' ?>"><label for="ai-budget">Monthly token budget</label><div class="input-unit"><input type="number" id="ai-budget" name="monthly_token_budget" min="0" max="1000000000" value="<?= e($o('monthly_token_budget', (string) Usage::budget())) ?>" required><span>tokens</span></div><div class="hint">Chats stop for everyone once reached; resets on the 1st.</div><?= error_for('monthly_token_budget') ?></div>
-    <div class="field<?= error_for('user_daily_requests') ? ' has-error' : '' ?>"><label for="ai-daily">Questions per person per day</label><input type="number" id="ai-daily" name="user_daily_requests" min="0" max="100000" value="<?= e($o('user_daily_requests', (string) Usage::dailyLimit())) ?>" required><?= error_for('user_daily_requests') ?></div>
+    <div class="field<?= error_for('user_daily_requests') ? ' has-error' : '' ?>"><label for="ai-daily">Questions and texts per person per day</label><input type="number" id="ai-daily" name="user_daily_requests" min="0" max="100000" value="<?= e($o('user_daily_requests', (string) Usage::dailyLimit())) ?>" required><?= error_for('user_daily_requests') ?></div>
     <div class="field<?= error_for('max_output_tokens') ? ' has-error' : '' ?>"><label for="ai-max">Max answer length</label><div class="input-unit"><input type="number" id="ai-max" name="max_output_tokens" min="256" max="16000" value="<?= e($o('max_output_tokens', (string) Usage::maxTokens())) ?>" required><span>tokens</span></div><div class="hint">Default for models without their own limit.</div><?= error_for('max_output_tokens') ?></div>
   </div>
 </section>

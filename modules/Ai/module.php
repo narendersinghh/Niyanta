@@ -5,7 +5,7 @@ return [
   'key' => 'ai', 'name' => 'AI Assistant', 'icon' => 'goraiya', 'order' => 60, 'version' => '2.0.0',
   'description' => 'Goraiya, a chat assistant in a right-hand drawer that answers from your workspace data with role-based access. Works with OpenAI, Claude, OpenRouter, Gemini, Groq, Mistral, DeepSeek, Ollama or any OpenAI-compatible model.',
   'permissions' => [
-    'ai.use' => ['label' => 'Chat with the AI assistant (answers stay within the user\'s own access)', 'roles' => ['manager', 'hr', 'employee']],
+    'ai.use' => ['label' => 'Chat and write with the AI assistant (answers stay within the user\'s own access)', 'roles' => ['manager', 'hr', 'employee']],
     'ai.usage.view' => ['label' => 'View AI usage & costs', 'roles' => []],
   ],
   'nav' => [
@@ -15,6 +15,7 @@ return [
     $sa = ['perm' => '__super_admin'];
     $r->get('/ai', [ChatController::class, 'index'], 'ai.use');
     $r->post('/ai/chat', [ChatController::class, 'chat'], ['perm' => 'ai.use', 'throttle' => [20, 60]]);
+    $r->post('/ai/write', [ChatController::class, 'write'], ['perm' => 'ai.use', 'feature' => 'ai', 'throttle' => [20, 60]]);
     $r->get('/ai/conversations', [ChatController::class, 'conversations'], 'ai.use');
     $r->get('/ai/conversations/{id}', [ChatController::class, 'show'], 'ai.use');
     $r->post('/ai/conversations/{id}/delete', [ChatController::class, 'destroy'], 'ai.use');
@@ -28,8 +29,8 @@ return [
     $r->post('/ai/models/{id}/delete', [SettingsController::class, 'destroy'], $sa);
     $r->post('/ai/models/{id}/test', [SettingsController::class, 'test'], $sa + ['throttle' => [10, 60]]);
   },
-  'global_scripts' => ['js/ai.js' => ['perm' => 'ai.use', 'feature' => 'ai']],
-  'global_styles' => ['css/ai.css' => ['perm' => 'ai.use', 'feature' => 'ai']],
+  'global_scripts' => ['js/ai.js' => ['perm' => 'ai.use', 'feature' => 'ai'], 'js/write.js' => ['perm' => 'ai.use', 'feature' => 'ai']],
+  'global_styles' => ['css/ai.css' => ['perm' => 'ai.use', 'feature' => 'ai'], 'css/write.css' => ['perm' => 'ai.use', 'feature' => 'ai']],
   'topbar' => static fn (array $user): string => Modules\Ai\Services\Usage::enabled() && Core\Gate::allows('ai.use', $user) ? Core\View::partial('ai::topbar', ['u' => $user]) : '',
   'body_end' => static fn (array $user): string => Modules\Ai\Services\Usage::enabled() && Core\Gate::allows('ai.use', $user) ? Core\View::partial('ai::drawer', ['u' => $user]) : '',
 ];

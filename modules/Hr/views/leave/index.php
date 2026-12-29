@@ -79,7 +79,7 @@ $extra = '<div class="tile bg-lemon"><span class="tile-ic">'.icon('clock').'</sp
     </div>
     <label class="check"><input type="checkbox" name="half_day" value="1"<?= checked(old('half_day')) ?>> Half day (single date)</label><?= error_for('half_day') ?>
     <div class="hr-preview" data-leave-preview hidden aria-live="polite"></div>
-    <div class="field"><label for="lr-reason">Reason</label><textarea id="lr-reason" name="reason" rows="3" maxlength="1000" placeholder="Optional note for your approver, e.g. Ganesh Chaturthi with family"><?= e(old('reason')) ?></textarea><?= error_for('reason') ?></div>
+    <div class="field"><label for="lr-reason">Reason</label><textarea id="lr-reason" name="reason" data-write="leave request reason" rows="3" maxlength="1000" placeholder="Optional note for your approver, e.g. Ganesh Chaturthi with family"><?= e(old('reason')) ?></textarea><?= error_for('reason') ?></div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('send', 'sm') ?> Submit request</button></div>
   </form>
 </dialog>

@@ -14,17 +14,18 @@ final class Upcoming {
     $rows = Schedule::upcoming($u, null, null, $limit, true, $f ? $f->planned() : ['', []]);
     return $f && !$f->google() ? $rows : array_slice(self::withGoogle($rows, (int) $u['id']), 0, $limit); }
 
-  /** Add the member's own Google events to Schedule::upcoming rows, leaving out those that are Niyanta meetings already (same event, or same start and same link or title). */
+  /** Add the member's own Google events to Schedule::upcoming rows, leaving out those that are Niyanta meetings already (same event, or about the same start and same link or title); a link or title twice in the calendar shows once. */
   public static function withGoogle(array $rows, int $uid): array {
     if (!Google::configured() || !$ev = GoogleCalendar::events($uid)) { return $rows; }
     $ids = array_values(array_unique(array_column($ev, 'event_id')));
     $known = array_flip(DB::column('SELECT mp.google_event_id FROM meeting_plans mp JOIN client_activities a ON a.id=mp.activity_id LEFT JOIN meeting_attendees me ON me.activity_id=a.id AND me.user_id=? WHERE mp.google_event_id IN '.DB::in($ids).' AND (a.user_id=? OR me.id IS NOT NULL)', [$uid, ...$ids, $uid]));
-    $seen = [];
-    foreach ($rows as $r) { $t = substr($r['occurred_at'], 0, 16); $seen[$t.'|'.mb_strtolower(trim($r['title']))] = true; if ($r['join_url']) { $seen[$t.'|'.$r['join_url']] = true; } }
+    $sig = static fn (array $r): array => [strtotime($r['occurred_at']), Parser::norm((string) $r['title']), Same::link($r['join_url'] ?? null)];
+    $seen = array_map($sig, $rows);
     foreach ($ev as $e) {
-      $t = substr($e['occurred_at'], 0, 16);
-      if (isset($known[$e['event_id']]) || isset($seen[$t.'|'.mb_strtolower(trim($e['title']))]) || ($e['join_url'] && isset($seen[$t.'|'.$e['join_url']]))) { continue; }
-      $rows[] = $e; }
+      if (isset($known[$e['event_id']])) { continue; }
+      [$t, $n, $l] = $s = $sig($e);
+      foreach ($seen as [$t2, $n2, $l2]) { if (abs($t - $t2) < 60 && $n !== '' && $n !== 'no title' && $n === $n2 || $l && $l === $l2 && abs($t - $t2) <= 900) { continue 2; } }
+      $seen[] = $s; $rows[] = $e; }
     usort($rows, static fn ($a, $b) => strcmp($a['occurred_at'], $b['occurred_at']));
     return $rows; }
 

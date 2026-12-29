@@ -41,6 +41,7 @@
 .mt-other>summary::-webkit-details-marker{display:none}
 .mt-other>summary .ic{width:13px;height:13px;transition:transform .15s}.mt-other[open]>summary .ic{transform:rotate(90deg)}
 .mt-rev{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);text-decoration:none}
+.mt-rev-w{position:relative;display:grid}.mt-rev-w>form{position:absolute;top:7px;right:7px;margin:0}.mt-del{opacity:.6}.mt-del:hover,.mt-del:focus-visible{opacity:1;color:var(--red)}.mt-rev.del b{padding-right:28px}
 .mt-rev.new{background:var(--tint);border-color:color-mix(in srgb,var(--primary) 32%,var(--border))}
 .mt-rev.new .mt-ic:not(.bad){background:var(--primary);color:#fff}
 .mt-who{display:flex;align-items:center;gap:6px}.mt-who .ic{width:13px;height:13px;flex:none}

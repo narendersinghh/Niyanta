@@ -75,4 +75,4 @@ final class Tldv implements Notetaker {
     $dur = is_numeric($dur) && $dur > 0 ? (int) max(1, round((float) $dur / 60)) : null;
     return ['title' => mb_substr(trim((string) ($m['name'] ?? $m['title'] ?? '')) ?: 'tl;dv meeting', 0, 190), 'meeting_at' => self::start($m), 'duration_min' => $dur && $dur < 1440 ? $dur : null,
       'participants' => Parser::people('', $people), 'text' => Notetakers::lines($pairs), 'summary' => is_string($note) && trim($note) !== '' ? trim($note) : null,
-      'external_id' => !empty($m['id']) ? 'tldv:'.$m['id'] : null, 'tool' => 'tldv', 'format' => 'tldv', 'file_name' => null]; } }
+      'external_id' => !empty($m['id']) ? 'tldv:'.$m['id'] : null, 'link' => Parser::str($m['extraProperties']['conferenceId'] ?? $m['conferenceId'] ?? null) ?: null, 'tool' => 'tldv', 'format' => 'tldv', 'file_name' => null]; } }

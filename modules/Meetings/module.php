@@ -47,6 +47,7 @@ return [
     $r->post('/meetings/{id}/dismiss', [MeetingController::class, 'dismiss'], $u);
     $r->post('/meetings/{id}/summarise', [MeetingController::class, 'summarise'], ['perm' => $u, 'throttle' => [10, 300]]);
     $r->post('/meetings/{id}/actions', [MeetingController::class, 'actions'], $u);
+    $r->post('/meetings/event/{id}/delete', [PlanController::class, 'destroy'], $u);
     $r->post('/meetings/{id}/delete', [MeetingController::class, 'destroy'], $u);
   },
   'widgets' => [

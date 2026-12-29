@@ -132,10 +132,10 @@ final class GoogleCalendar {
 
   /* ---------- the member's own calendar ---------- */
 
-  /** Read the member's next two weeks. The window is fixed for a day, so an unchanged calendar answers with an empty 304. Throws GoogleError. */
+  /** Read the member's next two weeks, and yesterday for the video links of notes that arrive later (linkAt). The window is fixed for a day, so an unchanged calendar answers with an empty 304. Throws GoogleError. */
   public static function sync(array $c, bool $force = false): string {
     $uid = (int) $c['user_id']; $day = date('Y-m-d'); $from = strtotime($day.' 00:00:00'); $now = date('Y-m-d H:i:s');
-    $q = ['timeMin' => date('c', $from), 'timeMax' => date('c', strtotime('+'.(self::DAYS + 1).' days', $from)), 'singleEvents' => 'true', 'orderBy' => 'startTime', 'maxResults' => 250,
+    $q = ['timeMin' => date('c', strtotime('-1 day', $from)), 'timeMax' => date('c', strtotime('+'.(self::DAYS + 1).' days', $from)), 'singleEvents' => 'true', 'orderBy' => 'startTime', 'maxResults' => 250,
       'fields' => 'etag,nextPageToken,items(id,status,eventType,summary,start,end,location,hangoutLink,htmlLink,conferenceData/entryPoints(entryPointType,uri),organizer(email,displayName,self),attendees(email,self,responseStatus))'];
     $items = []; $etag = null;
     try {
@@ -154,7 +154,7 @@ final class GoogleCalendar {
     foreach ($items as $ev) {
       if (empty($ev['id']) || ($ev['status'] ?? '') === 'cancelled' || !in_array($ev['eventType'] ?? 'default', ['default', 'fromGmail'], true)) { continue; }
       $s = strtotime((string) ($ev['start']['dateTime'] ?? '')); $e = strtotime((string) ($ev['end']['dateTime'] ?? ''));
-      if (!$s || !$e || $e <= time()) { continue; } /* all-day entries have a date only: holidays and birthdays, not meetings */
+      if (!$s || !$e) { continue; } /* all-day entries have a date only: holidays and birthdays, not meetings */
       $mine = array_values(array_filter((array) ($ev['attendees'] ?? []), static fn ($x) => !empty($x['self'])))[0]['responseStatus'] ?? null;
       if ($mine === 'declined') { continue; }
       $org = (array) ($ev['organizer'] ?? []);
@@ -187,6 +187,14 @@ final class GoogleCalendar {
       $d = json_decode((string) Crypto::decrypt($r['data_enc']), true);
       if (is_array($d)) { $out[] = ['google' => true, 'id' => 0, 'event_id' => $r['event_id'], 'title' => (string) $d['title'], 'occurred_at' => $r['starts_at'], 'ends_at' => $r['ends_at'], 'join_url' => $d['join'] ?? null, 'link' => $d['link'] ?? null, 'owner_name' => (string) ($d['by'] ?? ''), 'answer' => $d['answer'] ?? null, 'people' => 0]; } }
     return $out; }
+
+  /** Video link of the member's own event with this title that started around $at, or null: note-takers that do not tell the link. */
+  public static function linkAt(int $uid, string $at, string $title): ?string {
+    $ts = strtotime($at);
+    foreach ($ts ? DB::all('SELECT data_enc FROM meeting_google_events WHERE user_id=? AND starts_at BETWEEN ? AND ? ORDER BY starts_at LIMIT 10', [$uid, date('Y-m-d H:i:s', $ts - 1200), date('Y-m-d H:i:s', $ts + 1200)]) : [] as $r) {
+      $d = json_decode((string) Crypto::decrypt($r['data_enc']), true);
+      if (is_array($d) && !empty($d['join']) && Parser::norm((string) $d['title']) === Parser::norm($title)) { return (string) $d['join']; } }
+    return null; }
 
   /* ---------- scheduled job ---------- */
 

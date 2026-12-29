@@ -3,7 +3,7 @@
   <div class="modal-head"><h3>Reject day</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <div class="modal-body form">
     <div class="rej-who"><?= icon('calendar', 'sm') ?><b class="small" data-reject-name></b></div>
-    <div class="field"><label for="rej-note">What needs fixing? *</label><textarea id="rej-note" name="note" maxlength="500" rows="3" required placeholder="For example: the afternoon was a training, not client work."></textarea><div class="hint">Every stopped entry of the day is rejected with this reason and stops counting as approved. The employee gets one notification.</div></div>
+    <div class="field"><label for="rej-note">What needs fixing? *</label><textarea id="rej-note" name="note" data-write="feedback on a time sheet that is rejected" maxlength="500" rows="3" required placeholder="For example: the afternoon was a training, not client work."></textarea><div class="hint">Every stopped entry of the day is rejected with this reason and stops counting as approved. The employee gets one notification.</div></div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger"><?= icon('x', 'sm') ?> Reject day</button></div>
   </div>
 </form></dialog>

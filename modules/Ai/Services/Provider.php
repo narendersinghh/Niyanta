@@ -15,10 +15,11 @@ abstract class Provider {
 
   abstract public function chat(string $system, array $messages, array $tools, array $opts): array;
 
-  public static function make(array $m): self {
+  /** $t (tests): another transport than the network. */
+  public static function make(array $m, ?\Closure $t = null): self {
     $mock = $m['provider'] === 'mock';
-    if ($mock && !\Core\App::config('debug')) { throw new AiException('This AI model is not available.', 'Mock provider requested while debug is off'); }
-    $t = $mock ? \Closure::fromCallable([MockServer::class, 'handle']) : null;
+    if ($mock && !$t && !\Core\App::config('debug')) { throw new AiException('This AI model is not available.', 'Mock provider requested while debug is off'); }
+    $t ??= $mock ? \Closure::fromCallable([MockServer::class, 'handle']) : null;
     return ($m['provider'] === 'anthropic' || ($mock && str_contains((string) $m['model'], 'anthropic'))) ? new AnthropicProvider($m, $t) : new OpenAiCompatibleProvider($m, $t); }
 
   public function model(): string { return (string) $this->m['model']; }

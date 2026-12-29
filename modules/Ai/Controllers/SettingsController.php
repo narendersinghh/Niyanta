@@ -10,7 +10,7 @@ final class SettingsController extends Controller {
     $models = ModelRegistry::all();
     $used = Usage::monthUsed(); $budget = Usage::budget();
     return $this->view('ai::settings', ['title' => 'AI assistant · Settings', 'tab' => 'ai', 'tabs' => \Modules\Admin\Services\SettingsSchema::tabs(), 'models' => $models, 'presets' => ModelRegistry::presets(), 'providers' => ModelRegistry::providers(),
-      'enabled' => Usage::enabled(), 'current' => ModelRegistry::current(), 'used' => $used, 'budget' => $budget, 'requestsToday' => (int) DB::value("SELECT COUNT(*) FROM ai_usage WHERE feature='chat' AND status='ok' AND created_at>=?", [date('Y-m-d 00:00:00')]),
+      'enabled' => Usage::enabled(), 'current' => ModelRegistry::current(), 'used' => $used, 'budget' => $budget, 'requestsToday' => (int) DB::value("SELECT COUNT(*) FROM ai_usage WHERE feature IN ('chat','write') AND status='ok' AND created_at>=?", [date('Y-m-d 00:00:00')]),
       'edit' => Session::getFlash('ai_edit'), 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js']]); }
 
   /** Switch the assistant on or off (also used by the card in Settings › Features). */

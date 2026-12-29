@@ -9,7 +9,7 @@ if ($approver): ?>
   <form class="modal-body form" method="post" action="#"><?= csrf_field() ?>
     <div class="hr-note" data-lv-whybox><?= icon('message', 'sm') ?><div><span class="xs muted">Their reason</span><div data-lv-why></div></div></div>
     <div class="lv-bal" data-lv-balline hidden></div>
-    <div class="field"><label for="lv-rv-note">Note or reason</label><textarea id="lv-rv-note" name="review_note" rows="3" maxlength="500" placeholder="Optional when approving. Required when rejecting, e.g. Release week, please pick another week"></textarea><div class="hint">Shown to the employee in My leave and in their notification.</div></div>
+    <div class="field"><label for="lv-rv-note">Note or reason</label><textarea id="lv-rv-note" name="review_note" data-write="reply to a leave request" rows="3" maxlength="500" placeholder="Optional when approving. Required when rejecting, e.g. Release week, please pick another week"></textarea><div class="hint">Shown to the employee in My leave and in their notification.</div></div>
     <div class="form-actions"><button class="btn danger" name="decision" value="reject" data-lv-need-note><?= icon('x', 'sm') ?> Reject</button><button class="btn primary" name="decision" value="approve"><?= icon('check', 'sm') ?> Approve</button></div>
   </form>
 </dialog>
@@ -34,7 +34,7 @@ if ($approver): ?>
   <div class="modal-head"><div><h3 id="lv-revoke-t">Revoke approved leave</h3><p class="xs muted mb0" data-lv-summary></p></div><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <form class="modal-body form" method="post" action="#"><?= csrf_field() ?>
     <div class="alert warn"><?= icon('alert') ?><div>The leave becomes cancelled and its days go back to the employee's balance.</div></div>
-    <div class="field"><label for="lv-r-note">Reason *</label><textarea id="lv-r-note" name="note" rows="3" maxlength="500" required placeholder="Why the leave is revoked, the employee sees it"></textarea></div>
+    <div class="field"><label for="lv-r-note">Reason *</label><textarea id="lv-r-note" name="note" data-write="message to a colleague whose leave is revoked" rows="3" maxlength="500" required placeholder="Why the leave is revoked, the employee sees it"></textarea></div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Keep leave</button><button class="btn danger"><?= icon('x', 'sm') ?> Revoke leave</button></div>
   </form>
 </dialog>
@@ -52,7 +52,7 @@ if ($mine): ?>
   <div class="modal-head"><div><h3 id="lv-askcxl-t">Request cancellation</h3><p class="xs muted mb0" data-lv-summary></p></div><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <form class="modal-body form" method="post" action="#"><?= csrf_field() ?>
     <p class="small muted mb0">Your leave stays approved until <?= e($manager ?? 'HR') ?> confirms. Once confirmed, the days go back to your balance.</p>
-    <div class="field"><label for="lv-ac-reason">Reason *</label><textarea id="lv-ac-reason" name="cancel_reason" rows="3" maxlength="500" required placeholder="e.g. Trip postponed, I will be working these days"></textarea></div>
+    <div class="field"><label for="lv-ac-reason">Reason *</label><textarea id="lv-ac-reason" name="cancel_reason" data-write="reason to cancel a leave" rows="3" maxlength="500" required placeholder="e.g. Trip postponed, I will be working these days"></textarea></div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Keep leave</button><button class="btn primary"><?= icon('send', 'sm') ?> Send request</button></div>
   </form>
 </dialog>

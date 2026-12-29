@@ -15,7 +15,7 @@
     <p class="small muted mb0" data-rv-row="fix">Fix the entry and save it: it is approved again automatically and the reviewer is told.</p>
     <p class="small muted mb0" data-rv-row="run">This entry is still being tracked. It can be reviewed once it stops.</p>
     <form method="post" action="" id="rv-reject" data-rv-reject class="rv-reject"><?= csrf_field() ?>
-      <div class="field"><label for="rv-note">Reason for rejecting *</label><textarea id="rv-note" name="note" maxlength="500" rows="3" required placeholder="For example: this call was with another client, please move it to the right project."></textarea><div class="hint">The employee is notified. The entry stops counting as approved until it is fixed.</div></div>
+      <div class="field"><label for="rv-note">Reason for rejecting *</label><textarea id="rv-note" name="note" data-write="feedback on a time entry that is rejected" maxlength="500" rows="3" required placeholder="For example: this call was with another client, please move it to the right project."></textarea><div class="hint">The employee is notified. The entry stops counting as approved until it is fixed.</div></div>
     </form>
     <div class="form-actions rv-acts">
       <button type="button" class="btn ghost" data-close>Close</button>

@@ -128,6 +128,7 @@ hr{border:0;border-top:1px solid var(--border);margin:1.2rem 0}
 .btn.sm{padding:6px 12px;font-size:.84rem}
 .btn.icon{padding:0;width:38px;height:38px}
 .btn.icon.sm{width:30px;height:30px}
+.btn.gor-b,.btn.gor-b:hover{background:var(--g-orange);border-color:transparent;color:#fff}.btn.gor-b .ic{width:21px;height:21px}.btn.gor-b:disabled{filter:grayscale(1);opacity:.55}
 .btn[disabled]{opacity:.5;pointer-events:none}
 .pill{display:inline-flex;align-items:center;gap:.3rem;padding:3px 10px;border-radius:99px;font-size:.79rem;font-weight:650;white-space:nowrap}
 .pill-mint{background:var(--mint-s);color:var(--mint-d)}.pill-sky{background:var(--sky-s);color:var(--sky-d)}.pill-lav{background:var(--lav-s);color:var(--lav-d)}.pill-lemon{background:var(--lemon-s);color:var(--lemon-d)}.pill-peach{background:var(--peach-s);color:var(--peach-d)}.pill-red{background:var(--red-s);color:var(--red-d)}.pill-gray{background:var(--gray-s);color:var(--gray-d)}.pill-pink{background:var(--pink-s);color:var(--pink-d)}

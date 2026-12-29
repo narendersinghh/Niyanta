@@ -85,7 +85,7 @@ $balClass = match (true) { $st === 'cancelled' => 'is-muted', $st === 'paid' || 
     <div class="modal-body form">
       <p class="small muted mb0">The client receives a branded e-mail with a secure link to download the PDF.<?= $st === 'draft' ? ' The invoice will be marked as sent.' : '' ?></p>
       <div class="field"><label for="e-to">To *</label><input id="e-to" type="email" name="to" value="<?= e($contactEmail ?? '') ?>" required maxlength="190"><?= error_for('to') ?></div>
-      <div class="field"><label for="e-msg">Message</label><textarea id="e-msg" name="message" rows="4" maxlength="2000" placeholder="Hi, please find this month's invoice. Let us know if you have any questions."></textarea></div>
+      <div class="field"><label for="e-msg">Message</label><textarea id="e-msg" name="message" data-write="email to a client" rows="4" maxlength="2000" placeholder="Hi, please find this month's invoice. Let us know if you have any questions."></textarea></div>
       <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('send', 'sm') ?> Send e-mail</button></div>
     </div>
   </form>

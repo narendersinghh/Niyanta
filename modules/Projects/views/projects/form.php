@@ -40,9 +40,9 @@ $sec = static fn (string $ic, string $color, string $title, string $help) => '<d
       <section class="card form">
         <?= $sec('target', 'mint', 'Scope & deliverables', 'What the team is building, shown on the project overview.') ?>
         <div class="form-grid">
-          <div class="field full"><label for="p-desc">Description</label><textarea id="p-desc" name="description" rows="3" placeholder="What is this project about?"><?= e($v('description')) ?></textarea></div>
-          <div class="field"><label for="p-scope">Scope</label><textarea id="p-scope" name="scope" rows="5" placeholder="What's in (and out of) scope"><?= e($v('scope')) ?></textarea></div>
-          <div class="field"><label for="p-deliv">Deliverables</label><textarea id="p-deliv" name="deliverables" rows="5" placeholder="One deliverable per line"><?= e($v('deliverables')) ?></textarea><div class="hint">Each line becomes a checklist item.</div></div>
+          <div class="field full"><label for="p-desc">Description</label><textarea id="p-desc" name="description" data-write="project description" rows="3" placeholder="What is this project about?"><?= e($v('description')) ?></textarea></div>
+          <div class="field"><label for="p-scope">Scope</label><textarea id="p-scope" name="scope" data-write="project scope" rows="5" placeholder="What's in (and out of) scope"><?= e($v('scope')) ?></textarea></div>
+          <div class="field"><label for="p-deliv">Deliverables</label><textarea id="p-deliv" name="deliverables" data-write="list of project deliverables, one per line" rows="5" placeholder="One deliverable per line"><?= e($v('deliverables')) ?></textarea><div class="hint">Each line becomes a checklist item.</div></div>
         </div>
       </section>
       <section class="card form">

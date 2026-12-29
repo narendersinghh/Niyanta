@@ -54,7 +54,7 @@ $impact = static function (?string $v, string $icon, string $none, callable $fmt
   <div class="modal-head"><div><h3 id="cr-new-title">Log change request</h3><p class="xs muted mb0">Use negative numbers when the change reduces cost, effort or time.</p></div><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <form class="modal-body form" method="post" action="<?= e(url('/projects/'.$pr['id'].'/change-requests')) ?>"><?= csrf_field() ?>
     <div class="field"><label for="cr-title">Title *</label><input id="cr-title" type="text" name="title" required maxlength="190" placeholder="e.g. Add multilingual support"></div>
-    <div class="field"><label for="cr-desc">Description</label><textarea id="cr-desc" name="description" rows="3" placeholder="What changed and why"></textarea></div>
+    <div class="field"><label for="cr-desc">Description</label><textarea id="cr-desc" name="description" data-write="change request" rows="3" placeholder="What changed and why"></textarea></div>
     <div class="form-grid">
       <div class="field"><label for="cr-by">Requested by</label><input id="cr-by" type="text" name="requested_by" maxlength="150" placeholder="Client contact"></div>
       <div class="field"><label for="cr-on">Requested on</label><input id="cr-on" type="date" name="requested_on" value="<?= e(date('Y-m-d')) ?>"></div>

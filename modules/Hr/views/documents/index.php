@@ -9,13 +9,13 @@ $docForm = static function (?array $d) use ($cats, $maxMb): string { ob_start();
     <div class="field"><label for="<?= $fid ?>-c">Category *</label><select id="<?= $fid ?>-c" name="category" required><?php foreach ($cats as $k => [$l]): ?><option value="<?= e($k) ?>"<?= selected($k, $d['category'] ?? old('category', 'policy')) ?>><?= e($l) ?></option><?php endforeach ?></select></div>
     <div class="field"><label for="<?= $fid ?>-f"><?= $d ? 'Replace file' : 'File *' ?></label><input id="<?= $fid ?>-f" class="hr-file" type="file" name="file"<?= $d ? '' : ' required' ?>><div class="hint">PDF, Word, Excel, PowerPoint, images or ZIP up to <?= $maxMb ?> MB.<?= $d ? ' Leave empty to keep the current file.' : '' ?></div></div>
   </div>
-  <div class="field"><label for="<?= $fid ?>-d">Short description</label><textarea id="<?= $fid ?>-d" name="description" rows="3" maxlength="2000" placeholder="What is it and who should read it?"><?= e($d['description'] ?? old('description')) ?></textarea></div>
+  <div class="field"><label for="<?= $fid ?>-d">Short description</label><textarea id="<?= $fid ?>-d" name="description" rows="3" maxlength="2000" data-write="short description of a company document" placeholder="What is it and who should read it?"><?= e($d['description'] ?? old('description')) ?></textarea></div>
   <label class="check small"><input type="checkbox" name="notify" value="1" checked> <?= $d ? 'When replacing the file, tell the team in Niyanta' : 'Tell the team in Niyanta' ?></label>
 <?php return (string) ob_get_clean(); };
 
 $upload = $manage ? '<button type="button" class="btn ghost" data-modal="doc-new">'.icon('upload', 'sm').' Upload a file</button>' : '';
 $write = $manage ? '<a class="btn primary" href="'.e(url('/hr/documents/write'.(isset($cats[$cat]) ? '?category='.$cat : ''))).'">'.icon('edit', 'sm').' Write a document</a>' : '';
-$gor = $super && $ai[0] ? '<a class="btn soft" href="'.e(url('/hr/documents/goraiya')).'">'.icon('goraiya', 'sm').' Create with Goraiya</a>' : '';
+$gor = $super && $ai[0] ? '<a class="btn icon soft gor-b" href="'.e(url('/hr/documents/goraiya')).'" aria-label="Create with Goraiya" title="Create with Goraiya">'.icon('goraiya').'</a>' : '';
 $link = static fn (array $set) => e(url('/hr/documents'.(($x = array_filter($set + ['category' => $cat, 'show' => $show, 'q' => $q], static fn ($v) => (string) $v !== '')) ? '?'.http_build_query($x) : '')));
 $groups = []; foreach ($docs as $d) { $groups[$d['category']][] = $d; } $groups = array_filter(array_replace(array_fill_keys(array_keys($cats), []), $groups));
 $filtered = $q !== '' || isset($cats[$cat]) || $show !== '';

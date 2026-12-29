@@ -50,8 +50,8 @@ $terms = $isInv ? (string) setting('crm.invoice_terms', '') : (string) setting('
     <section class="card form">
       <?= $sec('file-text', 'lemon', 'Notes & terms', 'Printed at the bottom of the '.$noun.' and its PDF.') ?>
       <div class="form-grid">
-        <div class="field"><label for="d-notes">Notes for the client</label><textarea id="d-notes" name="notes" rows="4" maxlength="5000" placeholder="Thank you for your business!"><?= e($v('notes')) ?></textarea><?= error_for('notes') ?></div>
-        <div class="field"><label for="d-terms">Terms & conditions</label><textarea id="d-terms" name="terms" rows="4" maxlength="5000" placeholder="<?= $isInv ? 'Payment due within 15 days by bank transfer / UPI.' : '50% advance, balance on delivery.' ?>"><?= e($v('terms')) ?></textarea><div class="hint"><?= $terms !== '' ? 'Pre-filled from your default terms in Settings.' : 'Tip: set default terms in Settings to pre-fill this.' ?></div><?= error_for('terms') ?></div>
+        <div class="field"><label for="d-notes">Notes for the client</label><textarea id="d-notes" name="notes" data-write="<?= $isInv ? 'note on an invoice' : 'note on a quotation' ?>" rows="4" maxlength="5000" placeholder="Thank you for your business!"><?= e($v('notes')) ?></textarea><?= error_for('notes') ?></div>
+        <div class="field"><label for="d-terms">Terms & conditions</label><textarea id="d-terms" name="terms" data-write="<?= $isInv ? 'invoice payment terms' : 'quotation payment terms' ?>" rows="4" maxlength="5000" placeholder="<?= $isInv ? 'Payment due within 15 days by bank transfer / UPI.' : '50% advance, balance on delivery.' ?>"><?= e($v('terms')) ?></textarea><div class="hint"><?= $terms !== '' ? 'Pre-filled from your default terms in Settings.' : 'Tip: set default terms in Settings to pre-fill this.' ?></div><?= error_for('terms') ?></div>
       </div>
     </section>
   </div>

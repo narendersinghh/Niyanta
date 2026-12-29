@@ -47,7 +47,7 @@ final class PlanController extends Controller {
     $people = Schedule::attendees($id); $uid = (int) $u['id']; $org = (int) $a['user_id'];
     $me = array_values(array_filter($people, static fn ($p) => $p['kind'] === 'user' && (int) $p['id'] === $uid))[0] ?? null;
     /* pages behind the meeting are linked only for people who may open them (an invited member may not see the client) */
-    $t = $a['transcript_id'] ? DB::first('SELECT owner_id, client_id, project_id, activity_id FROM meeting_transcripts WHERE id=?', [$a['transcript_id']]) : null;
+    $t = $a['transcript_id'] ? DB::first('SELECT id, owner_id, client_id, project_id, activity_id FROM meeting_transcripts WHERE id=?', [$a['transcript_id']]) : null;
     $data = ['title' => $a['title'], 'a' => $a, 'people' => $people, 'me' => $me, 'part' => $me || $org === $uid, 'isOrg' => $org === $uid, 'seeNotes' => $t && $this->can('meetings.use') && MA::canSee($u, $t), 'gReady' => Google::configured(), 'google' => $org ? Google::status($org) : null, 'canEdit' => $edit, 'ai' => Summarizer::available(),
       'seeClient' => $a['client_id'] && $this->can('crm.clients.view') && ClientAccess::canSee($u, (int) $a['client_id']), 'seeProject' => $a['project_id'] && feature_on('projects') && ProjectAccess::canSee($u, (int) $a['project_id']), 'logUrl' => Attach::logUrl($a), 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']];
     if ($edit) { $data['form'] = Schedule::formData($u, $a['client_id'] ? (int) $a['client_id'] : null, $a['project_id'] ? (int) $a['project_id'] : null); }
@@ -68,6 +68,18 @@ final class PlanController extends Controller {
     Schedule::cancel($id, mb_substr($this->request->str('note'), 0, 500), $this->user(), $restore);
     $this->saved($id, $restore ? 'Meeting is back on. Attendees were told.' : 'Meeting cancelled. Attendees were told.');
     return $this->redirect('/meetings/event/'.$id); }
+
+  /** Delete a planned meeting without notes. One still to come is cancelled first, so everyone invited hears about it and it leaves Google Calendar. */
+  public function destroy(int $id): Response {
+    $a = $this->editable($id);
+    if ($a['transcript_id']) { $this->flash('This meeting has notes. Delete it on the page of the notes.', 'info'); return $this->redirect('/meetings/event/'.$id); }
+    $over = strtotime($a['ends_at'] ?: $a['occurred_at']) <= time();
+    if (!$over && $a['meeting_status'] !== 'cancelled') { Schedule::cancel($id, '', $this->user()); }
+    if ($over) { DB::delete('meeting_plans', 'activity_id=?', [$id]); } /* a past event stays in Google Calendar; a coming one is taken off by the calendar job */
+    DB::delete('client_activities', "id=? AND type='meeting'", [$id]);
+    Audit::log('meetings.schedule.delete', 'meeting_log', $id, ['title' => $a['title'], 'at' => $a['occurred_at']]);
+    $this->flash('Meeting deleted.');
+    return $this->redirect('/meetings?tab=upcoming'); }
 
   /** "Try again" after a Google problem, or put a meeting saved without Google on the organiser's calendar. */
   public function google(int $id): Response {

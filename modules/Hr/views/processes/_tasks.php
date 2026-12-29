@@ -62,7 +62,7 @@ if ($proc['status'] === 'paused'): ?><div class="alert info"><?= icon('pause', '
   <dialog class="modal" id="te-<?= $tid ?>"><div class="modal-head"><h3>Edit task</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
     <form class="modal-body form" method="post" action="<?= e(url('/hr/process-tasks/'.$tid)) ?>"><?= csrf_field().$ret ?>
       <div class="field"><label for="te-t-<?= $tid ?>">Title *</label><input id="te-t-<?= $tid ?>" name="title" maxlength="190" value="<?= e($t['title']) ?>" required></div>
-      <div class="field"><label for="te-d-<?= $tid ?>">Instructions</label><textarea id="te-d-<?= $tid ?>" name="description" rows="2" maxlength="1000"><?= e($t['description']) ?></textarea></div>
+      <div class="field"><label for="te-d-<?= $tid ?>">Instructions</label><textarea id="te-d-<?= $tid ?>" name="description" rows="2" maxlength="1000" data-write="task instructions"><?= e($t['description']) ?></textarea></div>
       <div class="form-grid">
         <div class="field"><label for="te-o-<?= $tid ?>">Owner</label><select id="te-o-<?= $tid ?>" name="owner"<?= in_array($t['task_type'], ['upload', 'sign', 'ack'], true) ? ' disabled' : '' ?>><?php foreach (PS::OWNERS as $k => $l): ?><option value="<?= e($k) ?>"<?= selected($k, $t['owner']) ?>><?= e($l) ?></option><?php endforeach ?></select><?php if (in_array($t['task_type'], ['upload', 'sign', 'ack'], true)): ?><input type="hidden" name="owner" value="employee"><?php endif ?></div>
         <div class="field"><label for="te-du-<?= $tid ?>">Due date</label><input id="te-du-<?= $tid ?>" type="date" name="due_date" value="<?= e($t['due_date']) ?>"></div>

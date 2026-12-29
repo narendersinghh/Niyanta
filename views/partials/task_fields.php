@@ -17,7 +17,7 @@ $hint = static fn (bool $on) => '<div class="hint" data-when="todo"'.($on ? '' :
 $opts = static fn (array $rows, mixed $sel) => implode('', array_map(static fn ($k, $l) => '<option value="'.e((string) $k).'"'.selected($k, $sel ?? '').'>'.e($l).'</option>', array_keys($rows), $rows));
 ?>
 <div class="field"><label for="<?= $p ?>-title">Title *</label><input id="<?= $p ?>-title" type="text" name="title" required maxlength="255" value="<?= e($v['title'] ?? '') ?>" placeholder="What needs to be done?" autofocus><?= $f('title') ?></div>
-<div class="field"><label for="<?= $p ?>-desc">Description</label><textarea id="<?= $p ?>-desc" name="description" rows="3" maxlength="<?= (int) $descMax ?>" placeholder="Details, links, checklist…"><?= e($v['description'] ?? '') ?></textarea><?= $f('description') ?></div>
+<div class="field"><label for="<?= $p ?>-desc">Description</label><textarea id="<?= $p ?>-desc" name="description" rows="3" data-write="task description" maxlength="<?= (int) $descMax ?>" placeholder="Details, links, checklist…"><?= e($v['description'] ?? '') ?></textarea><?= $f('description') ?></div>
 <div class="form-grid">
   <?php if ($showProject): ?>
   <?php if ($projects !== null): ?>

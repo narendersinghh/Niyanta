@@ -5,7 +5,7 @@ $msForm = static function (?array $m) use ($pr): string {
   ob_start(); ?>
   <form class="modal-body form" method="post" action="<?= e(url($mid ? '/milestones/'.$mid : '/projects/'.$pr['id'].'/milestones')) ?>"><?= csrf_field() ?>
     <div class="field"><label for="<?= $p ?>title">Title *</label><input id="<?= $p ?>title" type="text" name="title" required maxlength="190" value="<?= e($v('title')) ?>" placeholder="e.g. Design sign-off"></div>
-    <div class="field"><label for="<?= $p ?>desc">Description</label><textarea id="<?= $p ?>desc" name="description" rows="3" placeholder="What has to be true for this milestone to be complete?"><?= e($v('description')) ?></textarea></div>
+    <div class="field"><label for="<?= $p ?>desc">Description</label><textarea id="<?= $p ?>desc" name="description" rows="3" placeholder="What has to be true data-write="milestone description" for this milestone to be complete?"><?= e($v('description')) ?></textarea></div>
     <div class="form-grid g3">
       <div class="field"><label for="<?= $p ?>due">Due date</label><input id="<?= $p ?>due" type="date" name="due_date" value="<?= e($v('due_date')) ?>"></div>
       <div class="field"><label for="<?= $p ?>amt">Amount (<?= e(currency_symbol()) ?>)</label><input id="<?= $p ?>amt" type="number" step="0.01" min="0" name="amount" value="<?= e($v('amount')) ?>"><div class="hint">Payment stage value, if any.</div></div>

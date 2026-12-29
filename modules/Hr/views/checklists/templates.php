@@ -9,7 +9,7 @@ $taskForm = static function (?array $t, string $kind) use ($companyDocs): string
     <div class="field"><label for="<?= $f ?>-o">Owner</label><select id="<?= $f ?>-o" name="owner"><?php foreach (PS::OWNERS as $k => $l): ?><option value="<?= e($k) ?>"<?= selected($k, $t['owner'] ?? 'employee') ?>><?= e($l) ?></option><?php endforeach ?></select><div class="hint">Uploads, signatures and acknowledgements always belong to the employee; HR files to HR.</div></div>
     <div class="field"><label for="<?= $f ?>-d">Due (days)</label><input id="<?= $f ?>-d" type="number" name="due_days" min="-365" max="365" value="<?= (int) ($t['due_days'] ?? 0) ?>" required><div class="hint"><?= $kind === 'exit' ? 'From the last working day; negative = before it.' : 'From the start date.' ?></div></div>
     <div class="field"><label for="<?= $f ?>-c">Company document</label><select id="<?= $f ?>-c" name="company_doc_id"><option value="">None</option><?php foreach ($companyDocs as $k => $l): ?><option value="<?= (int) $k ?>"<?= selected($k, $t['company_doc_id'] ?? '') ?>><?= e($l) ?></option><?php endforeach ?></select><div class="hint">Sign: the employee downloads it, signs and uploads the copy. Acknowledge: they confirm reading it.</div></div>
-    <div class="field full"><label for="<?= $f ?>-s">Instructions</label><textarea id="<?= $f ?>-s" name="description" rows="2" maxlength="1000"><?= e($t['description'] ?? '') ?></textarea></div>
+    <div class="field full"><label for="<?= $f ?>-s">Instructions</label><textarea id="<?= $f ?>-s" name="description" rows="2" maxlength="1000" data-write="task instructions"><?= e($t['description'] ?? '') ?></textarea></div>
   </div>
 <?php return (string) ob_get_clean(); };
 ?>

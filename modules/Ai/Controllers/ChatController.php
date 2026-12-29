@@ -1,9 +1,9 @@
 <?php
 namespace Modules\Ai\Controllers;
 use Core\{Audit, Controller, DB, Response};
-use Modules\Ai\Services\{AiException, Assistant, Tools};
+use Modules\Ai\Services\{AiException, Assistant, Tools, Writer};
 
-/** JSON endpoints behind the chat drawer. Users only ever see their own conversations. */
+/** JSON endpoints behind the chat drawer and the Goraiya button of text fields. Users only ever see their own conversations. */
 final class ChatController extends Controller {
   /** /ai opens the drawer on the dashboard (optionally on a conversation). */
   public function index(): Response {
@@ -28,8 +28,18 @@ final class ChatController extends Controller {
     if (mb_strlen($text) > 2000) { return $this->json(['error' => 'Please keep your message under 2000 characters.'], 422); }
     \Core\Session::release(); /* the answer can take a minute: the person's other tabs and polls must not wait on the session lock */
     try { $r = Assistant::send($this->user(), $this->request->int('conversation_id') ?: null, $text); }
-    catch (AiException $e) { return $this->json(['error' => $e->getMessage()], match ($e->status) { 'blocked' => 429, 'disabled' => 503, 'invalid' => 422, default => 502 }); }
+    catch (AiException $e) { return $this->failed($e); }
     return $this->json(['conversation' => ['id' => (int) $r['conversation']['id'], 'title' => $r['conversation']['title']], 'message' => ['id' => (int) $r['message']['id'], 'role' => 'assistant', 'content' => $r['message']['content'], 'tools' => self::labels($r['tools']), 'at' => fdatetime($r['message']['created_at'])]]); }
+
+  /** Write, improve, shorten or correct a text of an editor. The answer is only shown, nothing is saved. */
+  public function write(): Response {
+    $in = []; foreach (['kind', 'do', 'ask', 'title', 'text', 'format'] as $k) { $v = $this->request->body($k, ''); $in[$k] = is_scalar($v) ? (string) $v : ''; }
+    \Core\Session::release(); /* see chat() */
+    try { $out = Writer::run($this->user(), $in); }
+    catch (AiException $e) { return $this->failed($e); }
+    return $this->json(['ok' => true, $in['format'] === 'text' ? 'text' : 'html' => $out]); }
+
+  private function failed(AiException $e): Response { return $this->json(['error' => $e->getMessage()], match ($e->status) { 'blocked' => 429, 'disabled' => 503, 'invalid' => 422, default => 502 }); }
 
   public function destroy(int $id): Response {
     Assistant::conversation($this->user(), $id);

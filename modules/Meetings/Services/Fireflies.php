@@ -14,7 +14,7 @@ final class Fireflies implements Notetaker {
   public const BACKOFF = 60;
   /** Tests: fn(url, headers, body, timeout): ['code','json','raw']. */
   public static ?\Closure $transport = null;
-  private const FIELDS = 'id title date duration organizer_email participants meeting_attendees { displayName email } sentences { speaker_name text } summary { overview action_items keywords }';
+  private const FIELDS = 'id title date duration organizer_email meeting_link participants meeting_attendees { displayName email } sentences { speaker_name text } summary { overview action_items keywords }';
 
   public static function request(string $key, string $query, array $vars = [], int $timeout = 30): array {
     $headers = ['Authorization: Bearer '.$key];
@@ -63,7 +63,7 @@ final class Fireflies implements Notetaker {
     if (!empty($sum['keywords'])) { $parts[] = 'Keywords: '.(is_array($sum['keywords']) ? implode(', ', $sum['keywords']) : (string) $sum['keywords']); }
     return ['title' => mb_substr(Parser::str($t['title'] ?? null) ?: 'Fireflies meeting', 0, 190), 'meeting_at' => Parser::when($t['date'] ?? $t['dateString'] ?? null), 'duration_min' => isset($t['duration']) && is_numeric($t['duration']) ? (int) round((float) $t['duration']) : null,
       'participants' => Parser::people('', $people), 'text' => implode("\n", array_map(static fn ($l) => ($l[0] !== null ? $l[0].': ' : '').$l[1], $lines)), 'summary' => $parts ? implode("\n\n", $parts) : null,
-      'external_id' => Parser::str($t['id'] ?? null) !== '' ? 'fireflies:'.Parser::str($t['id']) : null, 'tool' => 'fireflies', 'format' => 'fireflies', 'file_name' => null]; }
+      'external_id' => Parser::str($t['id'] ?? null) !== '' ? 'fireflies:'.Parser::str($t['id']) : null, 'link' => Parser::str($t['meeting_link'] ?? null) ?: null, 'tool' => 'fireflies', 'format' => 'fireflies', 'file_name' => null]; }
 
   /* ---------- Notetaker ---------- */
 

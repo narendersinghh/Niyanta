@@ -92,7 +92,7 @@ $pendingRows = array_values(array_filter($p['items'], static fn ($r) => $r['stat
     </div>
     <label class="check"><input type="checkbox" name="half_day" value="1"<?= checked($form === 'behalf' && old('half_day')) ?>> Half day (single date)</label><?= $form === 'behalf' ? error_for('half_day') : '' ?>
     <div class="hr-preview" data-leave-preview hidden aria-live="polite"></div>
-    <div class="field"><label for="lv-b-reason">Reason</label><textarea id="lv-b-reason" name="reason" rows="2" maxlength="1000" placeholder="e.g. Called in sick, informed by phone"><?= e($form === 'behalf' ? old('reason') : '') ?></textarea></div>
+    <div class="field"><label for="lv-b-reason">Reason</label><textarea id="lv-b-reason" name="reason" data-write="leave reason" rows="2" maxlength="1000" placeholder="e.g. Called in sick, informed by phone"><?= e($form === 'behalf' ? old('reason') : '') ?></textarea></div>
     <div class="field"><label for="lv-b-note">Note to the employee</label><input id="lv-b-note" type="text" name="note" maxlength="500" value="<?= e($form === 'behalf' ? old('note') : '') ?>" placeholder="Optional"></div>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('check', 'sm') ?> Book leave</button></div>
   </form>

@@ -18,7 +18,7 @@ $max = (int) setting('storage.max_upload_mb', 10) * 1048576; ?>
     </aside>
     <section class="nt-pane" aria-label="Note">
       <div class="nt-none" data-nt-none<?= $open ? ' hidden' : '' ?>><?= illus('company-docs', 'nt-illus') ?><h3>Write it down, find it later</h3><p class="muted">Ideas, call notes, checklists. Notes save themselves and only you can see them, until you share one.</p><button type="button" class="btn primary" data-nt-new><?= icon('plus', 'sm') ?> New note</button><p class="xs muted nt-keys"><span class="kbd">Alt</span> + <span class="kbd">N</span> new note &nbsp;·&nbsp; type <span class="kbd">[]</span> and a space for a checklist</p></div>
-      <form class="nt-note" data-rte data-rte-host data-upload="" data-max="<?= $max ?>" hidden>
+      <form class="nt-note" data-rte data-write="note" data-rte-host data-upload="" data-max="<?= $max ?>" hidden>
         <div class="nt-head"><button type="button" class="btn icon sm ghost nt-back" data-nt-back aria-label="Back to the list"><?= icon('arrow-left', 'sm') ?></button><button type="button" class="rte-status nt-status" data-nt-status aria-live="polite"></button><span class="grow"></span>
           <details class="dd nt-fmenu"><summary class="btn sm soft" title="Choose a folder for this note"><?= icon('folder', 'sm') ?> <span class="truncate" data-nt-fname>Folder</span></summary><div class="dd-menu" data-nt-fpick></div></details>
           <button type="button" class="btn sm soft nt-own" data-nt-act="share"><?= icon('users', 'sm') ?> <span data-nt-share-label>Share</span></button>

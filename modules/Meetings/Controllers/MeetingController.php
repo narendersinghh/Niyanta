@@ -2,7 +2,7 @@
 namespace Modules\Meetings\Controllers;
 use Core\{Audit, Controller, DB, Gate, Notify, Response, Session, ValidationException};
 use Modules\Crm\Services\ClientAccess;
-use Modules\Meetings\Services\{Attach, Detector, Filter, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, NotetakerError, Notetakers, Parser, Recap, Schedule, Summarizer, Ui, Upcoming};
+use Modules\Meetings\Services\{Attach, Detector, Filter, Fireflies, FirefliesError, Inbox, MeetingAccess as MA, MeetingService, NotetakerError, Notetakers, Parser, Recap, Same, Schedule, Summarizer, Ui, Upcoming};
 use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
 
 /** Meetings page (Upcoming, Meetings with To sort beside it, Connections; filtered by Services\Filter), transcript detail, upload preview, sorting (incl. quick-assign to a planned meeting), summaries, action items and connections. */
@@ -32,7 +32,7 @@ final class MeetingController extends Controller {
   public function index(): Response {
     $u = $this->user();
     [$w, $p] = MA::scope($u, 'mt');
-    $cols = "SELECT mt.id, mt.title, mt.source, mt.tool, mt.meeting_at, mt.created_at, mt.duration_min, mt.status, mt.confidence, mt.reasons, mt.summary_status, mt.summary_error, mt.client_id, mt.project_id, mt.activity_id, mt.chars, mt.owner_id, mt.reviewed_at, mt.participants, mt.summary, mt.actions, COALESCE(NULLIF(c.company,''), c.name) AS client_name, p.name AS project_name, o.name AS owner_name";
+    $cols = "SELECT mt.id, mt.title, mt.source, mt.tool, mt.meeting_at, mt.created_at, mt.duration_min, mt.status, mt.confidence, mt.reasons, mt.summary_status, mt.summary_error, mt.client_id, mt.project_id, mt.activity_id, mt.chars, mt.owner_id, mt.reviewed_at, mt.dismissed_at, mt.participants, mt.summary, mt.actions, COALESCE(NULLIF(c.company,''), c.name) AS client_name, p.name AS project_name, o.name AS owner_name";
     $from = " FROM meeting_transcripts mt LEFT JOIN clients c ON c.id=mt.client_id LEFT JOIN projects p ON p.id=mt.project_id LEFT JOIN users o ON o.id=mt.owner_id WHERE $w";
     $sel = $cols.$from;
     $f = Filter::from($this->request); [$fw, $fp] = $f->notes(); $p = [...$p, ...$fp]; $sel .= $fw;
@@ -65,8 +65,8 @@ final class MeetingController extends Controller {
     $pid = $t['project_id'] ? (int) $t['project_id'] : null;
     $taskOk = $pid && feature_on('projects') && PA::canManageTasks($u, $pid);
     $todoOk = feature_on('todos') && class_exists(\Modules\Todos\Services\Todos::class) && \Modules\Todos\Services\Todos::canCreate($u);
-    return $this->view('meetings::show', ['title' => $t['title'], 't' => $t, 'summary' => json_decode((string) $t['summary'], true), 'people' => json_decode((string) $t['participants'], true) ?: [], 'reasons' => json_decode((string) $t['reasons'], true) ?: [],
-      'actions' => json_decode((string) $t['actions'], true) ?: [], 'canEdit' => MA::canEdit($u, $t), 'canDelete' => MA::canDelete($u, $t), 'ai' => Summarizer::available(),
+    return $this->view('meetings::show', ['title' => $t['title'], 't' => $t, 'summary' => json_decode((string) $t['summary'], true), 'people' => json_decode((string) $t['participants'], true) ?: [], 'reasons' => json_decode((string) $t['reasons'], true) ?: [], 'others' => Same::others($id),
+      'actions' => json_decode((string) $t['actions'], true) ?: [], 'canEdit' => MA::canEdit($u, $t), 'canDelete' => $del = MA::canDelete($u, $t), 'delLog' => $del && self::logDeletable($u, $t), 'keep' => MeetingService::keepDays(), 'ai' => Summarizer::available(),
       'taskOk' => $taskOk, 'team' => $taskOk ? PS::team($pid) : [], 'todoOk' => $todoOk, 'assignable' => $todoOk ? \Modules\Todos\Services\Todos::assignable($u) : [],
       'logUrl' => $t['activity_id'] ? Attach::logUrl(['id' => $t['activity_id'], 'client_id' => $t['log_client'], 'project_id' => $t['log_project']]) : null, 'styles' => ['css/crm.css', 'css/meetings.css'], 'scripts' => ['js/meetings.js']] + ($t['status'] === 'to_sort' ? $this->targets() : [])); }
 
@@ -130,9 +130,9 @@ final class MeetingController extends Controller {
   public function dismiss(int $id): Response {
     $t = $this->editable($id);
     if (!in_array($t['status'], ['to_sort', 'dismissed'], true)) { $this->flash('These notes are already in a meeting log.', 'info'); return $this->toList(); } /* sorted meanwhile, e.g. from an old page */
-    DB::update('meeting_transcripts', ['status' => $t['status'] === 'dismissed' ? 'to_sort' : 'dismissed', 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
+    DB::update('meeting_transcripts', ['status' => $t['status'] === 'dismissed' ? 'to_sort' : 'dismissed', 'dismissed_at' => $t['status'] === 'dismissed' ? null : date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     Audit::log('meetings.transcript.dismiss', 'meeting', $id);
-    $this->flash($t['status'] === 'dismissed' ? 'Back in To sort.' : 'Dismissed. You still find it under Meetings.');
+    $this->flash($t['status'] === 'dismissed' ? 'Back in To sort.' : 'Dismissed. It is deleted after '.MeetingService::DISMISSED_DAYS.' days; until then you find it under Meetings.');
     return $this->toList(); }
 
   /** Back to the list the user came from, with its filters and page. */
@@ -199,13 +199,19 @@ final class MeetingController extends Controller {
     return $this->redirect('/meetings/'.$id.'#actions'); }
 
   /** Delete the transcript (managers or its owner). The meeting log and its summary stay. */
+  /** Delete a meeting for everyone: notes, transcript and summary. "log" also removes its entry in the client or project log (whoever may write there). */
   public function destroy(int $id): Response {
-    $t = $this->transcript($id);
-    if (!MA::canDelete($this->user(), $t)) { $this->abort(403, 'Only the owner or a meetings manager can delete this transcript.'); }
-    DB::delete('meeting_transcripts', 'id=?', [$id]);
-    Audit::log('meetings.transcript.delete', 'meeting', $id, ['title' => $t['title'], 'activity_id' => $t['activity_id']]);
-    $this->flash('Transcript deleted. The meeting log stays.');
-    return $this->redirect('/meetings?tab=all'); }
+    $u = $this->user(); $t = $this->transcript($id);
+    if (!MA::canDelete($u, $t)) { $this->abort(403, 'Only the person who added this meeting or a meetings manager can delete it.'); }
+    $log = $t['activity_id'] && $this->request->int('log') && self::logDeletable($u, $t);
+    Same::delete([$id]);
+    if ($log) { DB::delete('client_activities', "id=? AND type='meeting'", [(int) $t['activity_id']]); }
+    Audit::log('meetings.transcript.delete', 'meeting', $id, ['title' => $t['title'], 'activity_id' => $t['activity_id'], 'log' => $log]);
+    $this->flash('Meeting deleted.'.($t['activity_id'] && !$log ? ' Its entry in the log stays.' : ''));
+    return $this->toList(); }
+
+  /** The log entry may go with the meeting: for whoever may delete entries there. A coming meeting is cancelled, not deleted. */
+  private static function logDeletable(array $u, array $t): bool { return $t['activity_id'] && ($a = Schedule::find((int) $t['activity_id'])) && strtotime($a['occurred_at']) <= time() && Schedule::canSee($u, $a) && Schedule::canEdit($u, $a); }
 
   /* ---------- note-taker connections (each person manages only their own) ---------- */
 

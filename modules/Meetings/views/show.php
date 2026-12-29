@@ -1,5 +1,5 @@
 <?php
-use Modules\Meetings\Services\{Recap, Ui};
+use Modules\Meetings\Services\{MeetingService, Recap, Ui};
 $id = (int) $t['id'];
 $src = Recap::label($t['tool'], $t['source']);
 $lines = $t['transcript'] ? explode("\n", (string) $t['transcript']) : [];
@@ -10,7 +10,7 @@ $items = is_array($summary['action_items'] ?? null) ? $summary['action_items'] :
 $canMake = $canEdit && ($taskOk || $todoOk); $open = count(array_diff_key($items, $actions));
 $made = static fn (array $d) => '<a href="'.e(url($d[0] === 'task' ? '/tasks/'.(int) $d[1] : '/todos')).'">'; /* [kind, id, title (newer entries)] */
 $before = array_filter($actions, 'is_string', ARRAY_FILTER_USE_KEY);
-$head = $canDelete ? '<form method="post" action="'.e(url('/meetings/'.$id.'/delete')).'" data-confirm="Delete this transcript? The meeting log and its summary stay.">'.csrf_field().'<button class="btn ghost">'.icon('trash', 'sm').' Delete transcript</button></form>' : '';
+$head = $canDelete ? '<button type="button" class="btn ghost" data-modal="mt-delete">'.icon('trash', 'sm').' Delete</button>' : '';
 if ($canEdit && $t['status'] === 'dismissed') { $head = '<form method="post" action="'.e(url('/meetings/'.$id.'/dismiss')).'">'.csrf_field().'<button class="btn">'.icon('refresh', 'sm').' Back to To sort</button></form>'.$head; }
 if ($logUrl) { $head = '<a class="btn primary" href="'.e(url($logUrl)).'">'.icon('activity', 'sm').' Open the log</a>'.$head; }
 ?>
@@ -72,7 +72,7 @@ if ($logUrl) { $head = '<a class="btn primary" href="'.e(url($logUrl)).'">'.icon
       <dl class="kv">
         <dt>Client</dt><dd><?= $t['client_id'] ? (!\Modules\Crm\Services\ClientAccess::linked(user(), (int) $t['client_id']) ? e($t['client_name']) : '<a href="'.e(url('/clients/'.(int) $t['client_id'])).'">'.e($t['client_name']).'</a>') : '<span class="muted">-</span>' ?></dd>
         <dt>Project</dt><dd><?= $t['project_id'] ? '<a href="'.e(url('/projects/'.(int) $t['project_id'])).'">'.e($t['project_name']).'</a>' : '<span class="muted">Non-project</span>' ?></dd>
-        <dt>Log</dt><dd><?= $logUrl ? '<a href="'.e(url($logUrl)).'">'.e($t['log_title']).'</a>' : ($t['status'] === 'dismissed' ? 'Dismissed' : '<span class="pill pill-lemon">To sort</span>') ?></dd>
+        <dt>Log</dt><dd><?= $logUrl ? '<a href="'.e(url($logUrl)).'">'.e($t['log_title']).'</a>' : ($t['status'] === 'dismissed' ? 'Dismissed'.($t['dismissed_at'] ? '<div class="xs muted">Deleted on '.e(fdate(date('Y-m-d', strtotime($t['dismissed_at'].' +'.MeetingService::DISMISSED_DAYS.' days')))).'</div>' : '') : '<span class="pill pill-lemon">To sort</span>') ?></dd>
       </dl>
       <?php if ($reasons): ?><div class="mt-reasons"><b class="xs">Why</b><ul class="xs"><?php foreach ($reasons as $r): ?><li><?= e($r) ?></li><?php endforeach ?></ul></div><?php endif ?>
       <?php if ($t['status'] === 'to_sort' && $canEdit && can('crm.clients.manage')): ?>
@@ -86,7 +86,9 @@ if ($logUrl) { $head = '<a class="btn primary" href="'.e(url($logUrl)).'">'.icon
       <div class="card-head"><h3>Details</h3></div>
       <dl class="kv">
         <dt>Source</dt><dd><?= e($src) ?><?= $t['sender_email'] ? '<div class="xs muted">'.e($t['sender_email']).'</div>' : '' ?></dd>
+        <?php if ($others): ?><dt>Also recorded by</dt><dd><?= e(implode(', ', array_map(static fn ($o) => $o['name'].($o['tool'] ? ' ('.Recap::label($o['tool'], $o['tool']).')' : ''), $others))) ?></dd><?php endif ?>
         <dt>Added</dt><dd><?= e(fdatetime($t['created_at'])) ?></dd>
+        <?php if ($keep && $t['status'] !== 'dismissed'): ?><dt>Kept until</dt><dd><?= e(fdate(date('Y-m-d', strtotime($t['created_at'].' +'.$keep.' days')))) ?></dd><?php endif ?>
         <?php if ($t['external_id']): ?><dt>Reference</dt><dd class="mono xs"><?= e($t['external_id']) ?></dd><?php endif ?>
       </dl>
       <?php if ($people): ?><h4 class="small mt">Participants</h4><div class="chips"><?php foreach (array_slice($people, 0, 30) as $p): ?><span class="pill pill-gray" title="<?= e((string) $p['email']) ?>"><?= e($p['name'] ?: $p['email']) ?></span><?php endforeach ?></div><?php endif ?>
@@ -95,3 +97,13 @@ if ($logUrl) { $head = '<a class="btn primary" href="'.e(url($logUrl)).'">'.icon
   </div>
 </div>
 </div>
+<?php if ($canDelete): ?>
+<dialog class="modal" id="mt-delete" aria-labelledby="mt-delete-t">
+  <div class="modal-head"><h3 id="mt-delete-t">Delete this meeting?</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
+  <form class="modal-body form" method="post" action="<?= e(url('/meetings/'.$id.'/delete')) ?>"><?= csrf_field() ?>
+    <p class="small muted mb0">The notes, the transcript and the summary are deleted for everyone<?= $others ? ', also for '.e(implode(', ', array_column($others, 'name'))) : '' ?>. This cannot be undone.</p>
+    <?php if ($delLog): ?><label class="check"><input type="checkbox" name="log" value="1"> <span>Also delete its entry in the <?= $t['log_client'] ? 'client' : ($t['log_project'] ? 'project' : 'meeting') ?> log</span></label><?php endif ?>
+    <div class="form-actions"><button type="button" class="btn ghost" data-close>Keep it</button><button class="btn danger"><?= icon('trash', 'sm') ?> Delete meeting</button></div>
+  </form>
+</dialog>
+<?php endif ?>

@@ -38,7 +38,7 @@ $sec = static fn (string $icon, string $color, string $title, string $hint) => '
     </section>
     <section class="card form">
       <?= $sec('file-text', 'lemon', 'Internal notes', 'Only your team sees these, background, preferences, how they like to be contacted.') ?>
-      <div class="field"><textarea name="notes" rows="4" maxlength="5000" aria-label="Notes" placeholder="Prefers WhatsApp over e-mail. Decision maker is the founder."><?= e($v('notes')) ?></textarea><?= error_for('notes') ?></div>
+      <div class="field"><textarea name="notes" rows="4" maxlength="5000" aria-label="Notes" data-write="client note" placeholder="Prefers WhatsApp over e-mail. Decision maker is the founder."><?= e($v('notes')) ?></textarea><?= error_for('notes') ?></div>
     </section>
   </div>
   <div class="stack">

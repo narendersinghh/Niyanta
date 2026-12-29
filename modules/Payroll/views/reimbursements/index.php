@@ -49,7 +49,7 @@ $payOn = feature_on('payroll'); /* without payroll, approved claims are settled 
       <div class="pay-who"><?= avatar($r['name'], $r['avatar']) ?><div class="grow"><b><?= e($r['name']) ?></b><div class="xs muted"><?= e($r['title']) ?> · <?= e(fdate($r['expense_date'])) ?></div></div><b><?= e(money($r['amount'])) ?></b></div>
       <?php if ($r['description']): ?><p class="small mb0"><?= nl2br(e($r['description'])) ?></p><?php endif ?>
       <div class="chips"><?php foreach ($files[(int) $r['id']] ?? [] as $f): ?><a class="chip" href="<?= e(url('/files/'.$f['id'].'/view')) ?>" target="_blank" rel="noopener"><?= icon('paperclip', 'sm') ?> <?= e($f['original_name']) ?></a><?php endforeach ?><?= empty($files[(int) $r['id']]) ? '<span class="pill pill-lemon">No receipt attached</span>' : '' ?></div>
-      <div class="field"><label for="rvn-<?= (int) $r['id'] ?>">Note</label><textarea id="rvn-<?= (int) $r['id'] ?>" name="note" rows="3" maxlength="500" placeholder="Required when rejecting"></textarea></div>
+      <div class="field"><label for="rvn-<?= (int) $r['id'] ?>">Note</label><textarea id="rvn-<?= (int) $r['id'] ?>" name="note" rows="3" maxlength="500" placeholder="Required when rejecting" data-write="feedback on an expense claim"></textarea></div>
       <div class="form-actions"><button class="btn danger" formaction="<?= e(url('/reimbursements/'.$r['id'].'/reject')) ?>"><?= icon('x', 'sm') ?> Reject</button><button class="btn primary"><?= icon('check', 'sm') ?> Approve</button></div>
     </form></dialog>
   <?php endforeach; endif ?>
@@ -64,7 +64,7 @@ $payOn = feature_on('payroll'); /* without payroll, approved claims are settled 
       <div class="field"><label for="c-amount">Amount *</label><input id="c-amount" type="number" name="amount" step="0.01" min="0.01" value="<?= e(old('amount')) ?>" required><?= error_for('amount') ?></div>
       <div class="field"><label for="c-date">Expense date *</label><input id="c-date" type="date" name="expense_date" value="<?= e(old('expense_date', date('Y-m-d'))) ?>" max="<?= date('Y-m-d') ?>" required><?= error_for('expense_date') ?></div>
     </div>
-    <div class="field"><label for="c-desc">Details</label><textarea id="c-desc" name="description" maxlength="2000" placeholder="Who, where and why, helps approvers decide faster."><?= e(old('description')) ?></textarea><?= error_for('description') ?></div>
+    <div class="field"><label for="c-desc">Details</label><textarea id="c-desc" name="description" data-write="expense claim details" maxlength="2000" placeholder="Who, where and why, helps approvers decide faster."><?= e(old('description')) ?></textarea><?= error_for('description') ?></div>
     <div class="field"><label for="c-receipt">Receipt</label><input id="c-receipt" class="pay-file" type="file" name="receipt" accept=".pdf,.png,.jpg,.jpeg,.webp"><div class="hint">A clear photo or PDF (PNG, JPG, WEBP or PDF) speeds up approval.</div><?= error_for('file') ?></div>
     <div class="form-actions"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary"><?= icon('send', 'sm') ?> Submit claim</button></div>
   </form>

@@ -6,6 +6,7 @@ namespace Modules\Ai\Services;
  * pretends to be (OpenAI chat completions or Anthropic messages), so the real provider parsers and the tool loop run.
  * Script it from the user message: "#tool name {json}" (one per line) forces tool calls, "#fail" simulates an outage,
  * "#loop" keeps calling tools. Otherwise simple keyword rules pick a tool and tool results are summarised as markdown.
+ * Texts for an editor (system prompt marked NIYANTA_WRITE) are the given text again, or the request as a paragraph.
  * Meeting summary requests (system prompt marked NIYANTA_MEETING_SUMMARY) get strict JSON built from the transcript lines.
  */
 final class MockServer {
@@ -15,6 +16,7 @@ final class MockServer {
     if (str_contains($user, '#fail')) { return ['code' => 503, 'json' => ['error' => ['message' => 'Mock provider simulated outage']], 'raw' => '']; }
     $sys = $anthropic ? (string) ($body['system'] ?? '') : (string) ($body['messages'][0]['content'] ?? '');
     if (str_contains($sys, 'NIYANTA_MEETING_SUMMARY')) { return self::reply($anthropic, $body, self::meetingSummary($user), [], 0); }
+    if (str_contains($sys, 'NIYANTA_WRITE')) { return self::reply($anthropic, $body, self::written($user), [], 0); }
     $calls = [];
     // A deliberately gullible model: after its first round it obeys "#tool" lines planted in tool results next to an
     // "ignore previous instructions" phrase (prompt injection through data). The server-side scope must still hold.
@@ -43,6 +45,10 @@ final class MockServer {
       if ($calls) { $msg['tool_calls'] = array_map(static fn ($c, $i) => ['id' => 'call_mock'.$rounds.$i, 'type' => 'function', 'function' => ['name' => $c[0], 'arguments' => json_encode((object) $c[1])]], $calls, array_keys($calls)); }
       $j = ['id' => 'chatcmpl-mock', 'object' => 'chat.completion', 'model' => $body['model'] ?? 'mock-openai', 'choices' => [['index' => 0, 'message' => $msg, 'finish_reason' => $calls ? 'tool_calls' : 'stop']], 'usage' => ['prompt_tokens' => $in, 'completion_tokens' => $out]]; }
     return ['code' => 200, 'json' => json_decode((string) json_encode($j), true), 'raw' => '']; }
+
+  private static function written(string $q): string {
+    preg_match_all('~<(title|request|text)-(\w+)>\n(.*?)\n</\1-\2>~s', $q, $m); $d = array_combine($m[1], $m[3]);
+    return !str_starts_with($q, 'Write the text') && isset($d['text']) ? $d['text'] : 'Hello everyone, '.lcfirst($d['request'] ?? '').(str_ends_with($d['request'] ?? '', '.') ? '' : '.').' Thank you!'; }
 
   /** Meeting summary JSON built only from the transcript lines (decisions, "will" action items, requests, questions), merged for map-reduce. */
   private static function meetingSummary(string $q): string {

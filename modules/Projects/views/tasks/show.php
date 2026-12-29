@@ -113,7 +113,7 @@ $more = ($canManage ? '<button type="button" data-modal="task-edit">'.icon('edit
       </div>
       <?php if ($canEdit): ?>
       <form class="comment-form" method="post" action="<?= e(url('/tasks/'.$id.'/comments')) ?>"><?= csrf_field() ?>
-        <?= avatar(user()['name'], user()['avatar'], 'sm') ?><textarea name="body" rows="2" required maxlength="5000" placeholder="Write a comment…" aria-label="Comment"></textarea><button class="btn primary sm"><?= icon('send', 'sm') ?> Send</button>
+        <?= avatar(user()['name'], user()['avatar'], 'sm') ?><textarea name="body" rows="2" required maxlength="5000" data-write="comment" data-write-title="<?= e($t['title']) ?>" placeholder="Write a comment…" aria-label="Comment"></textarea><button class="btn primary sm"><?= icon('send', 'sm') ?> Send</button>
       </form>
       <?php endif ?>
     </section>

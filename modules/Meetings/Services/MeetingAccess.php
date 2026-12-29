@@ -6,7 +6,7 @@ use Modules\Projects\Services\ProjectAccess;
 
 /**
  * Record-level access to meeting transcripts: managers (meetings.manage, Super Admin) see everything including the unmatched inbox;
- * everyone else sees transcripts they own, transcripts of clients they may see, and transcripts of client-less (internal) projects they may see.
+ * everyone else sees transcripts they own or recorded with their own note-taker as well (meeting_copies), transcripts of clients they may see, and transcripts of client-less (internal) projects they may see.
  * Project managers (whoever holds meetings.use) also see the meetings of their team: owned by a team member, or with a team member invited (then not the
  * ones a Super Admin or HR organises, those may be about the person).
  */
@@ -45,15 +45,22 @@ final class MeetingAccess {
     [$cw, $cp] = ClientAccess::where($u, "$a.client_id");
     [$pw, $pp] = feature_on('projects') ? ProjectAccess::scope($u, "$a.project_id") : ['0=1', []];
     [$tw, $tp] = self::teamSql($u, "$a.owner_id", "$a.activity_id");
-    return ["($a.owner_id=? OR ($a.client_id IS NOT NULL AND $cw) OR ($a.client_id IS NULL AND $a.project_id IS NOT NULL AND $pw)$tw)", [(int) $u['id'], ...$cp, ...$pp, ...$tp]]; }
+    [$team, $private] = self::team($u); $cs = ''; $cq = [];
+    if ($team) { $cs = ' OR k.user_id IN '.DB::in($team).($private ? " AND COALESCE($a.owner_id,0) NOT IN ".DB::in($private) : ''); $cq = [...$team, ...$private]; }
+    return ["($a.owner_id=? OR EXISTS (SELECT 1 FROM meeting_copies k WHERE k.transcript_id=$a.id AND (k.user_id=?$cs)) OR ($a.client_id IS NOT NULL AND $cw) OR ($a.client_id IS NULL AND $a.project_id IS NOT NULL AND $pw)$tw)", [(int) $u['id'], (int) $u['id'], ...$cq, ...$cp, ...$pp, ...$tp]]; }
 
   public static function canSee(array $u, array $t): bool {
-    if (self::manager($u) || (int) ($t['owner_id'] ?? 0) === (int) $u['id']) { return true; }
+    if (self::manager($u) || (int) ($t['owner_id'] ?? 0) === (int) $u['id'] || self::copy([(int) $u['id']], $t)) { return true; }
     if (!empty($t['client_id']) ? ClientAccess::canSee($u, (int) $t['client_id']) : !empty($t['project_id']) && feature_on('projects') && ProjectAccess::canSee($u, (int) $t['project_id'])) { return true; }
-    return self::teamSees($u, (int) ($t['owner_id'] ?? 0), (int) ($t['activity_id'] ?? 0)); }
+    if (self::teamSees($u, (int) ($t['owner_id'] ?? 0), (int) ($t['activity_id'] ?? 0))) { return true; }
+    [$team, $private] = self::team($u);
+    return $team && !in_array((int) ($t['owner_id'] ?? 0), $private, true) && self::copy($team, $t); }
+
+  /** Did one of these members record the meeting with a note-taker of their own? $t needs its id. */
+  private static function copy(array $uids, array $t): bool { return !empty($t['id']) && DB::value('SELECT 1 FROM meeting_copies WHERE transcript_id=? AND user_id IN '.DB::in($uids).' LIMIT 1', [(int) $t['id'], ...$uids]); }
 
   /** Sort, re-run the summary, create tasks from action items: whoever sees it and may write client logs, or its owner / a manager. */
-  public static function canEdit(array $u, array $t): bool { return self::canSee($u, $t) && (self::manager($u) || (int) ($t['owner_id'] ?? 0) === (int) $u['id'] || Gate::allows('crm.clients.manage', $u)); }
+  public static function canEdit(array $u, array $t): bool { return self::canSee($u, $t) && (self::manager($u) || (int) ($t['owner_id'] ?? 0) === (int) $u['id'] || Gate::allows('crm.clients.manage', $u) || self::copy([(int) $u['id']], $t)); }
 
   public static function canDelete(array $u, array $t): bool { return self::manager($u) || (int) ($t['owner_id'] ?? 0) === (int) $u['id']; }
 

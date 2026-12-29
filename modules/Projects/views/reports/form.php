@@ -24,11 +24,11 @@ $rejected = $id && $r['status'] === 'rejected';
       </section>
       <section class="card form">
         <?= $sec('edit', 'lav', 'Update', 'Outcomes over activities, one item per line in the lists.') ?>
-        <div class="field<?= error_for('summary') ? ' has-error' : '' ?>"><label for="r-summary">Summary *</label><textarea id="r-summary" name="summary" rows="3" required maxlength="5000" placeholder="A short overview of the day or week"><?= e($v('summary')) ?></textarea><?= error_for('summary') ?></div>
-        <div class="field"><label for="r-acc">Accomplishments</label><textarea id="r-acc" name="accomplishments" rows="4" placeholder="What you completed, one item per line"><?= e($v('accomplishments')) ?></textarea></div>
+        <div class="field<?= error_for('summary') ? ' has-error' : '' ?>"><label for="r-summary">Summary *</label><textarea id="r-summary" name="summary" data-write="work report summary" rows="3" required maxlength="5000" placeholder="A short overview of the day or week"><?= e($v('summary')) ?></textarea><?= error_for('summary') ?></div>
+        <div class="field"><label for="r-acc">Accomplishments</label><textarea id="r-acc" name="accomplishments" data-write="work report: finished work, one item per line" rows="4" placeholder="What you completed, one item per line"><?= e($v('accomplishments')) ?></textarea></div>
         <div class="form-grid">
-          <div class="field"><label for="r-block">Blockers</label><textarea id="r-block" name="blockers" rows="3" placeholder="Anything slowing you down?"><?= e($v('blockers')) ?></textarea><div class="hint">Your manager sees these first.</div></div>
-          <div class="field"><label for="r-next">Next steps</label><textarea id="r-next" name="next_steps" rows="3" placeholder="What's planned next"><?= e($v('next_steps')) ?></textarea></div>
+          <div class="field"><label for="r-block">Blockers</label><textarea id="r-block" name="blockers" data-write="work report: problems" rows="3" placeholder="Anything slowing you down?"><?= e($v('blockers')) ?></textarea><div class="hint">Your manager sees these first.</div></div>
+          <div class="field"><label for="r-next">Next steps</label><textarea id="r-next" name="next_steps" data-write="work report: next steps" rows="3" placeholder="What's planned next"><?= e($v('next_steps')) ?></textarea></div>
         </div>
       </section>
     </div>

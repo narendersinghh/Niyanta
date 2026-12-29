@@ -36,7 +36,7 @@ function mt_fx(): array {
     return $id; };
   $orbit = $p('Orbit Portal', $c, [$mate, $emp]); $nova = $p('Nova App', $c, [$mate]); $harvest = $p('Harvest Rebrand', $c2, []); $ops = $p('Helios Ops Handbook', null, [$mate]);
   \Modules\Projects\Services\ProjectAccess::flush(); \Modules\Crm\Services\ClientAccess::flush();
-  Settings::setMany(['meetings.inbox_address' => 'notes@niyanta.example', 'meetings.allowed_domains' => '', 'meetings.auto_create' => '1', 'meetings.retention_days' => '365']);
+  Settings::setMany(['meetings.inbox_address' => 'notes@niyanta.example', 'meetings.allowed_domains' => '', 'meetings.auto_create' => '1', 'meetings.keep_days' => '180']);
   return $f = compact('mgr', 'mate', 'outsider', 'emp', 'boss', 'c', 'c2', 'gen', 'orbit', 'nova', 'harvest', 'ops'); }
 
 if (!function_exists('mt_user')) { function mt_user(int $id): array { return DB::first('SELECT u.*, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [$id]); } } /* also in ManualTimeTest, same process */
@@ -473,7 +473,7 @@ return [
     assert_true(str_contains((string) http('GET', '/meetings?tab=sort')->body(), 'Unmatched inbox item'), 'in To sort for managers');
     /* summaries to review: 25 on a page, the rest behind the pager */
     for ($i = 1; $i <= 27; $i++) { DB::insert('meeting_transcripts', ['owner_id' => $f['boss'], 'source' => 'paste', 'external_id' => 'pg-'.$i, 'title' => 'Paged review '.$i, 'status' => 'linked', 'summary_status' => 'done', 'created_at' => date('Y-m-d H:i:s')]); }
-    $b = (string) http('GET', '/meetings?tab=all&state=new')->body(); assert_eq(25, substr_count($b, 'class="mt-rev new"')); assert_true(str_contains($b, 'class="pager"') && str_contains($b, 'Paged review 27') && !str_contains($b, 'Paged review 1<'));
+    $b = (string) http('GET', '/meetings?tab=all&state=new')->body(); assert_eq(25, substr_count($b, 'class="mt-rev new')); assert_true(str_contains($b, 'class="pager"') && str_contains($b, 'Paged review 27') && !str_contains($b, 'Paged review 1<'));
     DB::update('meeting_transcripts', ['summary' => json_encode(['overview' => 'Compact cards hide this text', 'action_items' => [['text' => 'a']]]), 'title' => '*Paged review 27*'], "external_id='pg-27'"); $b = (string) http('GET', '/meetings?tab=all&state=new')->body(); assert_true(str_contains($b, 'class="mt-grid"') && str_contains($b, '1 action<') && !str_contains($b, 'Compact cards hide this text'), 'cards without the description');
     foreach ((require NY_ROOT.'/modules/Meetings/migrations/2026_12_30_110000_plain_meeting_titles.php')['up'] as $q) { DB::query($q); } assert_eq('Paged review 27', DB::value("SELECT title FROM meeting_transcripts WHERE external_id='pg-27'"), 'old titles without chat marks');
     foreach (['*Minutes of Meeting (MoM): Rosa*' => 'Minutes of Meeting (MoM): Rosa', '## **Plan** call' => 'Plan call', 'A * B' => 'A * B', '***' => 'Meeting', '' => 'Meeting'] as $in => $out) { assert_eq($out, Parser::title($in)); }
@@ -496,7 +496,7 @@ return [
     act_as($f['emp']);
     assert_eq(403, http('GET', '/meetings')->status(), 'employees have no meetings.use by default'); },
 
-  'upload on the Meetings page: chosen client/project logs it now, nothing chosen waits in To sort; retention purges old text but keeps the log' => function () {
+  'upload on the Meetings page: chosen client/project logs it now, nothing chosen waits in To sort; old meetings are deleted but the log stays' => function () {
     $f = mt_fx(); mt_ai(false); act_as($f['mgr']);
     mt_file('mt_file', 'harvest-call.srt', "1\n00:00:01,000 --> 00:00:03,000\nQuentin: Harvest colours look great, ship them.\n");
     $r = http('POST', '/meetings/upload', ['title' => 'Harvest colours call', 'occurred_at' => '2026-11-02T16:00', 'client_id' => (string) $f['c2'], 'project_id' => (string) $f['harvest']]);
@@ -507,16 +507,12 @@ return [
     http('POST', '/meetings/upload', ['mt_text' => 'Someone: notes without any obvious client in them at all, really.']);
     assert_eq('to_sort', DB::value("SELECT status FROM meeting_transcripts WHERE transcript LIKE 'Someone: notes without any obvious%'"));
     DB::update('meeting_transcripts', ['created_at' => date('Y-m-d H:i:s', strtotime('-40 days'))], 'id=?', [$t['id']]);
-    Settings::set('meetings.retention_days', '30');
-    MeetingService::retention();
-    $t2 = DB::find('meeting_transcripts', (int) $t['id']);
-    assert_true($t2['transcript'] === null && $t2['purged_at'] !== null, 'text purged');
-    assert_true(str_contains((string) DB::value('SELECT body FROM client_activities WHERE id=?', [$t['activity_id']]), 'Harvest colours look great'), 'log keeps its text');
-    assert_true(str_contains((string) http('GET', '/meetings/'.$t['id'])->body(), 'removed on'), 'detail says so');
-    Settings::set('meetings.retention_days', '');
-    DB::update('meeting_transcripts', ['created_at' => date('Y-m-d H:i:s', strtotime('-4000 days'))], "title='Harvest colours call'");
-    assert_true(str_starts_with(MeetingService::retention(), 'purged 0'), 'empty keeps forever');
-    Settings::set('meetings.retention_days', '365'); },
+    Settings::set('meetings.keep_days', '60'); MeetingService::retention(); assert_true(DB::find('meeting_transcripts', (int) $t['id']) !== null, 'not old enough');
+    Settings::set('meetings.keep_days', ''); assert_true(str_contains(MeetingService::retention(), ' 0 older'), 'empty keeps forever');
+    Settings::set('meetings.keep_days', '30'); assert_true(str_contains(MeetingService::retention(), ' 1 older'));
+    assert_eq(null, DB::find('meeting_transcripts', (int) $t['id']), 'deleted');
+    assert_true(str_contains((string) DB::value('SELECT body FROM client_activities WHERE id=?', [$t['activity_id']]), 'Harvest colours look great'), 'the log keeps its text');
+    Settings::set('meetings.keep_days', '180'); },
 
   'feature switch: off by default on install, blocks routes, nav, widgets, settings, cron and the dialog section; needs Clients & journey' => function () {
     $f = mt_fx();
@@ -577,7 +573,7 @@ return [
     $n = (int) DB::value('SELECT COUNT(*) FROM client_activities');
     foreach (['0026-11-20T10:00', '20266-11-20T10:00'] as $d) { http('POST', '/meetings/new', ['title' => 'Bad year', 'occurred_at' => $d] + $ev); } assert_eq($n, (int) DB::value('SELECT COUNT(*) FROM client_activities')); },
 
-  'uploading notes again: a dismissed copy is logged when a client is chosen now; a colleague\'s private copy is not opened' => function () {
+  'uploading notes again: a dismissed copy is logged when a client is chosen now; a colleague\'s private copy opens only for whoever has the same words' => function () {
     $f = mt_fx(); mt_ai(false); act_as($f['mgr']);
     $text = "Maya Meetunit: The lighthouse launch plan is ready for the second upload.\nPriya Sharma: Great, send the lighthouse numbers tomorrow please.";
     http('POST', '/meetings/upload', ['mt_text' => $text, 'title' => 'Lighthouse']); $id = (int) DB::value("SELECT id FROM meeting_transcripts WHERE title='Lighthouse'");
@@ -587,7 +583,9 @@ return [
     $own = "Olga Meetunit: The private windmill notes stay with me until they are sorted.\nOlga Meetunit: Nothing else to add about the windmill.";
     act_as($f['outsider']); http('POST', '/meetings/upload', ['mt_text' => $own, 'title' => 'Windmill']); $id = (int) DB::value("SELECT id FROM meeting_transcripts WHERE title='Windmill'");
     act_as($f['mate']); $to = (string) (http('POST', '/meetings/upload', ['mt_text' => $own, 'title' => 'Windmill'])->headers()['Location'] ?? '');
-    assert_true($to !== '' && !str_contains($to, '/meetings/'.$id), 'not a page that answers 404: '.$to); },
+    assert_true(str_contains($to, '/meetings/'.$id) && http('GET', '/meetings/'.$id)->status() === 200, 'the same words: one record, open for both: '.$to);
+    act_as($f['outsider']); http('POST', '/meetings/upload', ['mt_text' => $own.' '.$text, 'title' => 'Watermill']); $id = (int) DB::value("SELECT id FROM meeting_transcripts WHERE title='Watermill'");
+    act_as($f['mate']); http('POST', '/meetings/upload', ['mt_text' => 'Olga Meetunit: The private windmill notes stay', 'title' => 'Watermill']); assert_eq(404, http('GET', '/meetings/'.$id)->status(), 'a few right words open nothing'); },
 
   'summaries stopped by the AI budget are retried by themselves once there is budget again' => function () {
     $f = mt_fx(); mt_ai(true); act_as($f['mgr']); DB::query("UPDATE meeting_transcripts SET summary_status='skipped' WHERE summary_status='new'");

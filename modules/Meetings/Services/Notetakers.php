@@ -114,7 +114,8 @@ final class Notetakers {
     try {
       $items = $cls::since($key, $since ? date('Y-m-d H:i:s', strtotime($since) - 86400) : date('Y-m-d H:i:s', strtotime('-14 days')));
       $ids = array_values(array_unique(array_filter(array_column($items, 'id'))));
-      $known = $ids ? array_flip(DB::column('SELECT external_id FROM meeting_transcripts WHERE external_id IN ('.implode(',', array_fill(0, count($ids), '?')).')', $ids)) : [];
+      $known = Same::known($ids);
+      Same::copies(array_values(array_unique(array_filter($known))), $owner, $p); /* recorded by several members: each keeps access to the one record */
       foreach ($items as $it) {
         if (empty($it['id'])) { continue; }
         if (isset($known[$it['id']])) { $dup++; continue; }
@@ -125,6 +126,7 @@ final class Notetakers {
           $doc = $cls::doc($key, $it);
           if (!$doc || (trim((string) $doc['text']) === '' && trim((string) $doc['summary']) === '')) { continue; }
           $r = MeetingService::ingest($doc, ['source' => $p, 'owner_id' => $owner, 'user' => $user, 'auto' => true]); }
+        catch (\InvalidArgumentException) { continue; } /* nothing in it, or deleted in Niyanta */
         catch (\Throwable $e) { if ($e instanceof NotetakerError || DB::transient($e)) { throw $e; } ErrorLog::exception($e); continue; }
         $r['duplicate'] ? $dup++ : $new++; $logs += (int) $r['created_log']; }
       $status = 'OK, '.$new.' new'.($dup ? ", $dup already here" : '').($logs ? ", $logs logged" : '').($more ? ', more next run' : '');
