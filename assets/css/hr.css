@@ -40,7 +40,7 @@ a.tile:hover{transform:translateY(-2px);color:var(--text)}
 .hr-preview{border-radius:14px;padding:10px 14px;background:var(--tint);color:var(--lav-d);font-weight:600;font-size:.88rem}
 .hr-preview.warn{background:var(--lemon-s);color:var(--lemon-d)}
 .hr-optbox{display:flex;align-items:center;gap:.9rem;border-radius:18px;padding:14px 16px;background:var(--tint);color:var(--sky-d)}
-.hr-optbox b{font-size:1.05rem}
+.hr-optbox b{font-size:1.05rem}.hr-optbox p b{font-size:inherit}
 .hr-optbox p{margin:0;font-size:.84rem;color:var(--text)}
 .ring.hr-ring{--c:var(--sky);width:58px;height:58px}
 .ring.hr-ring::before{width:44px;height:44px;font-size:.8rem}
@@ -187,7 +187,7 @@ button.hr-tick:hover{border-color:var(--primary)}
 /* Onboarding & exit processes */
 .hr-tasks{display:flex;flex-direction:column;gap:12px}
 .hr-task{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px 18px;scroll-margin-top:90px}
-.hr-task.mine{border-color:var(--lav);box-shadow:0 0 0 3px var(--lav-s)}
+.hr-task.mine{border-color:color-mix(in srgb,var(--primary) 32%,var(--border))}
 .hr-task.st-done,.hr-task.st-skipped{background:var(--surface-2)}
 .hr-task.st-done h4,.hr-task.st-skipped h4{color:var(--muted)}
 .hr-task.st-rejected{border-color:var(--red)}
@@ -224,7 +224,8 @@ button.hr-tick:hover{border-color:var(--primary)}
 .hr-pop-wide>summary::-webkit-details-marker{display:none}
 .hr-pop-wide[open] .hr-start{margin-top:12px}
 .hr-upform{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;padding:10px 12px;border-radius:14px;border:1px dashed var(--border);background:var(--surface)}
-.hr-pick input[type=file]{font-size:.82rem;max-width:260px}
+.hr-pick input[type=file]{font:inherit;font-size:.82rem;color:var(--muted);max-width:260px}.hr-pick input::file-selector-button{font:inherit;font-weight:600;border:0;border-radius:99px;padding:7px 14px;margin-right:10px;background:var(--lav-s);color:var(--lav-d);cursor:pointer}
+.hr-my-proc .list-item>.pill{width:34px;height:34px;padding:0;border-radius:11px;justify-content:center;flex:none}
 .hr-proc-hero{display:flex;align-items:center;gap:1.2rem}
 .hr-proc-hero.onb{background:linear-gradient(120deg,var(--tint),var(--surface) 70%)}
 .hr-proc-hero.exit{background:linear-gradient(120deg,var(--tint-warm),var(--surface) 70%)}
@@ -244,7 +245,7 @@ button.hr-tick:hover{border-color:var(--primary)}
 .hr-tpl-tasks{display:flex;flex-direction:column;gap:8px}
 .hr-tpl-task{display:flex;align-items:center;gap:.6rem;padding:10px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);scroll-margin-top:90px}
 .list-item.on{background:var(--tint);border-radius:12px;border-color:transparent;margin:0 -12px;padding-left:12px;padding-right:12px}
-@media (max-width:720px){.hr-task-desc,.hr-task-body{margin-left:0}.hr-up-act{margin-left:0;width:100%}.hr-pop-body{left:0;right:auto}.hr-proc-hero{flex-direction:column;align-items:flex-start}}
+@media (max-width:720px){.hr-task-desc,.hr-task-body{margin-left:0}.hr-up-act{margin-left:0;width:100%}.hr-pop-body{left:0;right:auto}.hr-proc-hero{gap:.9rem}}
 .hr-legend .dotc.hr-dot-peach{background:#FE8A29}
 .hero .hr-optbox{background:rgba(17,17,20,.28)}
 @media (max-width:560px){.hr-tpl-task{flex-wrap:wrap}.hr-tpl-task>.grow{flex:1 1 calc(100% - 60px)}.hr-tpl-task>.grow+form{margin-left:auto}.hr-day .hr-ev{display:none}.hr-dnum{flex-direction:column;align-items:flex-start}.hr-dnum small{letter-spacing:-.03em;white-space:nowrap}}

@@ -1,0 +1,6 @@
+- Offline tracking is safer, also with a wrong computer clock or after a restart
+- Short messages in clear colours, with a Details button for the full explanation
+- New blue and orange look that fits small windows and high Windows scaling
+- Signing out sends waiting data first and warns when you are offline
+- Idle time before a screen lock is counted once; pause on lock and resume on unlock work on Linux too
+- Tracking stops and tells you when it is not allowed any more, and refreshes soon after a reconnect

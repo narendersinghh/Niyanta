@@ -2,12 +2,13 @@
 /* "Add transcript or notes" inside the Log activity dialog (shown for type Meeting) and on the Meetings page upload dialog.
    $ctx: client_id, project_id (fixed), project_name, standalone; $ff (Fireflies connected), $addr (notes address for this page), $ai (summaries on) */
 use Modules\Meetings\Services\Ui;
-$standalone = !empty($ctx['standalone']);
+$standalone = !empty($ctx['standalone']); $bare = !empty($ctx['bare']); /* bare: the card around it has the title */
+$ways = array_merge(['paste it', 'upload an export'], $ff ? ['pick a Fireflies meeting'] : [], $addr ? ['e-mail it'] : []); $last = array_pop($ways);
 $accept = '.txt,.vtt,.srt,.docx,.md,.html,.htm,.json';
 ?>
-<section class="mt-attach<?= $standalone ? ' standalone' : '' ?>" data-meeting-attach data-preview="meetings/preview" data-ff="meetings/fireflies/recent"<?= $standalone ? ' data-standalone' : '' ?>>
+<section class="mt-attach<?= $standalone ? ' standalone' : '' ?><?= $bare ? ' bare' : '' ?>" data-meeting-attach data-preview="meetings/preview" data-ff="meetings/fireflies/recent"<?= $standalone ? ' data-standalone' : '' ?>>
   <input type="hidden" name="mt_ctx_client" value="<?= (int) ($ctx['client_id'] ?? 0) ?: '' ?>"><input type="hidden" name="mt_ctx_project" value="<?= (int) ($ctx['project_id'] ?? 0) ?: '' ?>">
-  <div class="mt-attach-h"><span class="mt-ic"><?= icon('file-text', 'sm') ?></span><div class="grow"><b>Add transcript or notes</b> <?= $standalone ? '' : '<span class="xs muted">optional</span>' ?><p class="xs muted mb0">From any meeting platform: paste, upload an export<?= $ff ? ', pick a Fireflies meeting' : '' ?><?= $addr ? ' or e-mail it' : '' ?>. Niyanta detects the date, people, client and project.</p></div></div>
+  <?php if (!$bare): ?><div class="mt-attach-h"><span class="mt-ic"><?= icon('file-text', 'sm') ?></span><div class="grow"><b>Add transcript or notes</b> <?= $standalone ? '' : '<span class="xs muted">optional</span>' ?><p class="xs muted mb0">From any meeting platform: <?= e(implode(', ', $ways).' or '.$last) ?>. Niyanta detects the date, people, client and project.</p></div></div><?php endif ?>
   <div class="mt-modes" role="tablist" aria-label="How to add the notes">
     <button type="button" class="on" data-mt-mode="paste" role="tab"><?= icon('clipboard', 'sm') ?> Paste</button>
     <button type="button" data-mt-mode="file" role="tab"><?= icon('upload', 'sm') ?> Upload file</button>

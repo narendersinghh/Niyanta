@@ -18,11 +18,10 @@ function mcp_fx(): array {
   $adm = (int) $GLOBALS['ADMIN_ID'];
   return $f = compact('adm', 'mgr', 'emp', 'out', 'client', 'project', 'task', 'service'); }
 
-/** A personal token for $uid and the user it resolves to (acting as that user, as the endpoint does). Only Super Admin tokens work on /mcp;
-    for other people the account itself is used so the tool tests can still check that results follow each person's permissions. */
+/** A personal token for $uid and the user it resolves to (acting as that user, as the endpoint does). */
 function mcp_as(int $uid): array {
   [$plain] = Tokens::createPat($uid, 'test', 30);
-  $u = Tokens::user($plain, '127.0.0.1') ?? Tokens::account($uid) + ['mcp_token_id' => 0, 'mcp_kind' => 'pat', 'mcp_client' => 'test'];
+  $u = Tokens::user($plain, '127.0.0.1');
   Auth::actAs($u);
   return [$plain, $u]; }
 
@@ -60,17 +59,19 @@ function mcp_code(int $uid, string $redirect = 'https://claude.ai/api/mcp/auth_c
   return [$c['client_id'], $redirect, $v, $back['code']]; }
 
 return [
-  'migration: tables, module on; Super Admins only' => function () {
+  'migration: tables, module on; every role may connect, until it loses the permission' => function () {
     foreach (['mcp_clients', 'mcp_grants', 'mcp_tokens'] as $t) { assert_true((bool) DB::first("SHOW TABLES LIKE '$t'"), $t); }
     assert_true(Core\Modules::enabled('mcp'), 'module enabled');
     $f = mcp_fx();
     assert_true(Modules\Mcp\Services\Mcp::allowed(Tokens::account($f['adm'])), 'super admin allowed');
     foreach ([$f['mgr'], $f['emp']] as $uid) {
-      assert_true(!Modules\Mcp\Services\Mcp::allowed(Tokens::account($uid)), 'other roles refused');
+      $ping = json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']); $role = (int) DB::value('SELECT role_id FROM users WHERE id=?', [$uid]);
       [$plain] = Tokens::createPat($uid, 'x', 30);
-      assert_eq(null, Tokens::user($plain, '127.0.0.1'), 'non-admin token refused');
-      assert_eq(401, mcp_http($plain, json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']))->status(), 'non-admin token refused on /mcp');
-      act_as($uid); assert_eq(403, http('GET', '/account/ai-apps')->status(), 'token page for super admins only'); act_as(null); } },
+      assert_eq(200, mcp_http($plain, $ping)->status(), 'own token works');
+      act_as($uid); assert_eq(200, http('GET', '/account/ai-apps')->status(), 'own token page'); assert_eq(403, http('GET', '/admin/ai-apps')->status(), 'not everyone\'s tokens'); act_as(null);
+      DB::delete('role_permissions', "role_id=? AND permission='mcp.use'", [$role]); Core\Gate::flush();
+      try { assert_eq(403, mcp_http($plain, $ping)->status(), 'role lost the permission: token refused at once'); act_as($uid); assert_eq(403, http('GET', '/account/ai-apps')->status(), 'page closed'); act_as(null); }
+      finally { DB::insert('role_permissions', ['role_id' => $role, 'permission' => 'mcp.use']); Core\Gate::flush(); } } },
 
   'initialize: version negotiation, server info, tools capability' => function () {
     [, $u] = mcp_as(mcp_fx()['emp']);
@@ -101,9 +102,8 @@ return [
     $as = json_decode(http('GET', '/.well-known/oauth-authorization-server')->body(), true);
     assert_eq(['S256'], $as['code_challenge_methods_supported']); },
 
-  'tokens: hashed, revoked and expired tokens stop working; only Super Admins connect' => function () {
+  'tokens: hashed, revoked and expired tokens stop working' => function () {
     $f = mcp_fx();
-    [$no] = Tokens::createPat($f['out'], 'Employee', 30); assert_eq(null, Tokens::user($no, '1.2.3.4'), 'an employee cannot connect');
     $role = DB::value('SELECT role_id FROM users WHERE id=?', [$f['out']]); DB::query("UPDATE users SET role_id=(SELECT id FROM roles WHERE slug='super_admin') WHERE id=?", [$f['out']]);
     [$plain, $id] = Tokens::createPat($f['out'], 'Laptop', 30);
     assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM mcp_tokens WHERE token_hash=? OR name=?', [$plain, $plain]), 'plain value never stored');
@@ -227,7 +227,6 @@ return [
 
   'pages: token page creates a token shown once; admin sees and revokes everyone\'s; server switch' => function () {
     $f = mcp_fx();
-    act_as($f['emp']); assert_eq(403, http('GET', '/account/ai-apps')->status(), 'members cannot open it');
     act_as($f['adm']);
     assert_eq(200, http('GET', '/account/ai-apps')->status());
     $n = (int) DB::value("SELECT COUNT(*) FROM mcp_tokens WHERE user_id=? AND kind='pat'", [$f['adm']]);
@@ -243,4 +242,10 @@ return [
     Settings::set('mcp.enabled', '0');
     try { assert_eq(403, mcp_http($tok, json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']))->status(), 'server switched off'); assert_eq(404, http('GET', '/.well-known/oauth-authorization-server')->status()); }
     finally { Settings::set('mcp.enabled', '1'); } },
+  'a new password, sign out everywhere and switching the account off disconnect the AI apps' => function () {
+    $u = make_user('employee', 'gone@mcp.test'); $adm = (int) $GLOBALS['ADMIN_ID'];
+    $new = static function () use ($u): string { DB::update('users', ['status' => 'active'], 'id=?', [$u]); [$t] = Tokens::createPat($u, 'Ac', 0); assert_true((bool) Tokens::user($t, '127.0.0.1')); return $t; };
+    $t = $new(); act_as($adm); http('POST', "/admin/users/$u/sessions"); assert_eq(null, Tokens::user($t, '127.0.0.1'), 'sessions ended');
+    $t = $new(); http('POST', "/admin/users/$u/status"); DB::update('users', ['status' => 'active'], 'id=?', [$u]); assert_eq(null, Tokens::user($t, '127.0.0.1'), 'also after it is switched on again');
+    $t = $new(); act_as($adm); http('POST', '/admin/settings/security/logout-all'); assert_eq(null, Tokens::user($t, '127.0.0.1'), 'everyone signed out'); },
 ];

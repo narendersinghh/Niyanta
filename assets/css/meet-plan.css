@@ -1,10 +1,10 @@
 /* Meetings: Join button, invitations, Google Calendar bar and the dashboard card. Loaded by Upcoming::assets() wherever these pieces are used, so it does not rely on meetings.css. */
 .mp-ic{width:34px;height:34px;border-radius:11px;flex:none;display:grid;place-items:center;background:var(--lav-s);color:var(--lav-d)}
 .mp-ic .ic{width:16px;height:16px}
-.mp-join{white-space:nowrap;flex:none}
-.mp-join.live{background:#0A7F70;border-color:#0A7F70;color:#fff;animation:mp-pulse 2s infinite}
-.mp-join.live:hover{background:#08765F;color:#fff}
-@keyframes mp-pulse{0%{box-shadow:0 0 0 0 rgba(20,170,135,.5)}70%{box-shadow:0 0 0 9px rgba(20,170,135,0)}100%{box-shadow:0 0 0 0 rgba(20,170,135,0)}}
+.mp-join{white-space:nowrap;flex:none}.mp-join:not(.primary):not(.live){background:var(--lav-s);color:var(--lav-d)}
+.mp-join.live{background:var(--primary);border-color:transparent;color:#fff;animation:mp-pulse 2s infinite}
+.mp-join.live:hover{color:#fff}
+@keyframes mp-pulse{0%{box-shadow:0 0 0 0 rgba(9,102,244,.5)}70%{box-shadow:0 0 0 9px rgba(9,102,244,0)}100%{box-shadow:0 0 0 0 rgba(9,102,244,0)}}
 @media (prefers-reduced-motion:reduce){.mp-join.live{animation:none}}
 /* Going / Maybe / Can't */
 .mp-rsvp{display:inline-flex;margin:0;padding:3px;gap:2px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);flex:none}
@@ -26,10 +26,10 @@
 .mp-w-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:stretch}.mp-w-grid>.mp-list{grid-auto-rows:1fr}.mp-w-grid>.mp-list li:first-child{padding-top:9px}
 .mp-w-grid.one{grid-template-columns:minmax(0,1fr)}
 .mp-hero{border-radius:18px;padding:16px 18px;display:grid;gap:8px;min-width:0;align-content:start;}.mp-hero :is(.mp-tag,.mp-hero-m){color:var(--muted)}.mp-hero .mp-rsvp{background:var(--surface)}.mp-hero .mp-rsvp button{color:var(--text)}.mp-hero .mp-rsvp button:hover{background:var(--surface-2)}
-.mp-hero.live{background:linear-gradient(135deg,#8FE6D3,#D3F6EA);box-shadow:none}
+.mp-hero.live{background:linear-gradient(135deg,#BFD8FF,#EAF2FF);box-shadow:none}
 .mp-hero-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .mp-rel{display:inline-flex;padding:4px 11px;border-radius:99px;background:#14141C;color:#fff;font-size:.8rem;font-weight:750;font-variant-numeric:tabular-nums}
-.mp-hero.live .mp-rel{background:#0A7F70;color:#fff}
+.mp-hero.live .mp-rel{background:var(--primary);color:#fff}
 .mp-tag{font-size:.79rem;color:var(--muted);font-weight:600}
 .mp-hero-t{margin:0;font-size:1.15rem;line-height:1.3;overflow-wrap:anywhere}
 .mp-hero-t a{color:inherit}
@@ -51,7 +51,7 @@ a.mp-t[href]:hover{color:var(--link)}
 /* upcoming list rows */
 .mp-row{flex-wrap:wrap}
 .mp-row>.grow{flex:1 1 200px}.mp-row>.btn{margin-left:auto}
-.mp-row.live{border-color:#14AA87}
+.mp-row.live{border-color:var(--primary)}
 .mp-from{display:inline-flex;align-items:center;gap:4px;font-size:.79rem;color:var(--muted)}
 .mp-from .ic{width:12px;height:12px;flex:none}
 .mp-from.inv{color:var(--lav-d);font-weight:650}
@@ -81,4 +81,4 @@ a.mp-t[href]:hover{color:var(--link)}
 .mp-int[hidden]{display:none}
 .mt-people-grid.mp-one{grid-template-columns:1fr}
 @media (max-width:900px),(min-width:1201px){.mp-w-grid{grid-template-columns:minmax(0,1fr);gap:12px}.mp-w-grid>.mp-list{grid-auto-rows:auto}}
-@media (max-width:640px){.mp-row{gap:8px 10px}.mp-row .mp-rsvp{order:9;flex:1 1 100%}.mp-row .mp-rsvp button,.mp-invite .mp-rsvp button{flex:1;justify-content:center}.mp-invite .mp-rsvp{flex:1 1 100%}.mp-hero{padding:14px}.mp-hero-a .mp-join{flex:1 1 100%;justify-content:center}.mp-hero-a .mp-rsvp{flex:1 1 100%}.mp-hero-a .mp-rsvp button{flex:1;justify-content:center}}
+@media (max-width:640px){.mp-row .mp-t{white-space:normal}.mp-row{gap:8px 10px}.mp-row .mp-rsvp{order:9;flex:1 1 100%}.mp-row .mp-rsvp button,.mp-invite .mp-rsvp button{flex:1;justify-content:center}.mp-invite .mp-rsvp{flex:1 1 100%}.mp-hero{padding:14px}.mp-hero-a .mp-join{flex:1 1 100%;justify-content:center}.mp-hero-a .mp-rsvp{flex:1 1 100%}.mp-hero-a .mp-rsvp button{flex:1;justify-content:center}}

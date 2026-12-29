@@ -27,17 +27,18 @@ final class WriteTools {
     $edit = static fn (array $u) => Scope::can('projects.tasks.manage', $u) || Scope::can('projects.tasks.update_own', $u);
     $pm = static fn (array $u) => Scope::can('projects.manage', $u) && feature_on('projects');
     $price = ['type' => ['number', 'null'], 'minimum' => 0, 'description' => 'Optional default price, for reference only: it does not flow into quotations or invoices. null clears it.'];
+    $ms = ['type' => 'string', 'description' => 'Milestone of the project (id or exact title).'];
     $svc = ['name' => ['type' => 'string', 'maxLength' => 120], 'description' => ['type' => 'string', 'maxLength' => 5000], 'default_price' => $price, 'color' => ['type' => 'string', 'enum' => PS::COLORS]];
     return [
-      'create_task' => ['Create task', 'Create a task in a project the user may add tasks to. Returns the task with its link.', ['project' => $project, 'title' => ['type' => 'string', 'maxLength' => 255], 'description' => ['type' => 'string', 'maxLength' => 20000], 'assignee' => ['type' => 'string', 'description' => 'Name or email of a project member, or "me".'], 'due_date' => $date('Due date'), 'start_date' => $date('Start date'), 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)], 'status' => ['type' => 'string', 'enum' => array_keys(PS::TASK_STATUSES)], 'estimated_hours' => ['type' => 'number', 'minimum' => 0], 'billable' => ['type' => 'boolean', 'description' => 'Default: billable unless the project is non-billable.']], ['project', 'title'], static fn (array $u) => Scope::can('projects.tasks.manage', $u), false],
-      'update_task' => ['Update task', 'Change a task: status (anyone the task is assigned to), or assignee, due date, title, description, priority (people who manage the project\'s tasks). Only the fields given change; an empty due_date clears it.', ['task' => $task, 'status' => ['type' => 'string', 'enum' => array_keys(PS::TASK_STATUSES)], 'assignee' => ['type' => 'string', 'description' => 'Name or email of a project member, "me", or "none" to unassign.'], 'due_date' => $date('New due date, or empty to clear'), 'start_date' => $date('New start date, or empty to clear'), 'title' => ['type' => 'string', 'maxLength' => 255], 'description' => ['type' => 'string', 'maxLength' => 20000, 'description' => 'Replaces the whole description.'], 'add_to_description' => $more, 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)]], ['task'], $edit, true],
+      'create_task' => ['Create task', 'Create a task in a project the user may add tasks to. Returns the task with its link.', ['project' => $project, 'title' => ['type' => 'string', 'maxLength' => 255], 'description' => ['type' => 'string', 'maxLength' => 20000], 'assignee' => ['type' => 'string', 'description' => 'Name or email of a project member, or "me".'], 'due_date' => $date('Due date'), 'start_date' => $date('Start date'), 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)], 'status' => ['type' => 'string', 'enum' => array_keys(PS::TASK_STATUSES)], 'estimated_hours' => ['type' => 'number', 'minimum' => 0], 'billable' => ['type' => 'boolean', 'description' => 'Default: billable unless the project is non-billable.'], 'milestone' => $ms], ['project', 'title'], static fn (array $u) => Scope::can('projects.tasks.manage', $u), false],
+      'update_task' => ['Update task', 'Change a task: status (anyone the task is assigned to), or assignee, dates, title, description, priority, milestone, estimate, billable (people who manage the project\'s tasks). Status todo or in_progress opens a finished task again. Only the fields given change; an empty value clears dates, milestone and estimate.', ['task' => $task, 'status' => ['type' => 'string', 'enum' => array_keys(PS::TASK_STATUSES)], 'assignee' => ['type' => 'string', 'description' => 'Name or email of a project member, "me", or "none" to unassign.'], 'due_date' => $date('New due date, or empty to clear'), 'start_date' => $date('New start date, or empty to clear'), 'title' => ['type' => 'string', 'maxLength' => 255], 'description' => ['type' => 'string', 'maxLength' => 20000, 'description' => 'Replaces the whole description.'], 'add_to_description' => $more, 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)], 'milestone' => ['type' => 'string', 'description' => 'Milestone of the project (id or exact title), or "none".'], 'estimated_hours' => ['type' => ['number', 'null'], 'minimum' => 0], 'billable' => ['type' => 'boolean']], ['task'], $edit, true],
       'add_task_comment' => ['Comment on task', 'Add a comment to a task (notifies the assignee and creator).', ['task' => $task, 'body' => ['type' => 'string', 'maxLength' => 5000]], ['task', 'body'], $edit, false],
       'log_time' => ['Log time', 'Add a manual time entry for the current user (their own timesheet only). Give end_time or duration. Time over the monthly manual limit waits for approval; closed weeks and finalized payroll months are refused.', ['date' => $date('Day of the work, default today'), 'start_time' => ['type' => 'string', 'description' => 'HH:MM (24 h).'], 'end_time' => ['type' => 'string', 'description' => 'HH:MM (24 h).'], 'duration' => ['type' => 'string', 'description' => 'Instead of end_time: 1:30 or 1.5 (hours).'], 'project' => $project, 'task' => $task, 'description' => ['type' => 'string', 'maxLength' => 500], 'billable' => ['type' => 'boolean']], ['start_time'], static fn (array $u) => Scope::can('attendance.track', $u), false],
       'add_client_note' => ['Add client note', 'Add an entry to a client\'s journey (activity log): an internal note by default, or a call, email, discussion, requirement or follow-up.', ['client' => ['type' => 'string', 'description' => 'Client id, name or company.'], 'title' => ['type' => 'string', 'maxLength' => 190], 'body' => ['type' => 'string', 'maxLength' => 5000], 'type' => ['type' => 'string', 'enum' => self::NOTE_TYPES, 'description' => 'Default note (internal).'], 'occurred_at' => ['type' => 'string', 'description' => 'YYYY-MM-DD HH:MM, default now.'], 'follow_up_at' => ['type' => 'string', 'description' => 'Optional follow-up reminder, YYYY-MM-DD HH:MM.'], 'project' => ['type' => 'string', 'description' => 'Optional project of this client (id or name).']], ['client', 'title'], static fn (array $u) => Scope::can('crm.clients.view', $u) && Scope::can('crm.clients.manage', $u), false],
       'create_project_from_service' => ['Create project from service', 'Create a project for a client from the services catalogue ("<Client> – <Service>", the user as project manager). Skipped when that client already has an open project linked to the service.', ['service' => ['type' => 'string', 'description' => 'Service id or name.'], 'client' => ['type' => 'string', 'description' => 'Client id, name or company.']], ['service', 'client'], static fn (array $u) => Scope::can('projects.manage', $u) && Scope::can('crm.clients.view', $u) && feature_on('clients'), false],
       'create_service' => ['Create service', 'Add a service to the catalogue (e.g. SEO). Names are unique ignoring case: an existing name is refused with its service id. Check list_services first.', $svc, ['name'], $pm, false],
       'update_service' => ['Update service', 'Change a service: name, description, default price, colour, or archive / restore it (status). Only the fields given change.', ['service' => ['type' => 'string', 'description' => 'Service id or exact name.']] + $svc + ['status' => ['type' => 'string', 'enum' => array_keys(SC::STATUSES)]], ['service'], $pm, true],
-      'update_project' => ['Update project', 'Change a project the user may edit (people who manage projects): name, status, deadline, manager, team, priority, description, and linked services. Only the fields given change. The first service is the main one. Never creates projects.', ['project' => $project, 'name' => ['type' => 'string', 'maxLength' => 190], 'status' => ['type' => 'string', 'enum' => array_keys(PS::STATUSES)], 'deadline' => $date('New deadline, or empty to clear'), 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)], 'description' => ['type' => 'string', 'maxLength' => 20000, 'description' => 'Replaces the whole description.'], 'add_to_description' => $more, 'manager' => ['type' => 'string', 'description' => 'Name, email or id of the project manager, or "none".'], 'team' => $refs('The complete member list (names, emails or ids); replaces the current team. [] removes everyone.'), 'services' => $refs('The complete list of services (ids or names), main first; replaces the current ones. [] unlinks all.'), 'add_services' => $refs('Services (ids or names) to link.'), 'remove_services' => $refs('Services (ids or names) to unlink.')], ['project'], $pm, true],
+      'update_project' => ['Update project', 'Change a project the user may edit (people who manage projects): name, client, status, dates, manager, team, priority, description, scope, deliverables, estimate, billing, and linked services. Only the fields given change. The first service is the main one. Never creates projects.', ['project' => $project, 'name' => ['type' => 'string', 'maxLength' => 190], 'status' => ['type' => 'string', 'enum' => array_keys(PS::STATUSES)], 'client' => ['type' => 'string', 'description' => 'Client id, name or company, or "none" for internal work.'], 'start_date' => $date('New start date, or empty to clear'), 'deadline' => $date('New deadline, or empty to clear'), 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)], 'description' => ['type' => 'string', 'maxLength' => 20000, 'description' => 'Replaces the whole description.'], 'add_to_description' => $more, 'scope' => ['type' => 'string', 'maxLength' => 20000, 'description' => 'Replaces the whole scope.'], 'deliverables' => ['type' => 'string', 'maxLength' => 20000, 'description' => 'Replaces the deliverables, one per line.'], 'estimated_hours' => ['type' => ['number', 'null'], 'minimum' => 0], 'billing_type' => ['type' => 'string', 'enum' => array_keys(PS::BILLING)], 'budget' => ['type' => ['number', 'null'], 'minimum' => 0], 'hourly_rate' => ['type' => ['number', 'null'], 'minimum' => 0], 'manager' => ['type' => 'string', 'description' => 'Name, email or id of the project manager, or "none".'], 'team' => $refs('The complete member list (names, emails or ids); replaces the current team. [] removes everyone.'), 'services' => $refs('The complete list of services (ids or names), main first; replaces the current ones. [] unlinks all.'), 'add_services' => $refs('Services (ids or names) to link.'), 'remove_services' => $refs('Services (ids or names) to unlink.')], ['project'], $pm, true],
       'link_services_bulk' => ['Link services to projects', 'Link services to many projects at once. mode add (default) keeps the current services, replace sets exactly service_ids. With confirm false (default) nothing is saved: the answer previews, per project, the current and resulting services, whether it changes and any error. Call again with confirm true to apply; the answer then gives ok or error per project. Every change is audited; project managers are told unless notify is false.', ['project_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'minItems' => 1, 'maxItems' => self::MAX_BULK], 'service_ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 30], 'mode' => ['type' => 'string', 'enum' => ['add', 'replace']], 'confirm' => ['type' => 'boolean', 'description' => 'Default false: preview only.'], 'notify' => ['type' => 'boolean', 'description' => 'Default true. false (no notifications) only for people who manage projects.']], ['project_ids', 'service_ids'], $pm, true],
     ]; }
 
@@ -59,7 +60,7 @@ final class WriteTools {
     elseif (!RateLimiter::hit('mcp-write:'.$u['id'], Mcp::perHour(), 3600)) { $r = ['error' => 'Limit reached: AI apps may make '.Mcp::perHour().' changes per hour for you. Try again later.']; }
     else { $r = self::exec($u, $name, $args); }
     $ok = !isset($r['error']);
-    [$type, $id] = $r['_entity'] ?? [null, null]; unset($r['_entity']);
+    [$type, $id] = $r['_entity'] ?? [null, null]; unset($r['_entity'], $r['_unexpected']);
     Audit::log('mcp.write', $type, $id, ['tool' => $name, 'source' => 'mcp', 'client' => mb_substr((string) ($u['mcp_client'] ?? ''), 0, 100), 'ok' => $ok] + ($ok ? [] : ['error' => mb_substr((string) $r['error'], 0, 300)]), (int) $u['id']);
     return [Tools::fit($r, $name === 'link_services_bulk' ? 30000 : Tools::MAX_JSON), !$ok]; }
 
@@ -73,7 +74,8 @@ final class WriteTools {
     catch (\Core\AlreadyDone $e) { return ['ok' => true, 'already_done' => $e->getMessage()]; }
     catch (\DomainException $e) { return ['error' => $e->getMessage()]; }
     catch (HttpException $e) { return ['error' => $e->getMessage() ?: 'The request was refused.']; }
-    catch (\Throwable $e) { $ref = substr(bin2hex(random_bytes(4)), 0, 8); error_log("[$ref] MCP $name: ".$e->getMessage().' @ '.$e->getFile().':'.$e->getLine()); return ['error' => 'The change could not be completed (reference '.$ref.'). Check it in Niyanta before trying again.']; } }
+    /* _unexpected: part of it may be saved already, so the chat offers no retry */
+    catch (\Throwable $e) { $ref = substr(bin2hex(random_bytes(4)), 0, 8); error_log("[$ref] MCP $name: ".$e->getMessage().' @ '.$e->getFile().':'.$e->getLine()); return ['error' => 'The change could not be completed (reference '.$ref.'). Check it in Niyanta before trying again.', '_unexpected' => true]; } }
 
   /* ---------- tasks, time, client notes ---------- */
 
@@ -81,7 +83,7 @@ final class WriteTools {
     $p = self::project($u, $a['project'] ?? '');
     if (!PA::canManageTasks($u, (int) $p['id'])) { throw new \DomainException('You cannot add tasks to '.$p['name'].'.'); }
     $in = ['title' => self::s($a, 'title', 300), 'description' => self::s($a, 'description', 20100), 'status' => self::s($a, 'status') ?: 'todo', 'priority' => self::s($a, 'priority') ?: 'medium', 'assignee_id' => self::none(self::s($a, 'assignee')) ? '' : (string) self::member($u, (int) $p['id'], $a['assignee']),
-      'milestone_id' => '', 'start_date' => self::s($a, 'start_date'), 'due_date' => self::s($a, 'due_date'), 'estimated_hours' => self::s($a, 'estimated_hours'), 'billable' => isset($a['billable']) ? self::flag($a['billable']) : ($p['billing_type'] !== 'non_billable' ? '1' : '0')];
+      'milestone_id' => self::milestone((int) $p['id'], $a['milestone'] ?? ''), 'start_date' => self::s($a, 'start_date'), 'due_date' => self::s($a, 'due_date'), 'estimated_hours' => self::s($a, 'estimated_hours'), 'billable' => isset($a['billable']) ? self::flag($a['billable']) : ($p['billing_type'] !== 'non_billable' ? '1' : '0')];
     $tid = TW::create((int) $p['id'], $in, (int) $u['id']);
     return ['ok' => true, 'message' => 'Task created in '.$p['name'].'.', 'task' => self::taskOut($tid), '_entity' => ['task', $tid]]; }
 
@@ -89,9 +91,9 @@ final class WriteTools {
     $t = TW::find((int) self::task($u, $a['task'] ?? '')['id']);
     $id = (int) $t['id'];
     $a = self::append($a, $t['description']);
-    $fields = array_intersect_key($a, array_flip(['title', 'description', 'assignee', 'due_date', 'start_date', 'priority']));
+    $fields = array_intersect_key($a, array_flip(['title', 'description', 'assignee', 'due_date', 'start_date', 'priority', 'milestone', 'estimated_hours', 'billable']));
     $status = isset($a['status']) ? self::s($a, 'status') : null;
-    if ($status === null && !$fields) { throw new \DomainException('Nothing to change: give status, assignee, due_date, start_date, title, description or priority.'); }
+    if ($status === null && !$fields) { throw new \DomainException('Nothing to change: give status, assignee, due_date, start_date, title, description, priority, milestone, estimated_hours or billable.'); }
     if ($fields && !PA::canManageTasks($u, (int) $t['project_id'])) { throw new \DomainException('You can change the status of tasks assigned to you and comment on them; editing '.implode(', ', array_keys($fields)).' needs permission to manage the tasks of this project.'); }
     $done = [];
     if ($status !== null && $status !== $t['status']) {
@@ -101,8 +103,10 @@ final class WriteTools {
       $done[] = 'status'; $t = TW::find($id); }
     if ($fields) {
       $in = TW::input($t);
-      foreach (['title' => 300, 'description' => 20100, 'due_date' => 20, 'start_date' => 20, 'priority' => 20] as $k => $max) { if (array_key_exists($k, $fields)) { $in[$k] = self::s($a, $k, $max); } }
+      foreach (['title' => 300, 'description' => 20100, 'due_date' => 20, 'start_date' => 20, 'priority' => 20, 'estimated_hours' => 20] as $k => $max) { if (array_key_exists($k, $fields)) { $in[$k] = self::s($a, $k, $max); } }
       if (array_key_exists('assignee', $fields)) { $in['assignee_id'] = self::none(self::s($a, 'assignee')) ? '' : (string) self::member($u, (int) $t['project_id'], $a['assignee']); }
+      if (array_key_exists('milestone', $fields)) { $in['milestone_id'] = self::milestone((int) $t['project_id'], $a['milestone']); }
+      if (array_key_exists('billable', $fields)) { $in['billable'] = self::flag($a['billable']); }
       try { $err = TW::update($t, $in, (int) $u['id']); }
       catch (ValidationException $e) { return ['error' => implode(' ', array_map('strval', $e->errors))] + ($done ? ['note' => 'The status was already changed.'] : []); }
       if ($err) { return ['error' => $err] + ($done ? ['note' => 'The status was already changed.'] : []); }
@@ -121,8 +125,8 @@ final class WriteTools {
     $date = self::s($a, 'date') ?: date('Y-m-d');
     $d = Validator::make(['date' => $date, 'start_time' => self::s($a, 'start_time'), 'end_time' => self::s($a, 'end_time'), 'duration' => self::s($a, 'duration'), 'project_id' => $pid ? (string) $pid : '', 'task_id' => $task ? (string) $task['id'] : '', 'description' => self::s($a, 'description', 600), 'billable' => isset($a['billable']) ? self::flag($a['billable']) : '1'], TimeService::entryRules());
     $r = TimeService::addManual($u, $u, $d); /* own timesheet only: ManualTime limit and approval apply */
-    $e = DB::first('SELECT id, started_at, ended_at, duration_seconds, status FROM time_entries WHERE id=?', [$r['id']]);
-    return ['ok' => true, 'message' => $r['message'], 'entry' => ['id' => (int) $e['id'], 'start' => $e['started_at'], 'end' => $e['ended_at'], 'hours' => round($e['duration_seconds'] / 3600, 2), 'status' => $e['status'] === 'pending' ? 'waiting for approval' : 'counted'], 'url' => absolute_url('/time/daily?date='.rawurlencode($date)), '_entity' => ['time_entry', (int) $e['id']]]; }
+    $e = DB::first('SELECT te.id, te.started_at, te.ended_at, te.duration_seconds, te.status, te.billable, p.name AS project, t.title AS task FROM time_entries te LEFT JOIN projects p ON p.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id WHERE te.id=?', [$r['id']]);
+    return ['ok' => true, 'message' => $r['message'], 'entry' => ['id' => (int) $e['id'], 'start' => $e['started_at'], 'end' => $e['ended_at'], 'hours' => round($e['duration_seconds'] / 3600, 2), 'project' => $e['project'], 'task' => $e['task'], 'billable' => (bool) $e['billable'], 'status' => $e['status'] === 'pending' ? 'waiting for approval' : 'counted'], 'url' => absolute_url('/time/daily?date='.rawurlencode($date)), '_entity' => ['time_entry', (int) $e['id']]]; }
 
   private static function w_add_client_note(array $u, array $a): array {
     $c = self::client($u, $a['client'] ?? '');
@@ -135,7 +139,7 @@ final class WriteTools {
       if ($pid === '0') { throw new \DomainException('No project "'.$q.'" for '.$c['name'].'.'); } }
     $d = Journey::data((int) $c['id'], ['type' => $type, 'title' => self::s($a, 'title', 200), 'body' => self::s($a, 'body', 5100), 'occurred_at' => self::s($a, 'occurred_at') ?: date('Y-m-d H:i'), 'follow_up_at' => self::s($a, 'follow_up_at'), 'is_internal' => $type === 'note' ? '1' : '0', 'project_id' => $pid]);
     $aid = Journey::save((int) $c['id'], null, $d, (int) $u['id']);
-    return ['ok' => true, 'message' => 'Added to the journey of '.$c['name'].'.', 'activity_id' => $aid, 'url' => absolute_url('/clients/'.$c['id'].'#journey'), '_entity' => ['client', (int) $c['id']]]; }
+    return ['ok' => true, 'message' => 'Added to the journey of '.$c['name'].'.', 'activity_id' => $aid, 'project' => $pid === '' ? null : DB::value('SELECT name FROM projects WHERE id=?', [(int) $pid]), 'url' => absolute_url('/clients/'.$c['id'].'#journey'), '_entity' => ['client', (int) $c['id']]]; }
 
   /* ---------- services and projects ---------- */
 
@@ -145,7 +149,7 @@ final class WriteTools {
     ['created' => $ids] = SC::bulkCreate([(int) $s['id']], [(int) $c['id']], (int) $u['id']);
     if (!$ids) {
       $open = DB::value('SELECT p.id FROM project_service_links l JOIN projects p ON p.id=l.project_id WHERE l.service_id=? AND p.client_id=? AND p.status IN '.SC::OPEN.' ORDER BY p.id DESC LIMIT 1', [(int) $s['id'], (int) $c['id']]);
-      return ['error' => $open ? $c['name'].' already has an open '.$s['name'].' project.' : 'No project was created (the client is inactive).'] + ($open ? ['project' => absolute_url('/projects/'.(int) $open)] : []); }
+      return ['error' => $open ? $c['name'].' already has an open '.$s['name'].' project.' : 'No project was created (the client is inactive).'] + ($open && PA::canSee($u, (int) $open) ? ['project' => absolute_url('/projects/'.(int) $open)] : []); }
     return ['ok' => true, 'message' => 'Project created.', 'project' => self::projectOut($ids[0]), '_entity' => ['project', $ids[0]]]; }
 
   private static function w_create_service(array $u, array $a): array {
@@ -169,11 +173,12 @@ final class WriteTools {
     if (!PA::canManageProject($u, $pid)) { throw new \DomainException('You cannot edit '.$row['name'].': it needs permission to manage projects.'); }
     $a = self::append($a, $row['description']);
     $given = array_keys(array_diff_key($a, ['project' => 1]));
-    if (!$given) { throw new \DomainException('Nothing to change: give name, status, deadline, priority, description, manager, team, services, add_services or remove_services.'); }
+    if (!$given) { throw new \DomainException('Nothing to change: give name, client, status, start_date, deadline, priority, description, scope, deliverables, estimated_hours, billing_type, budget, hourly_rate, manager, team, services, add_services or remove_services.'); }
     $in = PW::input($row);
-    foreach (['name' => 200, 'status' => 20, 'deadline' => 20, 'priority' => 20, 'description' => 20100] as $k => $max) { if (array_key_exists($k, $a)) { $in[$k] = self::s($a, $k, $max); } }
-    if (array_key_exists('manager', $a)) { $in['manager_id'] = self::none(self::s($a, 'manager')) ? '' : (string) self::person($a['manager']); }
-    if (array_key_exists('team', $a)) { $in['members'] = array_map(static fn ($x) => self::person($x), self::list($a['team'], 200)); }
+    foreach (['name' => 200, 'status' => 20, 'deadline' => 20, 'priority' => 20, 'description' => 20100, 'scope' => 20100, 'deliverables' => 20100, 'start_date' => 20, 'estimated_hours' => 20, 'billing_type' => 20, 'budget' => 30, 'hourly_rate' => 30] as $k => $max) { if (array_key_exists($k, $a)) { $in[$k] = self::s($a, $k, $max); } }
+    if (array_key_exists('client', $a)) { $in['client_id'] = self::none(self::s($a, 'client', 190)) ? '' : (string) ActionTools::anyClient($a['client'])['id']; }
+    if (array_key_exists('manager', $a)) { $in['manager_id'] = self::none(self::s($a, 'manager')) ? '' : (string) ActionTools::person($u, $a['manager'])['id']; }
+    if (array_key_exists('team', $a)) { $in['members'] = array_map(static fn ($x) => (int) ActionTools::person($u, $x)['id'], self::list($a['team'], 200)); }
     $sids = array_map('intval', $in['service_ids']);
     if (array_key_exists('services', $a)) { $sids = self::serviceIds($a['services']); }
     if (array_key_exists('add_services', $a)) { $sids = [...$sids, ...self::serviceIds($a['add_services'])]; }
@@ -248,7 +253,7 @@ final class WriteTools {
     throw new \DomainException($rows ? 'More than one project matches "'.$q.'". Use the id: '.implode('; ', array_map(static fn ($r) => '#'.$r['id'].' '.$r['name'], $rows)).'.' : 'No project "'.$q.'" among the projects you can see.'); }
 
   /** A task in a visible project by id or exact title. */
-  private static function task(array $u, mixed $ref): array {
+  public static function task(array $u, mixed $ref): array {
     $q = is_scalar($ref) ? mb_substr(trim((string) $ref, " #\t\n"), 0, 255) : '';
     if ($q === '') { throw new \DomainException('Name the task (id or exact title).'); }
     $p = []; $w = Scope::where(Scope::projectIds($u), 't.project_id', $p);
@@ -277,17 +282,16 @@ final class WriteTools {
 
   private static function serviceIds(mixed $refs): array { return array_map(static fn ($r) => (int) self::service($r)['id'], self::list($refs)); }
 
-  /** An active user by id, email or name ("me" is the current user). */
-  private static function person(mixed $ref): int {
-    $q = is_scalar($ref) ? mb_substr(trim((string) $ref), 0, 190) : '';
-    if (in_array(strtolower($q), ['me', 'myself', 'i'], true)) { return (int) \Core\Auth::id(); }
-    $rows = $q === '' ? [] : DB::all("SELECT id, name, email FROM users WHERE status='active' AND (id=? OR email=? OR name=? OR name LIKE ?) ORDER BY name LIMIT 6", [ctype_digit($q) ? (int) $q : 0, $q, $q, DB::like($q)]);
-    $exact = array_values(array_filter($rows, static fn ($r) => (string) $r['id'] === $q || strcasecmp($r['email'], $q) === 0 || strcasecmp($r['name'], $q) === 0));
-    if ($r = $exact[0] ?? (count($rows) === 1 ? $rows[0] : null)) { return (int) $r['id']; }
-    throw new \DomainException($rows ? 'More than one person matches "'.$q.'": '.implode(', ', array_map(static fn ($r) => $r['name'].' (#'.$r['id'].')', $rows)).'. Use the id or email.' : 'No active person "'.$q.'".'); }
+  /** Milestone id of project $pid by id or exact title as form input ('' for none). */
+  private static function milestone(int $pid, mixed $ref): string {
+    $q = is_scalar($ref) ? mb_substr(trim((string) $ref, " #\t\n"), 0, 190) : '';
+    if (self::none($q)) { return ''; }
+    $rows = DB::pairs('SELECT id, title FROM milestones WHERE project_id=? AND '.(ctype_digit($q) ? 'id=?' : 'title=?').' LIMIT 2', [$pid, $q]);
+    if (count($rows) === 1) { return (string) array_key_first($rows); }
+    throw new \DomainException($rows ? 'More than one milestone is called "'.$q.'". Use its id.' : 'This project has no milestone "'.$q.'".'); }
 
   /** A member of the project's team ("me", email or name). */
-  private static function member(array $u, int $pid, mixed $ref): int {
+  public static function member(array $u, int $pid, mixed $ref): int {
     $q = is_scalar($ref) ? strtolower(trim((string) $ref)) : '';
     $team = PS::team($pid);
     if (in_array($q, ['me', 'myself', 'i'], true)) { $q = (string) $u['id']; }

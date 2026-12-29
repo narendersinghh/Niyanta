@@ -5,7 +5,7 @@ use Modules\Ai\Services\Tools;
 /**
  * MCP JSON-RPC 2.0 over Streamable HTTP, stateless and JSON only (no SSE): initialize, ping, tools/list, tools/call;
  * notifications and client responses are accepted with 202. Read tools are the AI assistant's permission-scoped tools
- * (Modules\Ai\Services\Tools), write tools are WriteTools (only in read + write mode). Errors never carry stack traces.
+ * (Modules\Ai\Services\Tools), write tools are WriteTools, ActionTools and MoreTools (only in read + write mode). Errors never carry stack traces.
  */
 final class Server {
   /** Handle a decoded request body for $u. Returns [HTTP status, body] where a null body means 202 Accepted. */
@@ -51,15 +51,15 @@ final class Server {
       if (Redact::tool($t['name'])) { continue; }
       $title = Tools::label($t['name']);
       $out[] = ['name' => $t['name'], 'title' => $title, 'description' => $t['description'], 'inputSchema' => $t['schema'], 'annotations' => ['title' => $title, 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false]]; }
-    return Mcp::writable() ? [...$out, ...array_values(array_filter([...WriteTools::forUser($u), ...ActionTools::forUser($u)], static fn ($t) => !Redact::tool($t['name'])))] : $out; }
+    return Mcp::writable() ? [...$out, ...array_values(array_filter([...WriteTools::forUser($u), ...ActionTools::forUser($u), ...MoreTools::forUser($u)], static fn ($t) => !Redact::tool($t['name'])))] : $out; }
 
   private static function call(array $p, array $u): array {
     $name = $p['name'] ?? null; $args = $p['arguments'] ?? [];
     if (!is_string($name) || !preg_match('/^[a-z_]{1,64}$/', $name)) { return ['_error' => [-32602, 'Invalid params: name']]; }
     if (!is_array($args) || ($args !== [] && array_is_list($args))) { return ['_error' => [-32602, 'Invalid params: arguments must be an object']]; }
     if (Redact::tool($name)) { return ['_error' => [-32602, 'Unknown tool: '.$name]]; }
-    if (WriteTools::exists($name)) { [$text, $err] = Mcp::writable() ? WriteTools::run($u, $name, $args) : [json_encode(['error' => 'AI apps may only read in this workspace (an administrator chose read-only).']), true]; }
-    elseif (ActionTools::exists($name)) { [$text, $err] = Mcp::writable() ? ActionTools::run($u, $name, $args) : [json_encode(['error' => 'AI apps may only read in this workspace (an administrator chose read-only).']), true]; }
+    foreach ([WriteTools::class, ActionTools::class, MoreTools::class] as $c) { if ($c::exists($name)) { $tool = $c; break; } }
+    if (isset($tool)) { [$text, $err] = Mcp::writable() ? $tool::run($u, $name, $args) : [json_encode(['error' => 'AI apps may only read in this workspace (an administrator chose read-only).']), true]; }
     elseif (method_exists(Tools::class, 't_'.$name)) { $text = Tools::run($u, $name, $args); $j = json_decode($text, true); $err = is_array($j) && isset($j['error']); }
     else { return ['_error' => [-32602, 'Unknown tool: '.$name]]; }
     return ['content' => [['type' => 'text', 'text' => Redact::json($text)]], 'isError' => $err]; } }

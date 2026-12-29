@@ -40,7 +40,7 @@ final class OAuthController extends Controller {
   /** Problems that stop the flow before the app is shown: switched off, no permission, bad request. */
   private function check(): array {
     if (!Mcp::enabled()) { return [null, 'Connecting AI apps is switched off in this workspace. Ask an administrator.', null]; }
-    if (!Mcp::allowed($this->user())) { return [null, 'Only Super Admins may connect AI apps to this workspace.', null]; }
+    if (!Mcp::allowed($this->user())) { return [null, 'Your role may not connect AI apps to this workspace. Ask an administrator.', null]; }
     return OAuth::request($this->request->all()); }
 
   public function show(): Response {

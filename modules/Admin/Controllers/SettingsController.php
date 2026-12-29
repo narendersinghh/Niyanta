@@ -180,6 +180,8 @@ final class SettingsController extends Controller {
     /* desktop trackers too: their device tokens do not depend on the web session */
     $dev = 0;
     try { foreach (DB::column('SELECT DISTINCT user_id FROM agent_tokens WHERE revoked_at IS NULL AND user_id<>?', [$this->uid()]) as $uid) { $dev += Auth::revokeDevices((int) $uid); } } catch (\Throwable $e) { error_log('logoutAll devices: '.$e->getMessage()); }
-    Audit::log('security.logout_all', 'user', null, ['users' => $n, 'devices' => $dev]);
+    $apps = 0;
+    try { foreach (DB::column('SELECT user_id FROM mcp_tokens WHERE revoked_at IS NULL AND user_id<>? UNION SELECT user_id FROM mcp_grants WHERE revoked_at IS NULL AND user_id<>?', [$this->uid(), $this->uid()]) as $uid) { $apps += Auth::revokeApps((int) $uid); } } catch (\Throwable $e) { error_log('logoutAll AI apps: '.$e->getMessage()); }
+    Audit::log('security.logout_all', 'user', null, ['users' => $n, 'devices' => $dev, 'ai_apps' => $apps]);
     $this->flash('Signed out '.plural($n, 'other user')." on every device. You stay signed in.");
     return $this->redirect('/admin/settings/users'); } }

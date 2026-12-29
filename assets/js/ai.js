@@ -31,17 +31,49 @@ const launchers=()=>$$("[data-ai-open]");
 const chips=$("[data-ai-chips]",dr);if(chips){try{JSON.parse(dr.dataset.suggest||"[]").forEach(s=>{const b=d.createElement("button");b.type="button";b.className="ai-chip";b.textContent=s;b.addEventListener("click",()=>ask(s));chips.append(b)})}catch(e){}}
 const bottom=()=>{scroll.scrollTop=scroll.scrollHeight};
 const empty=()=>{welcome.hidden=!!msgs.children.length};
+/* ---------- cards of prepared changes: nothing is saved until the person presses the button ---------- */
+const mk=(t,c,x)=>{const e=d.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},icn=(n,c="sm")=>{const s=mk("span");s.innerHTML='<svg class="ic '+c+'" aria-hidden="true"><use href="'+sprite+"#"+n+'"/></svg>';return s.firstChild},
+YES=/^(yes|yes please|yep|ok|okay|confirm|do it|go ahead|sure|haan|ha|ho|हाँ|हां|हो|जी)[\s.!।]*$/i,NO=/^(no|no thanks|nope|cancel|nahi|नहीं|नाही)[\s.!।]*$/i,
+here=()=>{let p=location.pathname;if(N.base&&p.startsWith(N.base))p=p.slice(N.base.length);return p.replace(/\/+$/,"")||"/"},
+/* does the page behind the chat show such records? */
+lists=u=>{const g=p=>{const s=p.split(/[/?#]/)[1]||"";return s==="tasks"?"projects":s},p=here();return p==="/"||g(p)===g(u)},
+cards=(list,after)=>{const box=mk("div","ai-cards"),all=mk("button","btn primary ai-all"),G={busy:false},open=()=>items.filter(i=>i.a.state==="pending");let items=[];all.type="button";
+const sum=()=>{const n=open().length;all.hidden=n<2&&!G.busy;if(!G.busy)all.textContent="Confirm all "+n;all.disabled=G.busy},
+/* only the lower part of a card changes with its state */
+foot=(I,err)=>{const a=I.a,s=a.state,f=I.ft,had=I.el.contains(d.activeElement);I.el.className="ai-card is-"+s;f.textContent="";
+const line=(i,c,x)=>{const p=mk("p","ai-card-s "+c);p.append(icn(i),mk("span","",x));f.append(p)},row=mk("div","ai-card-b"),bt=(x,c,fn)=>{const b=mk("button","btn sm "+c,x);b.type="button";b.addEventListener("click",fn);row.append(b);return b};let main=null;
+if(s==="pending"||s==="failed"){const m=err||a.note||(s==="failed"?a.result||"That did not work.":"");if(m)line("alert",err||s==="failed"?"bad":"note",m);if(!a.final){main=bt(s==="failed"?"Try again":a.button||"Confirm","primary",()=>{if(!G.busy)go(I,true)});bt("Cancel","ghost",()=>{if(!G.busy)go(I,false)})}}
+else if(s==="executed"){line("check","ok",a.result||"Done.");if(a.url){if(a.url.split("#")[0]!==here()+location.search){main=mk("a","btn sm soft","Open");main.href=N.url(a.url);row.append(main)}if(lists(a.url)){const b=bt("Refresh page","ghost",()=>location.reload());main=main||b}}}
+else line(s==="approved"?"clock":"x","",s==="approved"?"This was started. Check it in Niyanta before you try again.":s==="expired"?a.result||"Not confirmed in time.":a.result||"Cancelled");
+if(row.firstChild)f.append(row);if(had){const nx=open()[0];(main||(nx&&nx.ft.querySelector(".btn"))||input).focus({preventScroll:true})}},
+go=async(I,yes)=>{if(I.run)return false;I.run=true;const b=[...I.ft.querySelectorAll(".btn")];b.forEach(x=>x.setAttribute("aria-disabled","true"));I.el.setAttribute("aria-busy","true");const m=b[yes?0:1];if(m)m.textContent="Working…";let e="";
+try{const j=await N.req("ai/actions/"+I.a.id+"/"+(yes?"confirm":"cancel"),{body:{}});I.a=j.action;if(I.a.changed)fill(I)}catch(x){e=x.message||"That did not work. Please try again."}
+I.run=false;I.el.removeAttribute("aria-busy");foot(I,e);sum();return!e&&I.a.state===(yes?"executed":"rejected")};
+const fill=I=>{const dl=I.dl;dl.textContent="";(I.a.lines||[]).forEach(([k,o,n])=>{const r=mk("div"),v=mk("dd"),x=mk("div","ai-v");n=String(n==null?"":n);if(o!=null){x.append(mk("span","ai-sr","was "),mk("s","",o),icn("arrow-right"),mk("span","ai-sr"," now "),mk("b","",n))}else if(n.includes("\n"))n.split("\n").forEach(l=>x.append(mk("div","",l||"\u00a0")));else x.textContent=n;v.append(x);
+if(n.length>300||n.split("\n").length>6){const m=mk("button","ai-more","Show all");m.type="button";m.setAttribute("aria-expanded","false");x.classList.add("cut");m.addEventListener("click",()=>{const cut=x.classList.toggle("cut");m.textContent=cut?"Show all":"Show less";m.setAttribute("aria-expanded",String(!cut))});v.append(m)}
+r.append(mk("dt","",k),v);dl.append(r)})};
+items=list.map(a=>{const el=mk("section","ai-card"),h=mk("div","ai-card-h"),ch=mk("span","ai-card-ic"),t=mk("div","ai-card-t"),dl=mk("dl"),I={a,el,dl,ft:mk("div","ai-card-f")};
+ch.append(icn(a.icon||"edit"));t.append(mk("b","",a.head));if(a.subject)t.append(mk("span","",a.subject));h.append(ch,t);el.setAttribute("aria-label",a.head+(a.subject?": "+a.subject:""));
+fill(I);
+el.append(h,dl,I.ft);foot(I);box.append(el);return I});
+G.pending=open;G.run=async yes=>{if(G.busy)return;G.busy=true;const l=open(),had=box.contains(d.activeElement);sum();for(let i=0;i<l.length;i++){all.textContent="Working… "+(i+1)+" of "+l.length;l[i].el.scrollIntoView({block:"nearest"});if(!await go(l[i],yes))break}
+G.busy=false;sum();if(had&&!box.contains(d.activeElement)){const nx=open()[0];((nx&&nx.ft.querySelector(".btn"))||input).focus({preventScroll:true})}};
+all.addEventListener("click",()=>G.run(true));sum();box.append(all);after.after(box);return G};
 const bubble=(m)=>{const w=d.createElement("div");w.className="ai-msg "+m.role;
 if(m.role==="user"){w.innerHTML='<div class="ai-bubble"></div>';$(".ai-bubble",w).textContent=m.content}
 else{w.innerHTML='<span class="ai-ava sm"><img src="'+N.esc(N.url("assets/img/logo.svg"))+'" alt=""></span><div class="ai-col"><div class="ai-bubble md">'+(m.role==="error"?'<span class="ai-err">'+ic("alert")+N.esc(m.content)+"</span>":md(m.content))+"</div>"+
 (m.role==="assistant"?'<div class="ai-meta">'+(m.tools&&m.tools.length?'<span class="ai-used" title="Data Goraiya looked up">'+ic("database")+N.esc(m.tools.join(" · "))+"</span>":"")+'<button type="button" class="ai-copy" title="Copy answer" aria-label="Copy answer">'+ic("copy")+"</button></div>":"")+"</div>";
+if(m.actions&&m.actions.length)w.group=cards(m.actions,$(".ai-bubble",w));
 const cp=$(".ai-copy",w);if(cp)cp.addEventListener("click",()=>{N.copy(m.content).then(()=>N.toast("Copied"),()=>N.toast("The browser did not allow copying.","error"))})}
 msgs.append(w);empty();return w};
 const reset=()=>{msgs.innerHTML="";loaded=null;empty()};
 const setConv=id=>{conv=id||null;ss.set("ny-ai-conv",conv)};
 const load=async id=>{if(!id||loaded===id)return;try{const j=await N.req("ai/conversations/"+id);msgs.innerHTML="";j.messages.forEach(bubble);loaded=id;empty();bottom()}catch(e){if(e.status===404){setConv(null);reset()}}};
 const busyOn=on=>{busy=on;typing.hidden=!on;send.disabled=on||!ready;dr.classList.toggle("is-busy",on);clearTimeout(tt);if(on){const t=$("[data-ai-typing-text]",dr);t.textContent="Looking it up…";tt=setTimeout(()=>t.textContent="Still working on it…",9000)}if(on)bottom()};
-const ask=async text=>{text=String(text||"").trim();if(!text||busy||!ready)return;if(say)say.stop(true);bubble({role:"user",content:text});input.value="";grow();busyOn(true);
+const ask=async text=>{text=String(text||"").trim();if(!text||busy||!ready)return;if(say)say.stop(true);
+/* a short yes or no while changes wait answers the cards */
+const last=msgs.lastElementChild,g=last&&last.group;if(g&&g.pending().length&&(YES.test(text)||NO.test(text))){input.value="";grow();return g.run(YES.test(text))}
+bubble({role:"user",content:text});input.value="";grow();busyOn(true);
 try{const j=await N.req("ai/chat",{body:{message:text,conversation_id:conv||""}});setConv(j.conversation.id);loaded=j.conversation.id;bubble(j.message)}
 catch(e){bubble({role:"error",content:e.message||"Something went wrong. Please try again."});if(!input.value){input.value=text;grow()}}
 finally{busyOn(false);bottom();input.focus()}};

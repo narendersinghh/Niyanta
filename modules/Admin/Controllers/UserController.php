@@ -47,7 +47,7 @@ final class UserController extends Controller {
     if ($id === Auth::id()) { $this->abort(422, 'You cannot deactivate yourself.'); }
     $new = $u['status'] === 'active' ? 'inactive' : 'active';
     DB::update('users', ['status' => $new], 'id=?', [$id]);
-    Auth::bumpSessions($id);
+    Auth::bumpSessions($id); if ($new !== 'active') { Auth::revokeApps($id); }
     Audit::log('user.status', 'user', $id, ['status' => $new]);
     $this->flash("User marked $new.");
     return $this->back(); }
@@ -87,7 +87,7 @@ final class UserController extends Controller {
     $u = $this->findOr404('users', $id);
     Accounts::guard($u);
     Auth::bumpSessions($id);
-    $dev = Auth::revokeDevices($id);
-    Audit::log('user.sessions_revoked', 'user', $id, ['devices' => $dev]);
+    $dev = Auth::revokeDevices($id); $apps = Auth::revokeApps($id);
+    Audit::log('user.sessions_revoked', 'user', $id, ['devices' => $dev, 'ai_apps' => $apps]);
     $this->flash('All sessions for this user were signed out.');
     return $this->back(); } }

@@ -19,7 +19,7 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
   <div class="grow">
     <span class="pill pill-<?= $ready ? 'mint' : ($enabled ? 'lemon' : 'gray') ?>"><?= $ready ? 'Live for everyone with access' : ($enabled ? 'On, but no model yet' : 'Off') ?></span>
     <h2>Goraiya, your AI assistant</h2>
-    <p class="muted small mb0">A chat drawer behind the <b>Ask Goraiya</b> button in the top bar. Goraiya answers from live workspace data using read-only tools that apply each person's own role and record access, so employees only see their own information and managers their team.</p>
+    <p class="muted small mb0">A chat drawer behind the <b>Ask Goraiya</b> button in the top bar. Goraiya answers from live workspace data within each person's own role and record access, so employees only see their own information and managers their team.</p>
   </div>
   <form method="post" action="<?= e(url('/ai/settings/toggle')) ?>" class="ai-set-switch" data-confirm="<?= $enabled ? 'Turn the AI assistant off for everyone? Conversations are kept.' : 'Turn the AI assistant on?' ?>"><?= csrf_field() ?>
     <label class="switch lg" title="<?= $enabled ? 'Turn off' : 'Turn on' ?>"><input type="checkbox" data-autosubmit<?= checked($enabled) ?> aria-label="AI assistant on"><span></span></label>

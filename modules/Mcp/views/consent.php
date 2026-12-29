@@ -11,7 +11,7 @@
     <?php else: $host = parse_url($p['redirect_uri'], PHP_URL_HOST); ?>
       <span class="mx-ic"><?= icon('link') ?></span>
       <h1><?= e($p['client']['name']) ?> wants to access Niyanta as <?= e($u['name']) ?></h1>
-      <p class="muted">It will be able to <?= Modules\Mcp\Services\Mcp::writable() ? 'read everything you can see and, when you ask it, create and update tasks, log your time and add client notes' : 'read everything you can see' ?>, with exactly your permissions. Allow it only if you just added Niyanta in this app.</p>
+      <p class="muted">It will be able to <?= Modules\Mcp\Services\Mcp::writable() ? 'read everything you can see and, when you ask it, create and change what you may change' : 'read everything you can see' ?>, with exactly your permissions. Allow it only if you just added Niyanta in this app.</p>
       <dl class="mx-facts">
         <div><dt>Signed in as</dt><dd><b><?= e($u['name']) ?></b><span class="xs muted"><?= e($u['email']) ?></span></dd></div>
         <div><dt>App</dt><dd><b><?= e($p['client']['name']) ?></b><span class="xs muted">returns to <?= e($host) ?></span></dd></div>

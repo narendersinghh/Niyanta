@@ -16,7 +16,7 @@ $list = static function () use ($rows, $day, $where, $uid, $compact): string {
     $h .= '<div class="mt-up-item mp-row'.($live ? ' live' : '').'"><span class="mt-up-date"><b>'.e(date('d', strtotime($r['occurred_at']))).'</b><small>'.e(date('M', strtotime($r['occurred_at']))).'</small></span><span class="grow"><a class="small mp-t"'.$to.'>'.e($r['title']).'</a>'
       .'<span class="meta">'.e($day($r['occurred_at'])).' · '.e(ftime($r['occurred_at'])).($r['ends_at'] && $r['ends_at'] > $r['occurred_at'] ? ' - '.e(ftime($r['ends_at'])) : '').($g ? '' : ($where === 'all' ? ' · '.e(Schedule::where($r)) : ($where === 'project' && $r['project_name'] ? ' · '.e($r['project_name']) : ''))).'</span>'.$tag.'</span>'
       .(!$g && (int) $r['people'] ? '<span class="mt-up-n" title="Attendees">'.icon('users', 'sm').(int) $r['people'].'</span>' : '')
-      .(strtotime($r['occurred_at']) <= time() ? '<span class="pill pill-mint">Now</span>' : ($live ? '<span class="pill pill-mint">Starting</span>' : ''))
+      .(strtotime($r['occurred_at']) <= time() ? '<span class="pill pill-lav">Now</span>' : ($live ? '<span class="pill pill-lav">Starting</span>' : ''))
       .($inv && !$compact ? Upcoming::answer((int) $r['id'], $r['my_response']) : ($inv && $r['my_response'] ? Upcoming::answerPill($r['my_response']) : '')).Upcoming::join($r).'</div>'; }
   return $h.'</div>'; };
 ?>

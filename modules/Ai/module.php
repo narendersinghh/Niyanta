@@ -11,6 +11,7 @@ return [
   'nav' => [
     ['label' => 'AI Usage', 'icon' => 'cpu', 'color' => '#FE8A29', 'url' => '/ai/usage', 'perm' => 'ai.usage.view', 'feature' => 'ai', 'section' => 'system', 'order' => 6],
   ],
+  'cron' => ['actions' => ['daily' => '03:55', 'run' => [Modules\Ai\Services\Actions::class, 'prune']]],
   'routes' => function (Core\Router $r): void {
     $sa = ['perm' => '__super_admin'];
     $r->get('/ai', [ChatController::class, 'index'], 'ai.use');

@@ -33,7 +33,7 @@ final class McpController extends Controller {
     $token = self::bearer($this->request);
     $u = $token !== '' ? Tokens::user($token, $this->request->ip()) : null;
     if (!$u) { return self::unauthorized($token !== ''); }
-    if (!Mcp::allowed($u)) { return self::reply(Server::error(null, -32000, 'Only Super Admins may use AI apps in this workspace.'), 403); }
+    if (!Mcp::allowed($u)) { return self::reply(Server::error(null, -32000, 'Your role may not use AI apps in this workspace. Ask an administrator.'), 403); }
     Auth::actAs($u);
     $raw = self::$body ?? (string) file_get_contents('php://input', false, null, 0, self::MAX_BODY + 1);
     if (strlen($raw) > self::MAX_BODY) { return self::reply(Server::error(null, -32600, 'Request too large.'), 413); }

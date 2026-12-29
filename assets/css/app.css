@@ -460,7 +460,7 @@ html{scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent
 .search-cats .chip{gap:.45rem}
 .search-cats .chip b{background:var(--surface-3);border-radius:99px;padding:0 7px;font-size:.79rem}
 .sr-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
-.search-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:18px;align-items:start}
+.search-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px;align-items:start}
 .search-group{scroll-margin-top:90px}
 .sg-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:color-mix(in srgb,var(--gc) 15%,transparent);color:var(--gc)}
 @media (max-width:560px){.search-groups{grid-template-columns:1fr}}
@@ -572,7 +572,7 @@ details.dd[aria-busy=true]>summary{opacity:.55;cursor:progress;pointer-events:no
 .grid>*{min-width:0}.prose code,.steps-list code,p code,li code{overflow-wrap:anywhere;word-break:break-word;white-space:normal}
 .table tbody td:is(:first-child,.t-chk+td) :is(b,strong,.b,.row-link,.crm-num-link):not(.t-sub *):not(.pill *):not(.mono){font-size:.9rem;font-weight:650;color:var(--text);line-height:1.3}.table tbody td:is(:first-child,.t-chk+td) a:hover :is(b,strong),.table tbody td:is(:first-child,.t-chk+td) a:is(.b,.row-link,.crm-num-link):hover{color:var(--link)}
 .field .pj-dup{margin:6px 0 0;padding:8px 12px;border-radius:12px;background:var(--lemon-s);color:var(--lemon-d);font-weight:600}
-.as-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:9px 16px;background:#14141C;color:#fff;font-size:.86rem;font-weight:550;line-height:1.35}.as-bar form,.as-form{margin:0}.as-bar .btn{background:var(--g-orange);color:#fff;font-weight:750;text-shadow:var(--ts-orange);border-color:transparent;box-shadow:none}.as-form{display:inline-flex}.actions .as-form,.actions .as-form+.dd{display:inline-flex;vertical-align:middle}.actions .as-form{margin-right:4px}
+.as-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;padding:9px 16px;background:#1C1C1E;color:#fff;font-size:.86rem;font-weight:550;line-height:1.35}.as-bar form,.as-form{margin:0}.as-bar .btn{background:var(--g-orange);color:#fff;font-weight:750;text-shadow:var(--ts-orange);border-color:transparent;box-shadow:none}@media (max-width:640px){.as-bar{text-align:center}.as-bar>.ic{display:none}}.as-form{display:inline-flex}.actions .as-form,.actions .as-form+.dd{display:inline-flex;vertical-align:middle}.actions .as-form{margin-right:4px}
 /* dashboard: greeting with the timer beside it, then two columns: needs attention, numbers and work on the left; meetings, money and people on the right. One column up to 1200px, most urgent first */
 .dash{display:flex;flex-direction:column;gap:18px}.dash-top{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px}.dash-top.one{grid-template-columns:minmax(0,1fr)}.dash-top>.tt-card{display:flex;flex-direction:column}.dash-top>.tt-card .tt-main{margin-block:auto}.dash .stack:only-child{grid-column:1/-1}.dash .da{order:-3}.dash .dk{order:-2}.dash>*{min-width:0}
 .attn{padding:20px 22px}.attn-h{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin-bottom:14px}.attn-h h2{font-size:1.05rem;margin:0}
@@ -584,7 +584,7 @@ details.dd[aria-busy=true]>summary{opacity:.55;cursor:progress;pointer-events:no
 .dash .dw{min-width:0}.dash .empty{padding:6px 12px 14px}.dash .empty .empty-illus{display:none}
 @media (max-width:1200px){.dash-top,.dash .g-side,.dash .g-side>.stack{display:contents}.dash .stack>*{margin:0}.dash-hero{order:-4}.dash-top>.tt-card{order:2}.dash .dk{order:99}}@media (min-width:1201px){.dash-top:not(.one) .dash-hero .illus{width:280px!important}.dash-hero{container-type:inline-size}@container (max-width:760px){.dash-hero .hero-actions:has(>:nth-child(4)){display:grid;grid-template-columns:repeat(2,max-content)}}@container (max-width:620px){.dash-top:not(.one) .dash-hero .illus{width:210px!important;margin-right:0!important}.dash-hero h1{font-size:1.5rem}}.dash :is(.da,.dk){container-type:inline-size}@container (max-width:1090px){.attn-u:has(>:nth-child(5):last-child)>.attn-i{flex-basis:30%}}@container (max-width:620px){.dash .kpi-row>*{flex-basis:40%!important}}}
 @media (min-width:901px) and (max-width:1150px){.topbar{gap:.6rem}.top-actions{gap:.5rem}.search .kbd,.user-chip .uname,.tm-lbl,.ai-launch span{display:none}.dash .dash-hero .illus{width:250px!important}}
-.search input:placeholder-shown{text-overflow:ellipsis}.dash-hero p{text-wrap:balance}
+input:placeholder-shown{text-overflow:ellipsis}.dash-hero p{text-wrap:balance}
 @media (max-width:560px){.attn{padding:16px 14px}.attn-i{flex-basis:100%;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px 14px}.attn-n{min-width:26px;text-align:center;font-size:1.4rem}.attn-t{grid-column:2;grid-row:1}.attn-m{flex-direction:column}.attn-p{border-radius:14px;padding:9px 10px 9px 14px}.attn-p i{margin-left:auto}.dash .kpi-row .tile{padding:10px;gap:9px}}
 /* number tiles always fill their rows */
 @media (min-width:1201px){.dash .kpi-row{display:flex;flex-wrap:wrap}.dash .kpi-row>*{flex:1 1 22%}.dash .kpi-row:has(>:last-child:nth-child(3n)):not(:has(>:nth-child(7)))>*{flex-basis:30%}}

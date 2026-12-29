@@ -3,7 +3,7 @@ namespace Modules\Mcp\Services;
 use Core\{Audit, DB, Gate, HttpException, RateLimiter, Request, Response, ValidationException};
 use Modules\Ai\Services\Scope;
 use Modules\Crm\Services\{Clients, Documents, Finance};
-use Modules\Hr\Services\{LeaveChanges, LeaveService};
+use Modules\Hr\Services\{HrAccess, LeaveChanges, LeaveService};
 use Modules\Meetings\Services\{MeetingAccess, MeetingService, Parser, Schedule};
 use Modules\Projects\Services\{Milestones, ProjectAccess as PA, ProjectService as PS, ProjectWrite};
 use Modules\Todos\Services\Todos;
@@ -22,7 +22,6 @@ final class ActionTools {
   /** Client fields the tools accept => max length. */
   private const CLIENT_ARGS = ['company' => 190, 'name' => 150, 'email' => 190, 'phone' => 30, 'status' => 20, 'industry' => 120, 'city' => 100, 'country' => 100, 'source' => 100, 'notes' => 5100];
   private const CLIENT_COLS = ['name', 'company', 'email', 'phone', 'whatsapp', 'website', 'industry', 'address', 'city', 'state', 'country', 'postal_code', 'tax_id', 'status', 'source', 'notes', 'currency'];
-  private static array $has = [];
 
   /** name => [title, description, properties, required, available fn(array $u): bool, destructive] */
   private static function defs(): array {
@@ -44,8 +43,8 @@ final class ActionTools {
     $inv = static fn (array $u) => feature_on('invoices') && Scope::can('crm.finance.view', $u) && Scope::can('crm.finance.manage', $u);
     $todo = static fn (array $u) => feature_on('todos') && (Scope::can('todos.use', $u) || Scope::can('todos.assign', $u) || Scope::can('todos.assign_all', $u));
     return [
-      'create_project' => ['Create project', 'Create a project (a client and services are optional). The manager defaults to the user and must be someone allowed to manage projects; team members are notified. Returns the project with its link.', ['name' => $str('Project name (optional with a service: "<Client> – <Service>").'), 'client' => $client, 'manager' => $str('Project manager: name, email or "me" (default me).'), 'services' => ['type' => 'array', 'maxItems' => 20, 'items' => ['type' => 'string'], 'description' => 'Services catalogue ids or names.'], 'start_date' => $date('Start date, default today'), 'deadline' => $date('Deadline'), 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)], 'status' => ['type' => 'string', 'enum' => array_keys(PS::STATUSES)], 'billing_type' => ['type' => 'string', 'enum' => array_keys(PS::BILLING)], 'description' => $str('Description.', 20000), 'team' => ['type' => 'array', 'maxItems' => 50, 'items' => ['type' => 'string'], 'description' => 'Team members: names or emails.']], [], $proj, false],
-      'create_client' => ['Create client', 'Add a client (default status lead, the user on the account team). Refused when a client with the same company or e-mail exists (its id is returned: use update_client).', $clientProps, [], $crm, false],
+      'create_project' => ['Create project', 'Create a project (a client and services are optional). The manager defaults to the user and must be someone allowed to manage projects; team members are notified. Returns the project with its link.', ['name' => $str('Project name (optional with a service: "<Client> – <Service>").'), 'client' => $client, 'manager' => $str('Project manager: name, email or "me" (default me).'), 'services' => ['type' => 'array', 'maxItems' => 20, 'items' => ['type' => 'string'], 'description' => 'Services catalogue ids or names.'], 'start_date' => $date('Start date, default today'), 'deadline' => $date('Deadline'), 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)], 'status' => ['type' => 'string', 'enum' => array_keys(PS::STATUSES)], 'billing_type' => ['type' => 'string', 'enum' => array_keys(PS::BILLING)], 'description' => $str('Description.', 20000), 'scope' => $str('Scope of the work.', 20000), 'deliverables' => $str('Deliverables, one per line.', 20000), 'estimated_hours' => ['type' => 'number', 'minimum' => 0], 'team' => ['type' => 'array', 'maxItems' => 50, 'items' => ['type' => 'string'], 'description' => 'Team members: names or emails.']], [], $proj, false],
+      'create_client' => ['Create client', 'Add a client (default status lead, the user on the account team). Refused when a client with the same company or e-mail exists (then use update_client).', $clientProps, [], $crm, false],
       'update_client' => ['Update client', 'Change a client the user can see. Only the fields given change; an empty value clears an optional field.', ['client' => $client] + $clientProps, ['client'], $crm, true],
       'create_milestone' => ['Create milestone', 'Add a milestone to a project the user may manage.', ['project' => $project] + $msProps, ['project', 'title'], $proj, false],
       'update_milestone' => ['Update milestone', 'Change a milestone of a project the user may manage. Only the fields given change; an empty due_date clears it.', ['milestone' => $str('Milestone id or exact title.'), 'project' => $str('Project (to tell milestones with the same title apart).')] + $msProps, ['milestone'], $proj, true],
@@ -57,9 +56,9 @@ final class ActionTools {
       'send_invoice' => ['Send invoice', 'Send an invoice as the web app does: without email_to it marks a draft as sent ("Mark as sent"); with email_to it e-mails the client a secure PDF link ("E-mail invoice", a draft becomes sent). Step 1 (confirm=false) previews; step 2 (confirm=true) does it.', ['invoice' => $str('Invoice id or number.'), 'email_to' => $str('Optional recipient e-mail, or "client" for the client\'s own address.'), 'message' => $str('Optional message in the e-mail.', 2000), 'confirm' => $confirm], ['invoice'], $inv, true],
       'create_todo' => ['Create to-do', 'Create a one-time task (Tasks & routines, no project) for the user or someone they may assign tasks to (direct reports, or anyone for HR).', ['title' => $str('Title.', 255), 'description' => $str('Description.', 5000), 'assignee' => $str('"me" (default), or a name or email.'), 'due_date' => $date('Due date'), 'start_date' => $date('Start date'), 'priority' => ['type' => 'string', 'enum' => array_keys(Todos::PRIORITIES)], 'estimated_hours' => ['type' => 'number', 'minimum' => 0]], ['title'], $todo, false],
       'complete_todo' => ['Complete to-do', 'Tick off a to-do the user can see (their own, or one they assigned).', ['todo' => $str('To-do id or exact title.', 255)], ['todo'], $todo, false],
-      'add_meeting' => ['Add meeting', 'Log a meeting. With notes (transcript or notes text) it goes through the meeting pipeline: logged on the client / project (AI summary when on), or kept in To sort when none is given or recognised. Without notes it plans / logs the meeting on the client or project (needs permission to write client logs).', ['title' => $str('Title.'), 'date' => ['type' => 'string', 'description' => 'YYYY-MM-DD HH:MM (24 h).'], 'duration_min' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 1440, 'description' => 'Minutes (planned meetings: 15, 30, 45, 60, 90, 120 or 180).'], 'client' => $client, 'project' => $project, 'notes' => ['type' => 'string', 'maxLength' => MeetingService::MAX_TEXT, 'description' => 'Transcript or notes text.']], ['title'], static fn (array $u) => feature_on('meetings') && Scope::can('meetings.use', $u), false],
+      'add_meeting' => ['Add meeting', 'Log a meeting. With notes (transcript or notes text) it goes through the meeting pipeline: logged on the client / project (AI summary when on), or kept in To sort when none is given or recognised. Without notes it plans the meeting on the client or project (needs permission to write client logs), or as an internal meeting with the attendees; they are told.', ['title' => $str('Title.'), 'date' => ['type' => 'string', 'description' => 'YYYY-MM-DD HH:MM (24 h).'], 'duration_min' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 1440, 'description' => 'Minutes (planned meetings: 15, 30, 45, 60, 90, 120 or 180).'], 'client' => $client, 'project' => $project, 'notes' => ['type' => 'string', 'maxLength' => MeetingService::MAX_TEXT, 'description' => 'Transcript or notes text.'], 'attendees' => ['type' => 'array', 'maxItems' => 50, 'items' => ['type' => 'string'], 'description' => 'Planned meeting: team members to invite (names or e-mails).'], 'agenda' => $str('Planned meeting: agenda.', 5000), 'join_url' => $str('Planned meeting: link to join (https://...).', 1000)], ['title'], static fn (array $u) => feature_on('meetings') && Scope::can('meetings.use', $u), false],
       'apply_leave' => ['Apply for leave', 'Request leave for the user (their own only). Notice, balance and policy rules are those of the leave form; types without approval are booked at once.', ['leave_type' => $str('Leave type id, name or code.'), 'from' => $date('First day'), 'to' => $date('Last day, default the first day'), 'half_day' => ['type' => 'boolean'], 'reason' => $str('Reason.', 1000)], ['leave_type', 'from'], static fn (array $u) => feature_on('leave') && Scope::can('hr.leave.request', $u), false],
-      'decide_leave' => ['Decide leave request', 'Approve or reject a pending leave request the user may decide (HR and Super Admins only, never their own). Step 1 (confirm=false) previews the person, dates, days and balance after; step 2 (confirm=true) decides and notifies them. Rejecting needs a note.', ['request' => $str('Leave request id.', 20), 'decision' => ['type' => 'string', 'enum' => ['approve', 'reject']], 'note' => $str('Note to the employee (required to reject).', 500), 'confirm' => $confirm], ['request', 'decision'], static fn (array $u) => feature_on('leave') && Scope::can('hr.leave.approve', $u), true],
+      'decide_leave' => ['Decide leave request', 'Approve or reject a pending leave request the user may decide (HR and Super Admins only, never their own). Step 1 (confirm=false) previews the person, dates, days and balance after; step 2 (confirm=true) decides and notifies them. Rejecting needs a note.', ['request' => $str('Leave request id.', 20), 'decision' => ['type' => 'string', 'enum' => ['approve', 'reject']], 'note' => $str('Note to the employee (required to reject).', 500), 'confirm' => $confirm], ['request', 'decision'], static fn (array $u) => feature_on('leave') && Scope::can('hr.leave.approve', $u) && HrAccess::seesAllLeave($u), true],
     ]; }
 
   public static function exists(string $name): bool { return isset(self::defs()[$name]); }
@@ -81,7 +80,7 @@ final class ActionTools {
     elseif (!$preview && !RateLimiter::hit('mcp-write:'.$u['id'], Mcp::perHour(), 3600)) { $r = ['error' => 'Limit reached: AI apps may make '.Mcp::perHour().' changes per hour for you. Try again later.']; }
     else { $r = self::exec($u, $name, $args); }
     $ok = !isset($r['error']);
-    [$type, $id] = $r['_entity'] ?? [null, null]; unset($r['_entity']);
+    [$type, $id] = $r['_entity'] ?? [null, null]; unset($r['_entity'], $r['_unexpected']);
     if (!$preview) { Audit::log('mcp.write', $type, $id, ['tool' => $name, 'source' => 'mcp', 'client' => mb_substr((string) ($u['mcp_client'] ?? ''), 0, 100), 'ok' => $ok] + ($ok ? [] : ['error' => mb_substr((string) $r['error'], 0, 300)]), (int) $u['id']); }
     return [(string) json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION), !$ok]; }
 
@@ -95,7 +94,8 @@ final class ActionTools {
     catch (HttpException $e) { return ['error' => $e->getMessage() ?: 'The request was refused.']; }
     catch (\Core\AlreadyDone $e) { return ['ok' => true, 'already_done' => $e->getMessage()]; }
     catch (\DomainException|\InvalidArgumentException $e) { return ['error' => $e->getMessage()]; }
-    catch (\Throwable $e) { $ref = substr(bin2hex(random_bytes(4)), 0, 8); error_log("[$ref] MCP $name: ".$e->getMessage().' @ '.$e->getFile().':'.$e->getLine()); return ['error' => 'The change could not be completed (reference '.$ref.'). Check it in Niyanta before trying again.']; } }
+    /* _unexpected: part of it may be saved already, so the chat offers no retry */
+    catch (\Throwable $e) { $ref = substr(bin2hex(random_bytes(4)), 0, 8); error_log("[$ref] MCP $name: ".$e->getMessage().' @ '.$e->getFile().':'.$e->getLine()); return ['error' => 'The change could not be completed (reference '.$ref.'). Check it in Niyanta before trying again.', '_unexpected' => true]; } }
 
   /* ---------- projects ---------- */
 
@@ -111,11 +111,10 @@ final class ActionTools {
     $first = $svc ? reset($svc) : null;
     $in = ['name' => self::s($a, 'name', 200), 'client_id' => $client ? (string) $client['id'] : '', 'manager_id' => (string) $mgr['id'], 'service_ids' => array_keys($svc),
       'start_date' => self::s($a, 'start_date') ?: date('Y-m-d'), 'deadline' => self::s($a, 'deadline'), 'priority' => self::s($a, 'priority') ?: 'medium', 'status' => self::s($a, 'status') ?: 'active', 'billing_type' => self::s($a, 'billing_type') ?: 'fixed',
-      'description' => self::s($a, 'description', 20100), 'color' => $first && in_array($first['color'], PS::COLORS, true) ? $first['color'] : array_rand(PS::SWATCHES), 'members' => array_map('strval', array_keys($team))];
+      'description' => self::s($a, 'description', 20100), 'scope' => self::s($a, 'scope', 20100), 'deliverables' => self::s($a, 'deliverables', 20100), 'estimated_hours' => self::s($a, 'estimated_hours', 20), 'color' => $first && in_array($first['color'], PS::COLORS, true) ? $first['color'] : array_rand(PS::SWATCHES), 'members' => array_map('strval', array_keys($team))];
     $id = ProjectWrite::create($in, (int) $u['id']);
-    $note = null;
     $p = DB::first('SELECT p.id, p.name, p.code, p.status, p.priority, p.start_date, p.deadline, p.billing_type, c.name AS client, m.name AS manager FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE p.id=?', [$id]) ?? ['id' => $id];
-    return ['ok' => true, 'message' => 'Project created.', 'project' => $p + ['services' => array_values(array_column($svc, 'name')), 'team' => array_values($team), 'url' => absolute_url('/projects/'.$id)]] + ($note ? ['note' => $note] : []) + ['_entity' => ['project', $id]]; }
+    return ['ok' => true, 'message' => 'Project created.', 'project' => $p + ['services' => array_values(array_column($svc, 'name')), 'team' => array_values($team), 'url' => absolute_url('/projects/'.$id)]] + ['_entity' => ['project', $id]]; }
 
   /* ---------- clients ---------- */
 
@@ -145,13 +144,13 @@ final class ActionTools {
     $changed = Clients::update($u, $row, $in);
     return ['ok' => true, 'message' => $changed ? 'Updated '.implode(', ', $changed).'.' : 'No change: the client already had these values.', 'client' => self::clientOut($id), '_entity' => ['client', $id]]; }
 
-  /** Error result when another client has this company or e-mail (its id always; name and link only when the user can see it), else null. */
+  /** Error result when another client has this company or e-mail (which one only when the user can see it), else null. */
   private static function duplicate(array $u, string $company, string $email, int $except): ?array {
     $d = Clients::duplicate($company, $email, $except);
     if (!$d) { return null; }
+    if (!Scope::canSeeClient($u, (int) $d['id'])) { return ['error' => 'This client may already be in Niyanta with someone else. Ask an administrator before you add it.']; } /* neither who it is nor what matched */
     $what = $company !== '' && strcasecmp((string) $d['company'], $company) === 0 ? 'company "'.$company.'"' : 'e-mail '.$email;
-    $see = Scope::canSeeClient($u, (int) $d['id']);
-    return ['error' => 'A client with the '.$what.' already exists (#'.$d['id'].($see ? ' '.($d['company'] ?: $d['name']) : '').'). '.($see ? 'Update it with update_client instead of adding a second one.' : 'It is not on your account team: ask its account manager.'), 'existing_client_id' => (int) $d['id']] + ($see ? ['url' => absolute_url('/clients/'.$d['id'])] : []); }
+    return ['error' => 'A client with the '.$what.' already exists (#'.$d['id'].' '.($d['company'] ?: $d['name']).'). Update it with update_client instead of adding a second one.', 'existing_client_id' => (int) $d['id'], 'url' => absolute_url('/clients/'.$d['id'])]; }
 
   private static function clientOut(int $id): array {
     $c = DB::first('SELECT id, name, company, email, phone, status, industry, city, country, source FROM clients WHERE id=?', [$id]) ?? ['id' => $id];
@@ -260,7 +259,7 @@ final class ActionTools {
     return ['ok' => true, 'message' => $msg, 'invoice' => self::docOut($u, 'invoice', $id, false), '_entity' => ['invoice', $id]]; }
 
   /** A quotation / invoice of a visible client by id or number. */
-  private static function doc(array $u, string $kind, mixed $ref): array {
+  public static function doc(array $u, string $kind, mixed $ref): array {
     $q = is_scalar($ref) ? mb_substr(trim((string) $ref, " #\t\n"), 0, 60) : '';
     if ($q === '') { throw new \DomainException('Name the '.$kind.' (id or number).'); }
     $table = $kind.'s';
@@ -287,7 +286,7 @@ final class ActionTools {
       $out[] = ['description' => mb_substr($v($r, 'description'), 0, 600), 'quantity' => $v($r, 'qty'), 'unit_price' => $v($r, 'rate'), 'tax_rate' => $v($r, 'tax') !== '' ? $v($r, 'tax') : $tax]; }
     return $out; }
 
-  private static function docOut(array $u, string $kind, int $id, bool $items = true): array {
+  public static function docOut(array $u, string $kind, int $id, bool $items = true): array {
     $d = Documents::find($u, $kind.'s', $id) ?? ['number' => null, 'status' => null, 'client_id' => 0, 'client_name' => null, 'client_company' => null];
     $end = $kind === 'invoice' ? 'due_date' : 'valid_until';
     $o = ['id' => $id, 'number' => $d['number'], 'status' => $d['status'], 'client_id' => (int) $d['client_id'], 'client' => $d['client_company'] ?: $d['client_name'], 'project' => $d['project_name'] ?? null, 'title' => $d['title'] ?? null, 'issue_date' => $d['issue_date'] ?? null, $end => $d[$end] ?? null,
@@ -295,7 +294,7 @@ final class ActionTools {
     if ($items) { $o['items'] = array_map(static fn ($r) => ['description' => $r['description'], 'qty' => (float) $r['quantity'], 'rate' => (float) $r['unit_price'], 'tax' => (float) $r['tax_rate'], 'amount' => (float) $r['amount']], DB::all('SELECT description, quantity, unit_price, tax_rate, amount FROM '.$kind.'_items WHERE '.$kind.'_id=? ORDER BY position, id LIMIT 60', [$id])); }
     return $o + ['url' => absolute_url('/'.$kind.'s/'.$id), 'pdf' => absolute_url('/'.$kind.'s/'.$id.'/pdf')]; }
 
-  private static function amount(mixed $v, ?string $cur): string { return trim(($cur ?: '').' '.number_format((float) $v, 2)); }
+  public static function amount(mixed $v, ?string $cur): string { return trim(($cur ?: '').' '.number_format((float) $v, 2)); }
 
   /* ---------- to-dos ---------- */
 
@@ -305,19 +304,24 @@ final class ActionTools {
     $id = Todos::createOnce($u, $d);
     return ['ok' => true, 'message' => 'Task added'.((int) $d['assignee_id'] !== (int) $u['id'] ? ' and the assignee notified' : '').'.', 'todo' => self::todoOut($id), '_entity' => ['todo', $id]]; }
 
-  private static function a_complete_todo(array $u, array $a): array {
-    $q = is_scalar($a['todo'] ?? null) ? mb_substr(trim((string) $a['todo'], " #\t\n"), 0, 255) : '';
+  /** A to-do the user can see by id or exact title; of several with one title the one that is $prefer (open|done). */
+  public static function todo(array $u, mixed $ref, string $prefer = 'open'): array {
+    $q = is_scalar($ref) ? mb_substr(trim((string) $ref, " #\t\n"), 0, 255) : '';
     if ($q === '') { throw new \DomainException('Name the to-do (id or exact title).'); }
     [$w, $p] = Todos::scope($u, 't');
-    $rows = array_values(array_filter(DB::all(Todos::ROW_SQL.' WHERE '.(ctype_digit($q) ? 't.id=?' : 't.title=?')." AND $w ORDER BY t.status='open' DESC, t.id DESC LIMIT 8", [ctype_digit($q) ? (int) $q : $q, ...$p]), static fn ($r) => Todos::canSee($u, $r)));
-    if (count($rows) > 1 && ($open = array_values(array_filter($rows, static fn ($r) => $r['status'] === 'open')))) { $rows = $open; }
+    $rows = array_values(array_filter(DB::all(Todos::ROW_SQL.' WHERE '.(ctype_digit($q) ? 't.id=?' : 't.title=?')." AND $w ORDER BY t.status='$prefer' DESC, t.id DESC LIMIT 8", [ctype_digit($q) ? (int) $q : $q, ...$p]), static fn ($r) => Todos::canSee($u, $r)));
+    if (count($rows) > 1 && ($open = array_values(array_filter($rows, static fn ($r) => $r['status'] === $prefer)))) { $rows = $open; }
     if (count($rows) !== 1) { throw new \DomainException($rows ? 'More than one to-do is called "'.$q.'". Use the id: '.implode('; ', array_map(static fn ($r) => '#'.$r['id'].' for '.$r['assignee'].($r['due_date'] ? ' due '.$r['due_date'] : ''), $rows)).'.' : 'No to-do "'.$q.'" that you can see.'); }
-    $was = $rows[0]['status'];
-    $t = Todos::complete($u, $rows[0]);
+    return $rows[0]; }
+
+  private static function a_complete_todo(array $u, array $a): array {
+    $t = self::todo($u, $a['todo'] ?? '');
+    $was = $t['status'];
+    $t = Todos::complete($u, $t);
     return ['ok' => true, 'message' => $was === 'done' ? 'Already done.' : 'Task completed.', 'todo' => self::todoOut((int) $t['id']), '_entity' => ['todo', (int) $t['id']]]; }
 
   /** The user or someone they may assign to-dos to ("me", id, email or name). */
-  private static function assignee(array $u, mixed $ref): int {
+  public static function assignee(array $u, mixed $ref): int {
     $q = is_scalar($ref) ? strtolower(trim((string) $ref)) : '';
     $me = (int) $u['id'];
     if (in_array($q, ['', 'me', 'myself', 'i'], true)) { return $me; }
@@ -331,7 +335,7 @@ final class ActionTools {
     if (count($ok) === 1) { throw new \DomainException('You can only create tasks for yourself.'); }
     throw new \DomainException(($hits ? 'More than one person matches "'.$q.'"' : 'You cannot assign tasks to "'.$q.'"').'. You can assign to: '.implode(', ', array_slice($ok, 0, 40)).'.'); }
 
-  private static function todoOut(int $id): array {
+  public static function todoOut(int $id): array {
     $t = DB::first(Todos::ROW_SQL.' WHERE t.id=?', [$id]);
     return $t ? ['id' => (int) $t['id'], 'title' => $t['title'], 'status' => $t['status'], 'priority' => $t['priority'], 'assignee' => $t['assignee'], 'due_date' => $t['due_date'], 'completed_at' => $t['completed_at'], 'url' => absolute_url('/todos')] : ['id' => $id]; }
 
@@ -348,17 +352,19 @@ final class ActionTools {
       if ($dur) { $doc['duration_min'] = $dur; }
       $r = MeetingService::upload($u, $doc, ['title' => $title, 'occurred_at' => $at, 'client_id' => (string) ($cid ?? ''), 'project_id' => (string) ($pid ?? '')]);
       if (isset($r['logged'])) { return ['error' => 'This meeting is already logged as "'.$r['logged']['title'].'".', 'meeting_id' => (int) $r['logged']['transcript_id'], 'url' => absolute_url('/meetings/'.$r['logged']['transcript_id'])]; }
+      if ($r['duplicate'] && !MeetingAccess::canSee($u, DB::find('meeting_transcripts', (int) $r['id']))) { return ['ok' => true, 'message' => 'A colleague already added the notes of this meeting. Yours were merged with that copy.', 'meeting' => ['title' => $title, 'status' => 'merged', 'at' => null, 'client' => null, 'project' => null, 'url' => absolute_url('/meetings')], '_entity' => ['meeting', (int) $r['id']]]; }
       $t = DB::first("SELECT mt.id, mt.title, mt.status, mt.meeting_at, mt.summary_status, mt.activity_id, COALESCE(NULLIF(c.company,''), c.name) AS client, p.name AS project FROM meeting_transcripts mt LEFT JOIN clients c ON c.id=mt.client_id LEFT JOIN projects p ON p.id=mt.project_id WHERE mt.id=?", [(int) $r['id']]);
       return ['ok' => true, 'message' => $r['duplicate'] ? 'Merged with the copy of this meeting that arrived earlier.' : ($r['created_log'] ? 'Meeting logged.' : 'Saved to To sort: pick the client and project in Niyanta.'),
         'meeting' => ['id' => (int) $t['id'], 'title' => $t['title'], 'status' => $t['status'] === 'linked' ? 'logged' : 'to sort', 'at' => $t['meeting_at'], 'client' => $t['client'], 'project' => $t['project'], 'log_id' => $t['activity_id'] ? (int) $t['activity_id'] : null, 'ai_summary' => $t['summary_status'], 'url' => absolute_url('/meetings/'.$t['id'])], '_entity' => ['meeting', (int) $t['id']]]; }
-    if (!Scope::can('crm.clients.manage', $u)) { throw new \DomainException('Logging a meeting without notes needs permission to write client logs. Add the notes or transcript text instead.'); }
-    [$cid, $pid] = MeetingAccess::target($u, $cid, $pid, true, 'Name the client or the project of the meeting (or add notes to keep it in To sort).');
+    $people = []; foreach (self::listArg($a, 'attendees') as $ref) { $p = self::person($u, $ref); $people[(int) $p['id']] = $p['name']; }
+    if (!$cid && !$pid && !$people) { throw new \DomainException('Name the client or project of the meeting, or the team members for an internal one.'); }
+    [$cid, $pid] = MeetingAccess::target($u, $cid, $pid, false);
     $keys = array_keys(Schedule::DURATIONS);
     $dur = $dur ? array_reduce($keys, static fn ($c, $k) => $c === null || abs($k - $dur) < abs($c - $dur) ? $k : $c) : 30;
-    $d = Schedule::fields(['title' => $title, 'occurred_at' => $at, 'duration_min' => $dur]) + ['client_id' => $cid, 'project_id' => $pid, 'users' => [], 'contacts' => []];
+    $d = Schedule::fields(['title' => $title, 'occurred_at' => $at, 'duration_min' => $dur, 'body' => self::s($a, 'agenda', 5100), 'join_url' => self::s($a, 'join_url', 1000)]) + ['client_id' => $cid, 'project_id' => $pid, 'users' => array_keys($people), 'contacts' => []];
     $id = Schedule::create($d, $u);
     $m = Schedule::find($id);
-    return ['ok' => true, 'message' => (strtotime($d['occurred_at']) > time() ? 'Meeting scheduled for '.Schedule::when($m) : 'Meeting logged').'. Add the notes or transcript on its page.', 'meeting' => ['log_id' => $id, 'title' => $m['title'], 'at' => $m['occurred_at'], 'ends' => $m['ends_at'], 'client' => $m['client_name'], 'project' => $m['project_name'], 'url' => absolute_url('/meetings/event/'.$id)], '_entity' => ['meeting_log', $id]]; }
+    return ['ok' => true, 'message' => (strtotime($d['occurred_at']) > time() ? 'Meeting scheduled for '.Schedule::when($m) : 'Meeting logged').'. Add the notes or transcript on its page.', 'meeting' => ['id' => $id, 'log_id' => $id, 'title' => $m['title'], 'at' => $m['occurred_at'], 'ends' => $m['ends_at'], 'join_url' => $m['join_url'], 'client' => $m['client_name'], 'project' => $m['project_name'], 'attendees' => array_values($people), 'url' => absolute_url('/meetings/event/'.$id)], '_entity' => ['meeting_log', $id]]; }
 
   /* ---------- leave ---------- */
 
@@ -372,7 +378,7 @@ final class ActionTools {
   private static function a_decide_leave(array $u, array $a): array {
     $id = (int) trim(self::s($a, 'request', 20), " #");
     $lr = $id ? LeaveChanges::find($id) : null;
-    if (!$lr || !LeaveChanges::canManage($lr)) { throw new \DomainException('No leave request #'.$id.' that you may decide (HR decides everyone\'s, managers their direct reports\', never their own).'); }
+    if (!$lr || !LeaveChanges::canManage($lr)) { throw new \DomainException('No leave request #'.$id.' that you may decide (HR and Super Admins decide, never their own).'); }
     if ($lr['status'] !== 'pending') { throw new \DomainException('Request #'.$id.' is already '.$lr['status'].'.'); }
     $dec = self::s($a, 'decision');
     if (!in_array($dec, ['approve', 'reject'], true)) { throw new \DomainException('decision must be approve or reject.'); }
@@ -400,30 +406,27 @@ final class ActionTools {
     if (count($hits) === 1) { return $hits[0]; }
     throw new \DomainException(($hits ? 'More than one leave type matches "'.$q.'"' : 'No leave type "'.$q.'"').'. Leave types: '.implode(', ', array_map(static fn ($t) => $t['name'].' ('.$t['code'].')', $types)).'.'); }
 
-  /* ---------- helpers ---------- */
+  /* ---------- helpers (public: shared with MoreTools) ---------- */
 
   /** A scalar argument as trimmed text (at most $max characters). */
-  private static function s(array $a, string $k, int $max = 50): string { $v = $a[$k] ?? ''; return is_scalar($v) ? mb_substr(trim(is_bool($v) ? ($v ? '1' : '0') : (string) $v), 0, $max) : ''; }
-  private static function flag(mixed $v): string { return in_array($v, [true, 1, '1', 'true', 'yes', 'on'], true) ? '1' : '0'; }
-  private static function confirmed(array $a): bool { return self::flag($a['confirm'] ?? false) === '1'; }
+  public static function s(array $a, string $k, int $max = 50): string { $v = $a[$k] ?? ''; return is_scalar($v) ? mb_substr(trim(is_bool($v) ? ($v ? '1' : '0') : (string) $v), 0, $max) : ''; }
+  public static function flag(mixed $v): string { return in_array($v, [true, 1, '1', 'true', 'yes', 'on'], true) ? '1' : '0'; }
+  public static function confirmed(array $a): bool { return self::flag($a['confirm'] ?? false) === '1'; }
   /** A list argument (array or comma separated text) as at most 50 trimmed strings. */
-  private static function listArg(array $a, string $k): array {
+  public static function listArg(array $a, string $k): array {
     $v = $a[$k] ?? [];
     $v = is_array($v) ? $v : (is_string($v) ? explode(',', $v) : []);
     return array_slice(array_values(array_unique(array_filter(array_map(static fn ($x) => is_scalar($x) ? mb_substr(trim((string) $x), 0, 190) : '', $v), 'strlen'))), 0, 50); }
-
-  /** Does the table exist (once per request)? */
-  private static function has(string $table): bool { return self::$has[$table] ??= (bool) DB::value('SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=?', [$table]); }
 
   /**
    * Run a web controller action in-process as the token's user (Auth::actAs was called by the endpoint), with $input as the POST body and a JSON
    * Accept header. Returns ['message', 'location'] or ['error']. Flash messages and the request are restored.
    */
-  private static function call(array $handler, array $params, array $input): array {
-    $keep = [$_GET, $_POST, $_SERVER['HTTP_ACCEPT'] ?? null, $_SERVER['REQUEST_METHOD'] ?? 'GET'];
+  public static function call(array $handler, array $params, array $input): array {
+    $keep = [$_GET, $_POST, $_SERVER['HTTP_ACCEPT'] ?? null, $_SERVER['REQUEST_METHOD'] ?? 'GET', $_FILES];
     if (!isset($_SESSION) || !is_array($_SESSION)) { $_SESSION = []; }
     $flash = $_SESSION['_flash_next'] ?? [];
-    [$_GET, $_POST, $_SERVER['HTTP_ACCEPT'], $_SERVER['REQUEST_METHOD']] = [[], $input, 'application/json', 'POST'];
+    [$_GET, $_POST, $_SERVER['HTTP_ACCEPT'], $_SERVER['REQUEST_METHOD'], $_FILES] = [[], $input, 'application/json', 'POST', []];
     $_SESSION['_flash_next'] = [];
     try {
       $res = (new $handler[0](Request::capture()))->{$handler[1]}(...$params);
@@ -433,7 +436,7 @@ final class ActionTools {
       if (is_array($toast) && ($toast['type'] ?? '') === 'error') { return ['error' => self::plain((string) $toast['msg'])]; }
       return ['message' => self::plain((string) ($json['message'] ?? $toast['msg'] ?? 'Done.')), 'location' => $res instanceof Response ? (string) ($res->headers()['Location'] ?? '') : '']; }
     finally {
-      [$_GET, $_POST, $accept, $_SERVER['REQUEST_METHOD']] = $keep;
+      [$_GET, $_POST, $accept, $_SERVER['REQUEST_METHOD'], $_FILES] = $keep;
       if ($accept === null) { unset($_SERVER['HTTP_ACCEPT']); } else { $_SERVER['HTTP_ACCEPT'] = $accept; }
       $_SESSION['_flash_next'] = $flash;
       Request::capture(); } }
@@ -441,7 +444,7 @@ final class ActionTools {
   private static function plain(string $s): string { return trim(html_entity_decode(strip_tags($s), ENT_QUOTES, 'UTF-8')); }
 
   /** A visible project by id, code or name. */
-  private static function project(array $u, mixed $ref): array {
+  public static function project(array $u, mixed $ref): array {
     $q = is_scalar($ref) ? mb_substr(trim((string) $ref, " #\t\n"), 0, 190) : '';
     if ($q === '') { throw new \DomainException('Name the project (id, code or name).'); }
     $p = []; $w = Scope::where(Scope::projectIds($u), 'p.id', $p);
@@ -451,14 +454,14 @@ final class ActionTools {
     throw new \DomainException($rows ? 'More than one project matches "'.$q.'". Use the id: '.implode('; ', array_map(static fn ($r) => '#'.$r['id'].' '.$r['name'], $rows)).'.' : 'No project "'.$q.'" among the projects you can see.'); }
 
   /** A visible client by id, name or company. */
-  private static function client(array $u, mixed $ref): array {
+  public static function client(array $u, mixed $ref): array {
     $q = is_scalar($ref) ? mb_substr(trim((string) $ref, " #\t\n"), 0, 190) : '';
     if ($q === '') { throw new \DomainException('Name the client (id, name or company).'); }
     $p = []; $w = Scope::where(Scope::clientIds($u), 'c.id', $p);
     return self::pickClient($q, DB::all('SELECT c.id, c.name, c.company, c.status FROM clients c WHERE (c.id=? OR c.name LIKE ? OR c.company LIKE ?)'.$w.' ORDER BY c.name LIMIT 8', [ctype_digit($q) ? (int) $q : 0, DB::like($q), DB::like($q), ...$p]), 'among the clients you can see'); }
 
   /** A client that is not inactive, as the project form offers them (every client, like the web form). */
-  private static function anyClient(mixed $ref): array {
+  public static function anyClient(mixed $ref): array {
     $q = is_scalar($ref) ? mb_substr(trim((string) $ref, " #\t\n"), 0, 190) : '';
     return self::pickClient($q, DB::all("SELECT c.id, c.name, c.company, c.status FROM clients c WHERE c.status<>'inactive' AND (c.id=? OR c.name LIKE ? OR c.company LIKE ?) ORDER BY c.name LIMIT 8", [ctype_digit($q) ? (int) $q : 0, DB::like($q), DB::like($q)]), 'among the active clients'); }
 
@@ -468,7 +471,7 @@ final class ActionTools {
     throw new \DomainException($rows ? 'More than one client matches "'.$q.'". Use the id: '.implode('; ', array_map(static fn ($r) => '#'.$r['id'].' '.$r['name'].($r['company'] ? ' ('.$r['company'].')' : ''), $rows)).'.' : 'No client "'.$q.'" '.$where.'.'); }
 
   /** An active user ("me", id, email or name) with role_id / role_slug for permission checks. */
-  private static function person(array $u, mixed $ref): array {
+  public static function person(array $u, mixed $ref): array {
     $q = is_scalar($ref) ? trim((string) $ref) : '';
     if (in_array(strtolower($q), ['me', 'myself', 'i'], true)) { return $u; }
     if ($q === '') { throw new \DomainException('Name the person (name or email).'); }

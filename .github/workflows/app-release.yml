@@ -65,8 +65,9 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           files=("build/niyanta-$VERSION.zip" build/checksums.txt)
+          notes="docs/releases/$TAG.md"; [ -f "$notes" ] || { notes=build/notes.md; : > "$notes"; }
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
           else
-            gh release create "$TAG" "${files[@]}" --title "Niyanta $TAG" --notes "" --verify-tag --repo "$GITHUB_REPOSITORY"
+            gh release create "$TAG" "${files[@]}" --title "Niyanta $TAG" --notes-file "$notes" --verify-tag --repo "$GITHUB_REPOSITORY"
           fi

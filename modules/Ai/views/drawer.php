@@ -1,7 +1,8 @@
 <?php
 /* Goraiya chat drawer, rendered before </body> for users with ai.use while the assistant is on ($u = current user). */
-use Modules\Ai\Services\Assistant;
+use Modules\Ai\Services\{Actions, Assistant};
 [$ready, $why] = Assistant::status();
+$acts = $ready && Actions::areas($u);
 $admin = ($u['role_slug'] ?? '') === 'super_admin';
 $first = explode(' ', trim((string) $u['name']))[0];
 ?>
@@ -22,7 +23,7 @@ $first = explode(' ', trim((string) $u['name']))[0];
       <span class="ai-ava xl"><img src="<?= e(asset('img/logo.svg')) ?>" alt=""></span>
       <h3>Hi <?= e($first) ?>, I'm Goraiya</h3>
       <?php if ($ready): ?>
-      <p>Ask me about your work in plain words. I only look at what you are allowed to see in <?= e(company_name()) ?>.</p>
+      <p>Ask me about your work in plain words. I only look at what you are allowed to see in <?= e(company_name()) ?>.<?= $acts ? ' I can also add or change things for you. You confirm each change.' : '' ?></p>
       <div class="ai-chips" data-ai-chips></div>
       <?php else: ?>
       <div class="ai-notice"><?= icon('info', 'sm') ?><div><b>I'm not set up yet.</b><br><?php if ($admin): ?>Add an AI model (ChatGPT, Claude, Gemini, OpenRouter and more) to start chatting.<?php else: ?>An administrator needs to connect an AI model first. Please check back later.<?php endif ?></div></div>

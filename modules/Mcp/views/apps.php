@@ -4,13 +4,13 @@ use Modules\Mcp\Services\Tokens;
 $cmd = 'claude mcp add --transport http niyanta '.$url.' --header "Authorization: Bearer '.($fresh['token'] ?? '<your token>').'"';
 $code = static fn (string $v, string $label): string => '<div class="mx-code"><code>'.e($v).'</code><button type="button" class="btn sm" data-copy="'.e($v).'" aria-label="'.e($label).'">'.icon('copy', 'sm').' Copy</button></div>';
 ?>
-<?= partial('partials/page_head', ['title' => 'AI apps (MCP)', 'subtitle' => 'Use Niyanta from Claude, ChatGPT and other AI apps (Super Admins only). Salary, payslips, bank details and tax or ID numbers are never shared with them.', 'crumbs' => [['My profile', '/account'], ['AI apps']]]) ?>
+<?= partial('partials/page_head', ['title' => 'AI apps (MCP)', 'subtitle' => 'Use Niyanta from Claude, ChatGPT and other AI apps, with exactly your own access. Salary, payslips, bank details and tax or ID numbers are never shared with them.', 'crumbs' => [['My profile', '/account'], ['AI apps']]]) ?>
 <?php if (!$on): ?><div class="alert warn"><?= icon('alert', 'sm') ?> Connecting AI apps is switched off in this workspace. Existing tokens and apps do not work until an administrator switches it on.</div><?php endif ?>
 <?php if ($fresh): ?><section class="card mx-fresh mb" id="new-token"><div class="card-head"><div><h3>Your new token: <?= e($fresh['name']) ?></h3><p class="small muted mb0">Copy it now and keep it secret like a password: it is shown only once. Anyone with it can act as you.</p></div></div><?= $code($fresh['token'], 'Copy token') ?></section><?php endif ?>
 <div class="grid g-side">
   <div class="stack">
     <section class="card">
-      <div class="card-head"><div><h3>Connect an app</h3><p class="small muted mb0"><?= $writable ? 'Apps can read what you can see and, when you ask them, create and update tasks, log your time and add client notes.' : 'Apps can read what you can see. This workspace does not let them change anything.' ?></p></div></div>
+      <div class="card-head"><div><h3>Connect an app</h3><p class="small muted mb0"><?= $writable ? 'Apps can read what you can see and, when you ask them, create and change what you may change here, such as tasks or your time.' : 'Apps can read what you can see. This workspace does not let them change anything.' ?></p></div></div>
       <p class="small mb0"><b>Server URL</b></p><?= $code($url, 'Copy server URL') ?>
       <ol class="mx-steps">
         <li><b>Claude (claude.ai, Claude Desktop, mobile):</b> Settings › Connectors › <i>Add custom connector</i>, paste the server URL and click <i>Connect</i>. Sign in to Niyanta and click <i>Allow</i>. No token needed.</li>

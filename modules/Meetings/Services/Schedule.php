@@ -187,7 +187,7 @@ final class Schedule {
   public static function needsNotes(array $u, int $limit = 10, array $filter = ['', []]): array {
     [$w, $p] = self::scope($u, 'a');
     return DB::all("SELECT a.id, a.title, a.occurred_at, a.ends_at, a.meeting_status, a.client_id, a.project_id, COALESCE(NULLIF(c.company,''), c.name) AS client_name, pr.name AS project_name FROM client_activities a LEFT JOIN clients c ON c.id=a.client_id LEFT JOIN projects pr ON pr.id=a.project_id
-      WHERE a.type='meeting' AND a.meeting_status='scheduled' AND a.occurred_at<? AND a.occurred_at>=? AND NOT EXISTS (SELECT 1 FROM meeting_transcripts mt WHERE mt.activity_id=a.id) AND $w$filter[0] ORDER BY a.occurred_at DESC LIMIT ".max(1, $limit), [date('Y-m-d H:i:s', time() - 1800), date('Y-m-d H:i:s', strtotime('-30 days')), ...$p, ...$filter[1]]); }
+      WHERE a.type='meeting' AND a.meeting_status='scheduled' AND a.occurred_at<? AND (a.ends_at IS NULL OR a.ends_at<?) AND a.occurred_at>=? AND NOT EXISTS (SELECT 1 FROM meeting_transcripts mt WHERE mt.activity_id=a.id) AND $w$filter[0] ORDER BY a.occurred_at DESC LIMIT ".max(1, $limit), [date('Y-m-d H:i:s', time() - 1800), date('Y-m-d H:i:s'), date('Y-m-d H:i:s', strtotime('-30 days')), ...$p, ...$filter[1]]); }
 
   /** A scheduled meeting without notes on the same client / project within 3 hours of $at (auto-link target), or null. */
   public static function match(?int $cid, ?int $pid, string $at): ?int {

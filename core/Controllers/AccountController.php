@@ -25,10 +25,10 @@ final class AccountController extends Controller {
     DB::update('users', ['password_hash' => Auth::hash($p)], 'id=?', [$this->uid()]);
     DB::delete('password_resets', 'user_id=?', [$this->uid()]);
     Auth::bumpSessions($this->uid());
-    $dev = Auth::revokeDevices($this->uid());
+    $dev = Auth::revokeDevices($this->uid()); $apps = Auth::revokeApps($this->uid());
     Auth::login($this->uid(), (int) DB::value('SELECT session_version FROM users WHERE id=?', [$this->uid()]));
-    Audit::log('account.password_changed', 'user', $this->uid(), $dev ? ['devices' => $dev] : []);
-    $this->flash('Password changed. Other sessions were signed out'.($dev ? ' and the desktop tracker has to sign in again.' : '.'));
+    Audit::log('account.password_changed', 'user', $this->uid(), array_filter(['devices' => $dev, 'ai_apps' => $apps]));
+    $this->flash('Password changed. Other sessions were signed out'.($dev ? ' and the desktop tracker has to sign in again.' : '.').($apps ? ' Connect your AI apps again under AI apps.' : ''));
     return $this->redirect('/account'); }
 
   public function theme(): Response {

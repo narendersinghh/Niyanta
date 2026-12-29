@@ -74,6 +74,12 @@ final class Modules {
     foreach (self::$manifests as $k => $m) { if (self::enabled($k) && !empty($m[$name])) { $out[$k] = $m[$name]; } }
     return $out; }
 
+  /** Default permissions of the built-in roles, as the modules declare them: role slug => [permission => label]. */
+  public static function defaultGrants(): array {
+    $out = ['hr' => [], 'manager' => [], 'employee' => []];
+    foreach (self::discover() as $m) { foreach ($m['permissions'] as $perm => $def) { foreach ($def['roles'] ?? [] as $slug) { $out[$slug][$perm] = $def['label']; } } }
+    return $out; }
+
   /** Insert newly declared permissions and grant their default roles (never revokes customised grants). */
   public static function syncPermissions(): int {
     $known = array_fill_keys(DB::column('SELECT `key` FROM permissions'), true);

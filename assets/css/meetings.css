@@ -3,7 +3,7 @@
 .mt-ic.ok{background:var(--mint-s);color:var(--mint-d)}
 .mt-ic .ic{width:15px;height:15px}
 .mt-attach{border:1px dashed color-mix(in srgb,var(--primary) 40%,var(--border));border-radius:16px;padding:12px 14px;background:color-mix(in srgb,var(--tint) 45%,var(--surface));display:grid;gap:10px}
-.mt-attach.standalone{border-style:solid}
+.mt-attach.standalone{border-style:solid}.mt-attach.bare{border:0;padding:0;background:none}
 .mt-attach-h{display:flex;gap:10px;align-items:flex-start}
 .mt-modes{display:flex;gap:4px;flex-wrap:wrap}
 .mt-modes button{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:99px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font:inherit;font-size:.8rem;font-weight:650;cursor:pointer}
@@ -41,7 +41,7 @@
 .mt-other>summary::-webkit-details-marker{display:none}
 .mt-other>summary .ic{width:13px;height:13px;transition:transform .15s}.mt-other[open]>summary .ic{transform:rotate(90deg)}
 .mt-rev{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);text-decoration:none}
-.mt-rev-w{position:relative;display:grid}.mt-rev-w>form{position:absolute;top:7px;right:7px;margin:0}.mt-del{opacity:.6}.mt-del:hover,.mt-del:focus-visible{opacity:1;color:var(--red)}.mt-rev.del b{padding-right:28px}
+.mt-rev-w{position:relative;display:grid}.mt-rev-w>form{position:absolute;top:7px;right:7px;margin:0}.mt-del{opacity:.6}.mt-del:hover,.mt-del:focus-visible{opacity:1;color:var(--red)}.mt-rev.del .grow>:nth-child(-n+2){padding-right:28px}
 .mt-rev.new{background:var(--tint);border-color:color-mix(in srgb,var(--primary) 32%,var(--border))}
 .mt-rev.new .mt-ic:not(.bad){background:var(--primary);color:#fff}
 .mt-who{display:flex;align-items:center;gap:6px}.mt-who .ic{width:13px;height:13px;flex:none}
@@ -89,7 +89,6 @@
 dialog.mt-plan{width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px)}
 .mt-plan-form{margin:0}
 .mt-plan .modal-head p{margin-top:2px}
-
 .mt-plan .form-grid{align-items:start}
 .mt-fixed{display:flex;align-items:center;gap:6px;min-height:42px;padding:9px 14px;border-radius:12px;background:var(--surface-2);border:1px solid var(--border);font-weight:600;font-size:.88rem}
 .mt-fixed .ic{width:14px;height:14px;color:var(--link)}
@@ -150,3 +149,7 @@ dialog.mt-connect{width:min(500px,calc(100vw - 32px))}
 .mt-nt:has(input:focus-visible){box-shadow:0 0 0 4px color-mix(in srgb,var(--primary) 18%,transparent)}
 .mt-nt-help{display:flex;gap:8px;align-items:flex-start;margin-top:8px;padding:9px 12px;border-radius:12px;background:var(--surface-2);font-size:.82rem;line-height:1.45}.mt-nt-help.hide{display:none}.mt-nt-help a{color:var(--link);font-weight:650}
 .mt-nt-help .ic{width:14px;height:14px;flex:none;margin-top:2px;color:var(--link)}
+.mt .chips{align-items:center}.mt-priv{display:flex;gap:6px;align-items:flex-start;margin-bottom:0}.mt-priv .ic{flex:none;margin-top:2px}.mt-kv .mp-url .btn{margin:-5px 0}
+/* phone: page buttons two in a row, action buttons on one line */
+@media (max-width:560px){.mt>.page-head>.flex{gap:8px;width:100%}.mt>.page-head>.flex>*{margin:0;min-width:0;flex:1 1 calc(50% - 4px)}.mt>.page-head>.flex>form:has(.icon){flex:none}.mt>.page-head>.flex .btn:not(.icon){width:100%;padding-inline:10px;font-size:.88rem}.mt-actions~.flex .form-actions .btn{flex:1 1 auto;justify-content:center}}
+.mt-title{min-height:0;resize:none;field-sizing:content}

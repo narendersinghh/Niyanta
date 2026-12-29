@@ -155,6 +155,11 @@ final class Auth {
       return $n; }
     catch (\Throwable $e) { error_log('Auth::revokeDevices: '.$e->getMessage()); return 0; } }
 
+  /** Disconnect every AI app (tokens and connectors, module Mcp) of a user: like device tokens they do not follow the web session. Returns the count. */
+  public static function revokeApps(int $uid): int {
+    try { return class_exists(\Modules\Mcp\Services\Tokens::class) ? \Modules\Mcp\Services\Tokens::revokeAll($uid) : 0; }
+    catch (\Throwable $e) { error_log('Auth::revokeApps: '.$e->getMessage()); return 0; } }
+
   /** Argon2id when PHP was built with it (most hosts), otherwise bcrypt at cost 12. Old hashes are upgraded on the next successful sign-in. */
   public static function algo(): string { return defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT; }
   public static function algoOptions(): array { return defined('PASSWORD_ARGON2ID') ? ['memory_cost' => 65536, 'time_cost' => 3, 'threads' => 1] : ['cost' => 12]; }

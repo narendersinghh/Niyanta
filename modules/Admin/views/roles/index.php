@@ -1,5 +1,5 @@
 <?php $colors = ['primary', 'lav', 'mint', 'lemon', 'peach', 'sky', 'pink']; $editable = array_filter($roles, static fn ($r) => $r['slug'] !== 'super_admin'); ?>
-<?= partial('partials/page_head', ['title' => 'Users & access', 'subtitle' => 'Roles decide what people may do. Permissions are enforced on the server for every page. Super Admin always has full access.', 'crumbs' => [['System'], ['Users & access', '/admin/users'], ['Roles & permissions']], 'actions' => '<button class="btn primary" data-modal="new-role">'.icon('plus', 'sm').' New role</button>']) ?>
+<?= partial('partials/page_head', ['title' => 'Users & access', 'subtitle' => 'Roles decide what people may do. Permissions are enforced on the server for every page. Super Admin always has full access.', 'crumbs' => [['System'], ['Users & access', '/admin/users'], ['Roles & permissions']], 'actions' => '<button class="btn ghost" data-modal="reset-roles">'.icon('refresh', 'sm').' Reset to default</button><button class="btn primary" data-modal="new-role">'.icon('plus', 'sm').' New role</button>']) ?>
 <?= partial('admin::users/_tabs', ['active' => 'roles']) ?>
 <div class="role-cards mb">
 <?php foreach ($roles as $i => $r): ?>
@@ -24,6 +24,16 @@
   <?php foreach ($kept as $k): foreach ($roles as $r): if (isset($grants[$r['id']][$k]) && $r['slug'] !== 'super_admin'): ?><input type="hidden" name="grants[<?= $r['id'] ?>][<?= e($k) ?>]" value="1"><?php endif; endforeach; endforeach ?></div>
   <div class="save-bar"><span class="sb-note"><span class="sb-dot"></span><span data-dirty-text>All changes saved</span></span><span class="xs muted sb-sub"><?= count($editable) ?> editable roles · users get new rights on their next request</span><button class="btn primary"><?= icon('check', 'sm') ?> Save permissions</button></div>
 </form>
+<?php $any = array_filter($reset, static fn ($r) => $r['on'] || $r['off']); $own = count($editable) - count($reset); ?>
+<dialog class="modal" id="reset-roles"><div class="modal-head"><h3>Reset to default</h3><button class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
+<form class="modal-body form" method="post" action="<?= e(url('/admin/roles/reset')) ?>"><?= csrf_field() ?>
+  <p class="small muted mb0"><?= $any ? 'The chosen roles get the permissions Niyanta comes with. People keep their roles.' : 'All built-in roles already have their default permissions.' ?><?= $own ? ' Roles you created stay as they are.' : '' ?></p>
+  <div class="role-reset"><?php foreach ($reset as $r): $n = count($r['on']) + count($r['off']); ?>
+    <div class="rr"><label class="check"><input type="checkbox" name="roles[]" value="<?= (int) $r['id'] ?>"<?= $n ? ' checked' : ' disabled' ?>><span><?= e($r['name']) ?></span></label><?php if (!$n): ?><span class="small muted">Already default</span><?php else: ?>
+      <details><summary class="small"><?= $n ?> change<?= $n === 1 ? '' : 's' ?></summary><?php foreach (['on' => 'Will be allowed', 'off' => 'No longer allowed'] as $k => $t): if ($r[$k]): ?><b class="xs"><?= $t ?></b><ul class="small"><?php foreach ($r[$k] as $l): ?><li><?= e($l) ?></li><?php endforeach ?></ul><?php endif; endforeach ?></details><?php endif ?></div>
+  <?php endforeach ?></div>
+  <div class="form-actions"><button type="button" class="btn ghost" data-close><?= $any ? 'Cancel' : 'Close' ?></button><?php if ($any): ?><button class="btn primary"><?= icon('refresh', 'sm') ?> Reset roles</button><?php endif ?></div>
+</form></dialog>
 <dialog class="modal" id="new-role"><div class="modal-head"><h3>New role</h3><button class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
 <form class="modal-body form" method="post" action="<?= e(url('/admin/roles')) ?>"><?= csrf_field() ?>
   <div class="field"><label for="nr-name">Name</label><input id="nr-name" name="name" required maxlength="100" placeholder="e.g. Team Lead"></div>

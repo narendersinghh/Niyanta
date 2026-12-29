@@ -7,6 +7,20 @@ function ur_user(int $id): array { return DB::first('SELECT u.*, r.slug AS role_
 function ur_form(int $id, array $x): array { $u = ur_user($id); return $x + ['name' => $u['name'], 'email' => $u['email'], 'roles' => ['0', (string) $u['role_id']], 'status' => 'active']; }
 
 return [
+  'reset to default: built-in roles get the shipped permissions back, own roles stay, only for Super Admins' => function () {
+    $all = static fn (): array => DB::pairs("SELECT r.slug, GROUP_CONCAT(rp.permission ORDER BY rp.permission) FROM roles r JOIN role_permissions rp ON rp.role_id=r.id WHERE r.slug IN ('hr','manager','employee') GROUP BY r.slug");
+    $adm = (int) $GLOBALS['ADMIN_ID']; $hr = ur_role('hr'); $emp = ur_role('employee'); act_as($adm);
+    $own = DB::insert('roles', ['slug' => 'ur_reset', 'name' => 'Own role', 'is_system' => 0, 'created_at' => date('Y-m-d H:i:s')]); DB::insert('role_permissions', ['role_id' => $own, 'permission' => 'admin.audit.view']);
+    $keep = $all(); http('POST', '/admin/roles/reset', ['roles' => [$hr, ur_role('manager'), $emp]]); $def = $all();
+    foreach (array_intersect_key(\Core\Modules::defaultGrants(), $def) as $slug => $p) { $k = array_keys($p); sort($k); $has = explode(',', $def[$slug]); sort($has); assert_eq($k, $has, $slug); }
+    DB::query("DELETE FROM role_permissions WHERE role_id=? AND permission='admin.users.view'", [$hr]); DB::insert('role_permissions', ['role_id' => $emp, 'permission' => 'admin.audit.view']); \Core\Gate::flush();
+    $h = http('GET', '/admin/roles')->body(); assert_true(str_contains($h, 'Reset to default') && substr_count($h, '1 change<') === 2, 'the dialog names the differences');
+    $m = make_user('hr', 'reset@roles.test'); act_as($m); assert_eq(403, http('POST', '/admin/roles/reset', ['roles' => [$emp]])->status(), 'not for HR'); act_as($adm);
+    http('POST', '/admin/roles/reset', ['roles' => [$hr, $own, ur_role('super_admin')]]);
+    assert_eq($def['hr'], $all()['hr'], 'HR reset'); assert_true($all()['employee'] !== $def['employee'], 'a role that was not chosen stays'); assert_eq(['admin.audit.view'], DB::column('SELECT permission FROM role_permissions WHERE role_id=?', [$own]), 'own role untouched');
+    http('POST', '/admin/roles/reset', ['roles' => [$emp]]); assert_eq($def, $all());
+    foreach ($keep as $slug => $l) { $id = ur_role($slug); DB::delete('role_permissions', 'role_id=?', [$id]); DB::insertMany('role_permissions', array_map(static fn ($k) => ['role_id' => $id, 'permission' => $k], explode(',', $l))); }
+    DB::delete('roles', 'id=?', [$own]); \Core\Gate::flush(); },
   'Manager + HR: the rights of both roles, in checks, lists and notifications; taking the role away ends it at once' => function () {
     $id = make_user('manager', 'both@roles.test', ['name' => 'Bo Both']); $u = ur_user($id); $hr = array_diff(DB::column('SELECT permission FROM role_permissions WHERE role_id=?', [ur_role('hr')]), DB::column('SELECT permission FROM role_permissions WHERE role_id=?', [ur_role('manager')]));
     $hr = array_values(array_filter($hr, static fn ($p) => \Core\Features::permEnabled($p))); assert_true(count($hr) > 0); $p = $hr[0];

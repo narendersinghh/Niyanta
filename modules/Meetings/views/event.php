@@ -8,9 +8,9 @@ $count = array_count_values(array_filter(array_column($people, 'response')));
 $dur = $a['ends_at'] && $a['ends_at'] > $a['occurred_at'] ? (int) round((strtotime($a['ends_at']) - strtotime($a['occurred_at'])) / 60) : null;
 $state = $cancelled ? '<span class="pill pill-red">Cancelled</span>' : ($a['transcript_id'] ? '<span class="pill pill-mint">Notes added</span>' : ($future ? '<span class="pill pill-sky">Upcoming</span>' : ($now ? '<span class="pill pill-mint">Now</span>' : '<span class="pill pill-lemon">Waiting for notes</span>')));
 $head = $join;
-if ($canEdit) { $head .= '<button type="button" class="btn ghost" data-modal="mt-edit">'.icon('edit', 'sm').' '.($future ? 'Edit or reschedule' : 'Edit').'</button><button type="button" class="btn ghost" data-modal="mt-cancel">'.icon($cancelled ? 'refresh' : 'x', 'sm').' '.($cancelled ? 'Restore' : 'Cancel meeting').'</button>'; if (!$a['transcript_id']) { $head .= '<form method="post" action="'.e(url('/meetings/event/'.$id.'/delete')).'" data-confirm="'.($future && !$cancelled ? 'Delete this meeting? Everyone invited is told that it is cancelled.' : 'Delete this meeting? This cannot be undone.').'">'.csrf_field().'<button class="btn icon ghost" title="Delete meeting" aria-label="Delete meeting">'.icon('trash', 'sm').'</button></form>'; } }
+if ($canEdit) { $head .= '<button type="button" class="btn ghost" data-modal="mt-edit">'.icon('edit', 'sm').' '.'Edit'.'</button><button type="button" class="btn ghost" data-modal="mt-cancel">'.icon($cancelled ? 'refresh' : 'x', 'sm').' '.($cancelled ? 'Restore' : 'Cancel meeting').'</button>'; if (!$a['transcript_id']) { $head .= '<form method="post" action="'.e(url('/meetings/event/'.$id.'/delete')).'" data-confirm="'.($future && !$cancelled ? 'Delete this meeting? Everyone invited is told that it is cancelled.' : 'Delete this meeting? This cannot be undone.').'">'.csrf_field().'<button class="btn icon ghost" title="Delete meeting" aria-label="Delete meeting">'.icon('trash', 'sm').'</button></form>'; } }
 if ($seeNotes) { $head .= '<a class="btn '.($join ? 'ghost' : 'primary').'" href="'.e(url('/meetings/'.(int) $a['transcript_id'])).'">'.icon('file-text', 'sm').' Notes &amp; summary</a>'; }
-elseif ($canEdit && !$cancelled && !$a['transcript_id']) { $head .= '<a class="btn '.($join || $future ? 'ghost' : 'primary').'" href="#notes">'.icon('file-text', 'sm').' Add notes / transcript</a>'; }
+elseif ($canEdit && !$cancelled && !$a['transcript_id'] && !$future) { $head .= '<a class="btn '.($join ? 'ghost' : 'primary').'" href="#notes">'.icon('file-text', 'sm').' Add notes / transcript</a>'; }
 ?>
 <?= Upcoming::assets() ?>
 <div class="mt">
@@ -23,7 +23,7 @@ elseif ($canEdit && !$cancelled && !$a['transcript_id']) { $head .= '<a class="b
     <section class="card">
       <div class="card-head"><div class="flex"><span class="mt-ic"><?= icon('calendar', 'sm') ?></span><h3>Meeting</h3></div><?= $state ?></div>
       <dl class="kv mt-kv">
-        <dt>When</dt><dd><?= e(fdatetime($a['occurred_at'])) ?><?= $dur ? ' · '.e(Schedule::DURATIONS[$dur] ?? $dur.' min') : '' ?></dd>
+        <dt>When</dt><dd><?= e(fdatetime($a['occurred_at'])) ?><?= $dur ? ' · '.str_replace(' ', '&nbsp;', e(Schedule::DURATIONS[$dur] ?? $dur.' min')) : '' ?></dd>
         <?php if ($a['client_id']): ?><dt>Client</dt><dd><?= $seeClient ? '<a href="'.e(url('/clients/'.(int) $a['client_id'])).'">'.e($a['client_name']).'</a>' : e($a['client_name']) ?></dd><?php endif ?>
         <?php if ($a['project_id']): ?><dt>Project</dt><dd><?= $seeProject ? '<a href="'.e(url('/projects/'.(int) $a['project_id'].'?tab=log')).'">'.e($a['project_name']).'</a>' : e($a['project_name']) ?></dd><?php endif ?>
         <?php if (!$a['client_id'] && !$a['project_id']): ?><dt>Type</dt><dd>Internal meeting <span class="muted">(not in any client or project log)</span></dd><?php endif ?>
@@ -38,7 +38,7 @@ elseif ($canEdit && !$cancelled && !$a['transcript_id']) { $head .= '<a class="b
     <section class="card" id="notes">
       <div class="card-head"><div><h3>Add notes / transcript</h3><p class="xs muted mb0"><?= $future ? 'After the meeting, add' : 'Add' ?> the transcript or your notes<?= $ai ? '. Goraiya summarises them into this log and lists the action items' : '' ?>.</p></div></div>
       <form method="post" action="<?= e(url('/meetings/event/'.$id.'/notes')) ?>" enctype="multipart/form-data" class="form"><?= csrf_field() ?>
-        <?= Ui::attachSection(['client_id' => $a['client_id'], 'project_id' => $a['project_id'], 'project_name' => $a['project_name'], 'standalone' => true]) ?><?= error_for('mt_text') ?><?= error_for('mt_file') ?>
+        <?= Ui::attachSection(['client_id' => $a['client_id'], 'project_id' => $a['project_id'], 'project_name' => $a['project_name'], 'standalone' => true, 'bare' => true]) ?><?= error_for('mt_text') ?><?= error_for('mt_file') ?>
         <div class="form-actions"><button class="btn primary"><?= icon('check', 'sm') ?> Save notes</button></div>
       </form>
     </section>
@@ -49,7 +49,7 @@ elseif ($canEdit && !$cancelled && !$a['transcript_id']) { $head .= '<a class="b
       <div class="card-head"><h3>Attendees</h3><span class="crm-count"><?= count($people) ?></span></div>
       <?php if (!$people): ?><p class="small muted mb0">No attendees added.<?= $canEdit ? ' Edit the meeting to invite team members and client contacts.' : '' ?></p><?php else: ?>
       <?php if ($count && !$cancelled): ?><p class="xs muted mp-sum"><?= e(implode(' · ', array_filter([($count['yes'] ?? 0) ? $count['yes'].' going' : '', ($count['maybe'] ?? 0) ? $count['maybe'].' maybe' : '', ($count['no'] ?? 0) ? $count['no']." can't join" : '']))) ?></p><?php endif ?>
-      <div class="list"><?php foreach ($people as $p): ?><div class="list-item"><?= avatar($p['name'], $p['avatar']) ?><div class="grow"><b class="small"><?= e($p['name']) ?></b><div class="meta"><?= $p['kind'] === 'user' ? ((int) $p['id'] === (int) $a['user_id'] ? 'Organiser' : 'Team') : 'Client contact' ?><?= $p['email'] ? ' · '.e($p['email']) : '' ?></div></div><?= $cancelled || ($p['kind'] === 'user' && (int) $p['id'] === (int) $a['user_id']) || (!$p['response'] && ($over || $p['kind'] === 'contact')) ? '' : Upcoming::answerPill($p['response']) ?></div><?php endforeach ?></div>
+      <div class="list"><?php foreach ($people as $p): ?><div class="list-item"><?= avatar($p['name'], $p['avatar']) ?><div class="grow"><b class="small"><?= e($p['name']) ?></b><div class="meta"><?= $p['kind'] === 'user' ? ((int) $p['id'] === (int) $a['user_id'] ? 'Organiser' : 'Team') : 'Client contact' ?><?= $p['email'] ? '<br>'.e($p['email']) : '' ?></div></div><?= $cancelled || ($p['kind'] === 'user' && (int) $p['id'] === (int) $a['user_id']) || (!$p['response'] && ($over || $p['kind'] === 'contact')) ? '' : Upcoming::answerPill($p['response']) ?></div><?php endforeach ?></div>
       <?php endif ?>
     </section>
     <?php $gst = $a['google_state']; $again = '<form method="post" action="'.e(url('/meetings/event/'.$id.'/google')).'">'.csrf_field().'<button class="btn sm soft">'.icon('refresh', 'sm').' '; ?>

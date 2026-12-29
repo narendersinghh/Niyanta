@@ -167,7 +167,7 @@ final class MeetingController extends Controller {
     foreach ($pick as $i => $row) {
       $i = (int) $i;
       if (!isset($items[$i]) || isset($done[$i]) || !is_array($row) || empty($row['on'])) { continue; }
-      $jobs[] = ['of' => [$i], 'kind' => ($row['kind'] ?? 'task') === 'todo' ? 'todo' : 'task', 'who' => (int) ($row['assignee'] ?? 0) ?: null, 'text' => trim((string) ($row['title'] ?? '')) ?: $items[$i]['text'],
+      $jobs[] = ['of' => [$i], 'kind' => ($row['kind'] ?? 'task') === 'todo' ? 'todo' : 'task', 'who' => (int) ($row['assignee'] ?? 0) ?: null, 'text' => trim((string) preg_replace('/\s+/u', ' ', (string) ($row['title'] ?? ''))) ?: $items[$i]['text'],
         'steps' => array_values(array_filter((array) ($items[$i]['steps'] ?? []), 'is_string')), 'owner' => (string) ($items[$i]['owner'] ?? ''), 'due' => preg_match('/^(20\d\d)-(\d\d)-(\d\d)$/', is_string($row['due'] ?? null) ? $row['due'] : '', $dm) && checkdate((int) $dm[2], (int) $dm[3], (int) $dm[1]) ? $row['due'] : '']; }
     if (count($jobs) > 1 && $this->request->str('one') !== '') { $jobs = [['of' => array_merge(...array_column($jobs, 'of'))] + Summarizer::combine($jobs) + $jobs[0]]; }
     DB::transaction(function () use ($jobs, &$done, $pid, $u, $now, &$made, $t) {

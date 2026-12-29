@@ -30,6 +30,7 @@ return [
     $r->get('/admin/roles', [RoleController::class, 'index'], $sa);
     $r->post('/admin/roles', [RoleController::class, 'store'], $sa);
     $r->post('/admin/roles/permissions', [RoleController::class, 'savePermissions'], $sa);
+    $r->post('/admin/roles/reset', [RoleController::class, 'reset'], $sa);
     $r->post('/admin/roles/{id}/delete', [RoleController::class, 'destroy'], $sa);
     $r->get('/admin/modules', [ModuleController::class, 'index'], $sa);
     $r->post('/admin/modules/{key}', [ModuleController::class, 'toggle'], $sa);

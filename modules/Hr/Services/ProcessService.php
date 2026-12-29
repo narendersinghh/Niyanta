@@ -229,7 +229,7 @@ final class ProcessService {
     DB::transaction(static function () use ($uid): void {
       DB::update('users', ['status' => 'inactive', 'updated_at' => self::now()], 'id=?', [$uid]);
       DB::query("UPDATE leave_requests SET status='cancelled', review_note='Cancelled automatically on exit' WHERE user_id=? AND status='pending'", [$uid]);
-      Auth::bumpSessions($uid); }); }
+      Auth::bumpSessions($uid); Auth::revokeApps($uid); }); }
 
   private static function deactivate(array $p): bool {
     $u = DB::first('SELECT u.status, r.slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', [(int) $p['user_id']]);

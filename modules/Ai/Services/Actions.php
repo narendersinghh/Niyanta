@@ -1,8 +1,8 @@
 <?php
 namespace Modules\Ai\Services;
-use Core\{Audit, DB, HttpException, Notify, RateLimiter, Settings};
+use Core\{Audit, Auth, DB, HttpException, Notify, RateLimiter, Settings};
 use Modules\Crm\Services\Documents;
-use Modules\Mcp\Services\{ActionTools, WriteTools};
+use Modules\Mcp\Services\{ActionTools, MoreTools, WriteTools};
 use Modules\Projects\Services\{Milestones, ProjectService as PS, ServiceCatalog as SC};
 use Modules\Todos\Services\Todos;
 
@@ -19,16 +19,18 @@ final class Actions {
   private const PER_HOUR = 200;
   /** Groups, so that the long tool descriptions are only sent when they are needed: key => [in words, words of a request, [tool => button]]. */
   public const AREAS = [
-    'tasks' => ['tasks of projects, comments, own to-dos', 'task|to-?do|comment|remind|assign|subtask|kaam|काम', ['create_task' => 'Create task', 'update_task' => 'Update task', 'add_task_comment' => 'Add comment', 'create_todo' => 'Create to-do', 'complete_todo' => 'Mark as done']],
-    'projects' => ['projects, milestones, services', 'project|milestone|service|deadline', ['create_project' => 'Create project', 'update_project' => 'Update project', 'create_project_from_service' => 'Create project', 'create_milestone' => 'Create milestone', 'update_milestone' => 'Update milestone', 'create_service' => 'Create service', 'update_service' => 'Update service', 'link_services_bulk' => 'Link services']],
+    'tasks' => ['tasks of projects, subtasks, comments, to-dos, routines', 'task|to-?do|comment|remind|assign|subtask|routine|recurring|every (day|week|month)|kaam|काम', ['create_task' => 'Create task', 'update_task' => 'Update task', 'add_task_comment' => 'Add comment', 'add_subtask' => 'Add subtask', 'create_todo' => 'Create to-do', 'update_todo' => 'Update to-do', 'complete_todo' => 'Mark as done', 'reopen_todo' => 'Reopen', 'create_routine' => 'Create routine', 'pause_routine' => 'Confirm']],
+    'projects' => ['projects and their brief, milestones, services', 'project|milestone|service|deadline|brief|scope|deliverable', ['create_project' => 'Create project', 'update_project' => 'Update project', 'create_project_from_service' => 'Create project', 'add_to_brief' => 'Add to brief', 'create_milestone' => 'Create milestone', 'update_milestone' => 'Update milestone', 'create_service' => 'Create service', 'update_service' => 'Update service', 'link_services_bulk' => 'Link services']],
     'clients' => ['clients and notes in their log', 'client|customer|lead|note', ['create_client' => 'Create client', 'update_client' => 'Update client', 'add_client_note' => 'Add note']],
-    'billing' => ['quotations and invoices, also marking them as sent or e-mailing an invoice', 'invoice|quot|bill|estimate', ['create_quotation' => 'Create draft', 'update_quotation' => 'Update draft', 'send_quotation' => 'Mark as sent', 'create_invoice' => 'Create draft', 'update_invoice' => 'Update draft', 'send_invoice' => 'Send invoice']],
-    'meetings' => ['meetings', 'meeting|call with|schedule', ['add_meeting' => 'Add meeting']],
-    'time' => ['the person\'s own time entries', 'log|hours?|time entry|timesheet|minutes', ['log_time' => 'Log time']],
-    'leave' => ['own leave; approving or rejecting requests for HR', 'leave|holiday|day off|sick|vacation|chhutti|छुट्टी|सुट्टी', ['apply_leave' => 'Request leave', 'decide_leave' => 'Confirm']]];
-  private const VERBS = '/\b(add|creat\w*|mak(e|ing)|new|chang\w*|updat\w*|edit|set|mov\w*|mark|assign\w*|renam\w*|delay|postpone|extend|shift|reschedul\w*|schedul\w*|plan|log|book|appl(y|ied)|request|approv\w*|reject\w*|send|e-?mail|complet\w*|finish\w*|clos\w*|reopen|archiv\w*|link|remind\w*|note|write down|put|bana\w*|kar(o|na|do)|jod\w*)\b/iu';
+    'billing' => ['quotations and invoices: drafts, sending, the client\'s answer, converting, payments received', 'invoice|quot|bill|estimate|payment|paid', ['create_quotation' => 'Create draft', 'update_quotation' => 'Update draft', 'send_quotation' => 'Mark as sent', 'create_invoice' => 'Create draft', 'update_invoice' => 'Update draft', 'send_invoice' => 'Send invoice', 'mark_quotation' => 'Confirm', 'convert_quotation' => 'Create invoice', 'record_payment' => 'Record payment']],
+    'meetings' => ['meetings: plan, move, cancel, answer an invitation, sort notes', 'meeting|call with|schedule|invit', ['add_meeting' => 'Add meeting', 'update_meeting' => 'Update meeting', 'cancel_meeting' => 'Cancel the meeting', 'respond_meeting' => 'Send answer', 'assign_meeting' => 'Save']],
+    'time' => ['the person\'s own time entries', 'log|hours?|time entry|timesheet|minutes', ['log_time' => 'Log time', 'update_time_entry' => 'Save']],
+    'leave' => ['own leave, also cancelling it; approving or rejecting requests for HR', 'leave|holiday|day off|sick|vacation|chhutti|छुट्टी|सुट्टी', ['apply_leave' => 'Request leave', 'cancel_leave' => 'Cancel leave', 'decide_leave' => 'Confirm']],
+    'notes' => ['private notes of the user; team notes (notices, guidelines) for colleagues', 'notes?|notice|sop|guideline|announce', ['create_note' => 'Save note', 'create_team_note' => 'Publish']]];
+  private const VERBS = '/\b(add|creat\w*|mak(e|ing)|new|chang\w*|updat\w*|edit|set|mov\w*|mark|assign\w*|renam\w*|delay|postpone|extend|shift|reschedul\w*|schedul\w*|plan|log|book|appl(y|ied)|request|approv\w*|reject\w*|send|e-?mail|complet\w*|finish\w*|clos\w*|reopen|archiv\w*|link|remind\w*|note|write|publish\w*|announc\w*|cancel\w*|withdraw|pause|resume|repeat\w*|convert\w*|record|accept\w*|declin\w*|correct|fix|invite|paid|put|bana\w*|kar(o|na|do)|jod\w*)\b/iu';
   /** Two-step actions: without confirm they only describe what would happen. */
-  private const TWO_STEP = ['send_quotation', 'send_invoice', 'decide_leave', 'link_services_bulk'];
+  private const TWO_STEP = ['send_quotation', 'send_invoice', 'decide_leave', 'link_services_bulk', ...MoreTools::CONFIRM];
+  private const MAX_BULK = 40, MAX_TEXT = 20000;
   /** Arguments that name a record: fixed to its id once the preview found it. */
   private const REFS = ['project', 'task', 'client', 'milestone', 'todo', 'service', 'invoice', 'quotation'];
 
@@ -39,7 +41,7 @@ final class Actions {
   /** Every action this person's role(s) allow, by area: [area => [tool definitions]]. */
   public static function areas(array $u): array {
     if (!self::on()) { return []; }
-    $all = array_column([...WriteTools::forUser($u), ...ActionTools::forUser($u)], null, 'name');
+    $all = array_column([...WriteTools::forUser($u), ...ActionTools::forUser($u), ...MoreTools::forUser($u)], null, 'name');
     $out = [];
     foreach (self::AREAS as $k => [, , $tools]) {
       foreach (array_keys($tools) as $n) { if (isset($all[$n])) { $s = $all[$n]['inputSchema']; unset($s['properties']['confirm'], $s['additionalProperties']); $out[$k][] = ['name' => $n, 'description' => $all[$n]['description'].' Prepares a card the user has to confirm.', 'schema' => $s]; } } }
@@ -67,17 +69,25 @@ final class Actions {
     if ($made >= self::PER_ANSWER) { return [self::json(['error' => 'At most '.self::PER_ANSWER.' changes in one answer. Ask the user to confirm these first.']), null]; }
     try { $args = self::unmask($args, $conv, $name); [$r, $before, $after, $now] = self::preview($u, $name, $args); }
     catch (\DomainException $e) { return [self::json(['error' => $e->getMessage()]), null]; }
-    if (isset($r['error']) || isset($r['already_done'])) { unset($r['_entity']); return [self::json($r), null]; }
+    if (isset($r['error']) || isset($r['already_done'])) { unset($r['_entity'], $r['_unexpected']); return [self::json($r), null]; }
     if (!empty($r['warnings'])) { return [self::json(['error' => implode(' ', $r['warnings'])]), null]; }
+    if ($name === 'link_services_bulk' && count($r['projects']) > self::MAX_BULK) { return [self::json(['error' => 'At most '.self::MAX_BULK.' projects in one change, so that the user can check them all. Prepare several.']), null]; }
     $lines = self::lines($name, $args, $r, $before, $after);
     if (!$lines) { return [self::json(['note' => 'Nothing to change: it already has these values.']), null]; }
     $subject = self::subject($r, $before ?? $after ?? []);
     /* keep pointing at the same records, whatever they are called tomorrow */
-    foreach ($now as $k => $id) { if (isset($args[$k]) && !self::isRef($args[$k])) { $args[$k] = (string) $id; } }
-    DB::delete('ai_actions', 'user_id=? AND created_at<?', [(int) $u['id'], date('Y-m-d H:i:s', time() - 90 * 86400)]);
+    foreach ($now as $k => $id) { if ($k === 'entry') { $args[$k] = (string) $id; } elseif (isset($args[$k]) && !self::isRef($args[$k])) { $args[$k] = (string) $id; } }
     $id = DB::insert('ai_actions', ['user_id' => (int) $u['id'], 'conversation_id' => $conv, 'type' => $name, 'title' => mb_substr($subject, 0, 190), 'payload' => self::json(['args' => $args, 'lines' => $lines]), 'status' => 'pending', 'created_at' => date('Y-m-d H:i:s')]);
     return [self::json(['prepared' => true, 'change' => $id, 'details' => array_map(static fn ($l) => $l[0].': '.($l[1] !== null ? $l[1].' > ' : '').str_limit($l[2], 200), $name === 'decide_leave' ? array_filter($lines, static fn ($l) => $l[0] !== 'Reason') : $lines),
       'next' => 'Nothing is saved yet. The user sees a card with these details and a "'.self::button($name).'" button under your answer. Use "change:'.$id.'" where another action needs the new record.']), $id]; }
+
+  /** Is the card still true? A number given at saving and the name of a record made meanwhile ("the new task") may differ. */
+  private static function same(string $name, array $old, array $new): bool {
+    $fix = static fn (array $l): array => array_values(array_filter($l, static fn ($x) => !(str_starts_with($name, 'create_') && in_array($x[0], ['Invoice', 'Quotation'], true))));
+    $old = $fix($old); $new = $fix($new);
+    if (count($old) !== count($new)) { return false; }
+    foreach ($old as $i => $x) { $y = $new[$i]; if ($x[0] !== $y[0] || (string) $x[1] !== (string) $y[1] || ((string) $x[2] !== (string) $y[2] && !str_starts_with((string) $x[2], 'the new '))) { return false; } }
+    return true; }
 
   /** Run it as this person and undo everything: [result, record before, record after, ids of the named records]. */
   private static function preview(array $u, string $name, array $args): array {
@@ -99,7 +109,8 @@ final class Actions {
   private static function exec(array $u, string $name, array $args, bool $do): array {
     unset($args['confirm']); if ($do && in_array($name, self::TWO_STEP, true)) { $args['confirm'] = true; }
     $u['via'] = 'goraiya'; $u['mcp_client'] = 'Goraiya';
-    return WriteTools::exists($name) ? WriteTools::exec($u, $name, $args) : ActionTools::exec($u, $name, $args); }
+    $c = match (true) { WriteTools::exists($name) => WriteTools::class, MoreTools::exists($name) => MoreTools::class, default => ActionTools::class };
+    return $c::exec($u, $name, $args); }
 
   private static function isRef(mixed $v): bool { return is_string($v) && preg_match('/^change:\s*#?\d+$/i', trim($v)) === 1; }
 
@@ -129,13 +140,17 @@ final class Actions {
     array_walk_recursive($args, static function (mixed &$v, string|int $k) use ($re, $conv, $name, &$seen): void {
       if (!is_string($v) || !preg_match($re, $v)) { return; }
       if ($seen === null) {
-        $seen = []; $put = static function (string $kind, string $x) use (&$seen): string { $seen[$kind][trim($x)] = 1; return ''; };
-        foreach (DB::column("SELECT content FROM ai_messages WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 12", [$conv]) as $t) { Redactor::redact((string) $t, $put); } }
+        $seen = $last = []; $put = static function (string $kind, string $x) use (&$seen): string { $seen[$kind][trim($x)] = 1; return ''; };
+        /* first what the person wrote just now, then earlier messages, where a value of the same kind from a lookup makes it unclear whose it is */
+        foreach (DB::column("SELECT content FROM ai_messages WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 12", [$conv]) as $i => $t) { Redactor::redact((string) $t, $put); if ($i === 0) { $last = $seen; } }
+        $mine = $seen; foreach (DB::column("SELECT tool_payload FROM ai_messages WHERE conversation_id=? AND role='tool' ORDER BY id DESC LIMIT 20", [$conv]) as $t) { Redactor::redact((string) (json_decode((string) $t, true)['result'] ?? ''), $put); }
+        foreach ($mine as $kind => $x) { if (count($last[$kind] ?? []) === 1) { $seen[$kind] = $last[$kind]; } }
+        foreach ($seen as $kind => $x) { if (!isset($mine[$kind])) { unset($seen[$kind]); } } }
       $v = preg_replace_callback($re, static function (array $m) use ($seen, $k, $name, $v): string {
         $x = array_keys($seen[$m[1]] ?? []);
         if (count($x) === 1) { return (string) $x[0]; }
         if ($k === 'email_to' && $name === 'send_invoice' && !$x) { return 'client'; }
-        throw new \DomainException('The value of '.$m[0].' is hidden from you'.($x ? ' and the user gave several' : '').'. Leave it out and tell the user to add it in Niyanta, or ask them to write it in the chat.'); }, $v); });
+        throw new \DomainException('The value of '.$m[0].' is hidden from you'.($x ? ' and it is not clear which one is meant' : '').'. Leave it out and tell the user to add it in Niyanta, or ask them to write it in the chat.'); }, $v); });
     return $args; }
 
   /* ---------- the card ---------- */
@@ -152,7 +167,7 @@ final class Actions {
     if (($r['_entity'][0] ?? '') === 'client') { $o['client'] = (int) $r['_entity'][1]; }
     if (($r['_entity'][0] ?? '') === 'task') { $o['task'] = (int) $r['_entity'][1]; }
     if ($kind && $id && in_array($kind, self::REFS, true)) { $o[$kind] = $id; }
-    return $o; }
+    return ($r['_refs'] ?? []) + $o; }
 
   /** The values of a record in words, in the order of the card. */
   private static function snapshot(array $u, string $kind, int $id): array {
@@ -160,14 +175,14 @@ final class Actions {
     $t = static fn (?string $x): string => trim((string) $x);
     $h = static fn (mixed $x): string => $x === null || (float) $x == 0 ? '' : (float) $x.' h';
     switch ($kind) {
-      case 'task': $r = DB::first('SELECT t.*, p.name AS project, a.name AS assignee FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users a ON a.id=t.assignee_id WHERE t.id=?', [$id]) ?? [];
-        return $r ? ['Task' => $r['title'], 'Project' => $r['project'], 'Assigned to' => $t($r['assignee']), 'Status' => PS::TASK_STATUSES[$r['status']] ?? $r['status'], 'Priority' => PS::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Due' => $d($r['due_date']), 'Estimate' => $h($r['estimated_hours']), 'Billable' => $r['billable'] ? 'Yes' : 'No', 'Description' => $t($r['description'])] : [];
+      case 'task': $r = DB::first('SELECT t.*, p.name AS project, a.name AS assignee, m.title AS milestone FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users a ON a.id=t.assignee_id LEFT JOIN milestones m ON m.id=t.milestone_id WHERE t.id=?', [$id]) ?? [];
+        return $r ? ['Task' => $r['title'], 'Project' => $r['project'], 'Milestone' => $t($r['milestone']), 'Assigned to' => $t($r['assignee']), 'Status' => PS::TASK_STATUSES[$r['status']] ?? $r['status'], 'Priority' => PS::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Due' => $d($r['due_date']), 'Estimate' => $h($r['estimated_hours']), 'Billable' => $r['billable'] ? 'Yes' : 'No', 'Description' => $t($r['description'])] : [];
       case 'project': $r = DB::first("SELECT p.*, COALESCE(NULLIF(c.company,''), c.name) AS client, m.name AS manager FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE p.id=?", [$id]) ?? [];
-        return $r ? ['Project' => $r['name'], 'Client' => $t($r['client']), 'Services' => implode(', ', array_column(SC::linked([$id])[$id] ?? [], 'name')), 'Manager' => $t($r['manager']), 'Team' => implode(', ', DB::column('SELECT u.name FROM project_members pm JOIN users u ON u.id=pm.user_id WHERE pm.project_id=? ORDER BY u.name', [$id])), 'Status' => PS::STATUSES[$r['status']] ?? $r['status'], 'Priority' => PS::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Deadline' => $d($r['deadline']), 'Description' => $t($r['description'])] : [];
+        return $r ? ['Project' => $r['name'], 'Client' => $t($r['client']), 'Services' => implode(', ', array_column(SC::linked([$id])[$id] ?? [], 'name')), 'Manager' => $t($r['manager']), 'Team' => implode(', ', DB::column('SELECT u.name FROM project_members pm JOIN users u ON u.id=pm.user_id WHERE pm.project_id=? ORDER BY u.name', [$id])), 'Status' => PS::STATUSES[$r['status']] ?? $r['status'], 'Priority' => PS::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Deadline' => $d($r['deadline']), 'Billing' => PS::BILLING[$r['billing_type']] ?? $r['billing_type'], 'Budget' => $r['budget'] === null ? '' : money($r['budget']), 'Hourly rate' => $r['hourly_rate'] === null ? '' : money($r['hourly_rate']), 'Estimate' => $h($r['estimated_hours']), 'Description' => $t($r['description']), 'Scope' => $t($r['scope']), 'Deliverables' => $t($r['deliverables'])] : [];
       case 'milestone': $r = DB::first('SELECT m.*, p.name AS project FROM milestones m JOIN projects p ON p.id=m.project_id WHERE m.id=?', [$id]) ?? [];
         return $r ? ['Milestone' => $r['title'], 'Project' => $r['project'], 'Status' => Milestones::STATUSES[$r['status']] ?? $r['status'], 'Due' => $d($r['due_date']), 'Description' => $t($r['description'])] : [];
       case 'todo': $r = DB::first(Todos::ROW_SQL.' WHERE t.id=?', [$id]) ?? [];
-        return $r ? ['To-do' => $r['title'], 'Assigned to' => $r['assignee'], 'Status' => $r['status'] === 'done' ? 'Done' : 'Open', 'Priority' => Todos::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Due' => $d($r['due_date']), 'Estimate' => $h($r['estimate_hours']), 'Description' => $t($r['description'])] : [];
+        return $r ? ['To-do' => $r['title'], 'Assigned to' => $r['assignee'], 'Status' => $r['status'] === 'done' ? 'Done' : (($r['stage'] ?? 'todo') === 'todo' ? 'Open' : PS::TASK_STATUSES[$r['stage']] ?? 'Open'), 'Priority' => Todos::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Due' => $d($r['due_date']), 'Estimate' => $h($r['estimate_hours']), 'Description' => $t($r['description'])] : [];
       case 'client': $r = DB::find('clients', $id) ?? [];
         return $r ? ['Client' => $r['company'] ?: $r['name'], 'Contact' => $r['name'], 'Email' => $t($r['email']), 'Phone' => $t($r['phone']), 'Status' => ucfirst(str_replace('_', ' ', $r['status'])), 'Industry' => $t($r['industry']), 'City' => $t($r['city']), 'Country' => $t($r['country']), 'Source' => $t($r['source']), 'Notes' => $t($r['notes'])] : [];
       case 'service': $r = DB::find('services', $id) ?? [];
@@ -190,45 +205,51 @@ final class Actions {
         $l[] = [$long ? 'New '.lcfirst($k) : $k, $long ? null : ($old === '' ? 'none' : $old), $v === '' ? 'none' : $v]; }
       return self::cut($l); }
     if ($after !== null) {
-      $plain = ['Status' => ['To do', 'Active', 'Open', 'Pending'], 'Priority' => ['Medium'], 'Billable' => ['Yes'], 'Colour' => null, ];
+      $plain = ['Status' => ['To do', 'Active', 'Open', 'Pending'], 'Priority' => ['Medium'], 'Billable' => ['Yes'], 'Billing' => ['Fixed price'], 'Colour' => null];
       foreach ($after as $k => $v) { if ($v !== '' && !(array_key_exists($k, $plain) && ($plain[$k] === null || in_array($v, $plain[$k], true))) && !($k === 'Contact' && $v === $after['Client'])) { $l[] = [$k, null, $v]; } }
       if (isset($after['Task']) && $after['Assigned to'] === '') { $l[] = ['Assigned to', null, 'Nobody yet']; }
       return self::cut($l); }
+    if (isset($r['_card'])) { return self::cut(array_values(array_filter($r['_card'], static fn ($x) => (string) $x[2] !== ''))); }
     $when = static fn (string $x): string => ($t = strtotime($x)) ? (str_contains($x, ':') ? fdatetime(date('Y-m-d H:i', $t)) : fdate(date('Y-m-d', $t))) : $x;
     switch ($name) {
       case 'add_task_comment': $l = [['Task', null, (string) DB::value('SELECT title FROM tasks WHERE id=?', [$r['_entity'][1] ?? 0]) ?: 'the new task'], ['Comment', null, $s('body')]]; break;
-      case 'add_client_note': $l = [['Client', null, (string) DB::value("SELECT COALESCE(NULLIF(company,''), name) FROM clients WHERE id=?", [$r['_entity'][1] ?? 0]) ?: 'the new client'], ['Kind', null, ucfirst(str_replace('_', ' ', $s('type') ?: 'note'))], ['Title', null, $s('title')], ['Text', null, $s('body')], ['When', null, $s('occurred_at') !== '' ? $when($s('occurred_at')) : ''], ['Follow up', null, $s('follow_up_at') !== '' ? $when($s('follow_up_at')) : '']]; break;
-      case 'log_time': $e = $r['entry']; $l = [['Day', null, fdate($e['start'])], ['Time', null, ftime($e['start']).' to '.ftime($e['end']).' ('.hours((strtotime($e['end']) ?: 0) - (strtotime($e['start']) ?: 0)).')'], ['Project', null, $s('project')], ['Task', null, $s('task')], ['Description', null, $s('description')], ['Note', null, $e['status'] === 'waiting for approval' ? 'Waits for approval' : '']]; break;
-      case 'add_meeting': $m = $r['meeting']; $l = [['Meeting', null, (string) $m['title']], ['When', null, $m['at'] ? fdatetime($m['at']) : ''], ['Client', null, (string) $m['client']], ['Project', null, (string) $m['project']], ['Notes', null, $s('notes')], ['Goes to', null, ($m['status'] ?? '') === 'to sort' ? 'To sort' : '']]; break;
+      case 'add_client_note': $l = [['Client', null, (string) DB::value("SELECT COALESCE(NULLIF(company,''), name) FROM clients WHERE id=?", [$r['_entity'][1] ?? 0]) ?: 'the new client'], ['Kind', null, ucfirst(str_replace('_', ' ', $s('type') ?: 'note'))], ['Title', null, $s('title')], ['Text', null, $s('body')], ['Project', null, (string) ($r['project'] ?? '')], ['When', null, $s('occurred_at') !== '' ? $when($s('occurred_at')) : ''], ['Follow up', null, $s('follow_up_at') !== '' ? $when($s('follow_up_at')) : '']]; break;
+      case 'log_time': $e = $r['entry']; $l = [['Day', null, fdate($e['start'])], ['Time', null, ftime($e['start']).' to '.ftime($e['end']).' ('.hours((strtotime($e['end']) ?: 0) - (strtotime($e['start']) ?: 0)).')'], ['Project', null, (string) $e['project']], ['Task', null, (string) $e['task']], ['Description', null, $s('description')], ['Billable', null, $e['project'] && !$e['billable'] ? 'No' : ''], ['Note', null, $e['status'] === 'waiting for approval' ? 'Waits for approval' : '']]; break;
+      case 'add_meeting': $m = $r['meeting']; $l = [['Meeting', null, (string) $m['title']], ['When', null, $m['at'] ? fdatetime($m['at']).(empty($m['ends']) ? '' : ' to '.ftime($m['ends'])) : ''], ['Length', null, empty($m['ends']) && $s('duration_min') !== '' ? $s('duration_min').' minutes' : ''], ['Link to join', null, (string) ($m['join_url'] ?? '')], ['Client', null, (string) $m['client']], ['Project', null, (string) $m['project']], ['Invited', null, implode(', ', $m['attendees'] ?? [])], ['Agenda', null, isset($m['attendees']) ? $s('agenda') : ''], ['Notes', null, $s('notes')], ['Goes to', null, ($m['status'] ?? '') === 'to sort' ? 'To sort' : '']]; break;
       case 'apply_leave': $q = $r['request']; $l = [['Leave', null, $q['type']], ['Dates', null, fdate($q['from']).($q['to'] !== $q['from'] ? ' to '.fdate($q['to']) : '')], ['Days', null, (string) $q['days']], ['Reason', null, $s('reason')], ['Left after this', null, isset($r['balance_available']) ? (string) $r['balance_available'].' days' : ''], ['Approval', null, $q['status'] === 'approved' ? 'Not needed' : 'Goes to HR']]; break;
       case 'decide_leave': $q = $r['request']; $b = $r['balance'] ?? null; $l = [['Decision', null, $r['decision'] === 'approve' ? 'Approve' : 'Reject'], ['Person', null, $q['person']], ['Leave', null, $q['type']], ['Dates', null, $q['dates']], ['Days', null, (string) $q['days']], ['Reason', null, (string) $q['reason']], ['Your note', null, $s('note')], ['Balance after', null, is_array($b) && isset($b['left_after']) ? $b['left_after'].' days' : '']]; break;
       case 'send_quotation': case 'send_invoice': $q = $r['quotation'] ?? $r['invoice']; $to = $name === 'send_invoice' ? (string) ($r['to']['email'] ?? '') : '';
         $l = [[$name === 'send_invoice' ? 'Invoice' : 'Quotation', null, $q['number']], ['Client', null, (string) $q['client']], ['Total', null, trim($q['currency'].' '.number_format($q['total'], 2))], ['E-mail to', null, $to], ['Message', null, $to !== '' ? $s('message') : ''], ['What happens', null, $to !== '' ? 'The client gets a link to the PDF.' : 'It is marked as sent. No e-mail goes out.']]; break;
       case 'link_services_bulk': $n = static fn (array $x): string => implode(', ', array_column($x, 'name')) ?: 'none'; foreach ($r['projects'] as $p) { if (isset($p['error'])) { $l[] = [$p['name'] ?? 'Project #'.$p['project_id'], null, 'Skipped: '.$p['error']]; } elseif ($p['changes']) { $l[] = [$p['name'], $n($p['current']), $n($p['result'])]; } }
-        return array_filter($l, static fn ($x) => $x[1] !== null) ? self::cut($l, 40) : []; }
+        if (!array_filter($l, static fn ($x) => $x[1] !== null)) { return []; }
+        $l[] = ['Notification', null, isset($a['notify']) && !filter_var($a['notify'], FILTER_VALIDATE_BOOL) ? 'Nobody is told' : 'The project managers are told'];
+        return self::cut($l, self::MAX_BULK + 1); }
     return self::cut(array_values(array_filter($l, static fn ($x) => $x[2] !== ''))); }
-  private static function cut(array $l, int $n = 20): array { return array_map(static fn ($x) => [$x[0], $x[1], str_limit($x[2], 1500)], array_slice($l, 0, $n)); }
+  private static function cut(array $l, int $n = 20): array { return array_map(static fn ($x) => [$x[0], $x[1], mb_strlen((string) $x[2]) > self::MAX_TEXT ? mb_substr((string) $x[2], 0, self::MAX_TEXT)."\n… and ".number_format(mb_strlen((string) $x[2]) - self::MAX_TEXT).' more characters' : $x[2]], array_slice($l, 0, $n)); }
 
   private static function subject(array $r, array $rec): string {
     if ($rec) { return (string) reset($rec); }
+    if (isset($r['_subject'])) { return (string) $r['_subject']; }
     foreach (['request' => ['person', 'type'], 'invoice' => ['number'], 'quotation' => ['number'], 'meeting' => ['title']] as $k => $f) { foreach ($f as $x) { if (!empty($r[$k][$x])) { return (string) $r[$k][$x]; } } }
     return isset($r['entry']) ? hours((int) round($r['entry']['hours'] * 3600)) : ''; }
 
   private const HEAD = ['create_task' => 'New task', 'update_task' => 'Change task', 'add_task_comment' => 'Comment', 'create_todo' => 'New to-do', 'complete_todo' => 'Finish to-do', 'create_project' => 'New project', 'update_project' => 'Change project', 'create_project_from_service' => 'New project', 'create_milestone' => 'New milestone', 'update_milestone' => 'Change milestone', 'create_service' => 'New service', 'update_service' => 'Change service', 'link_services_bulk' => 'Services of projects', 'create_client' => 'New client', 'update_client' => 'Change client', 'add_client_note' => 'Client note',
-    'create_quotation' => 'New quotation (draft)', 'update_quotation' => 'Change quotation', 'send_quotation' => 'Send quotation', 'create_invoice' => 'New invoice (draft)', 'update_invoice' => 'Change invoice', 'send_invoice' => 'Send invoice', 'add_meeting' => 'New meeting', 'log_time' => 'Time entry', 'apply_leave' => 'Leave request', 'decide_leave' => 'Leave decision'];
-  private const ICON = ['task' => 'check-square', 'todo' => 'check-square', 'project' => 'folder', 'milestone' => 'flag', 'service' => 'layers', 'client' => 'users', 'quotation' => 'file', 'invoice' => 'file', 'meeting' => 'calendar', 'time' => 'clock', 'leave' => 'calendar'];
+    'create_quotation' => 'New quotation (draft)', 'update_quotation' => 'Change quotation', 'send_quotation' => 'Send quotation', 'create_invoice' => 'New invoice (draft)', 'update_invoice' => 'Change invoice', 'send_invoice' => 'Send invoice', 'add_meeting' => 'New meeting', 'log_time' => 'Time entry', 'apply_leave' => 'Leave request', 'decide_leave' => 'Leave decision',
+    'add_subtask' => 'New subtask', 'add_to_brief' => 'Project brief', 'update_todo' => 'Change to-do', 'reopen_todo' => 'Reopen to-do', 'create_routine' => 'New routine', 'pause_routine' => 'Routine', 'update_meeting' => 'Change meeting', 'cancel_meeting' => 'Cancel meeting', 'respond_meeting' => 'Answer to invitation', 'assign_meeting' => 'Sort meeting notes', 'cancel_leave' => 'Cancel leave', 'update_time_entry' => 'Correct time entry', 'mark_quotation' => 'Answer of the client', 'convert_quotation' => 'Quotation to invoice', 'record_payment' => 'Payment received', 'create_note' => 'New note', 'create_team_note' => 'New team note'];
+  private const ICON = ['client_note' => 'users', 'note' => 'file-text', 'brief' => 'folder', 'routine' => 'refresh', 'payment' => 'wallet', 'task' => 'check-square', 'todo' => 'check-square', 'project' => 'folder', 'milestone' => 'flag', 'service' => 'layers', 'client' => 'users', 'quotation' => 'file', 'invoice' => 'file', 'meeting' => 'calendar', 'time' => 'clock', 'leave' => 'calendar'];
 
   /** A row for the browser. */
   public static function card(array $a): array {
     $p = json_decode((string) $a['payload'], true) ?: [];
     $icon = 'edit'; foreach (self::ICON as $k => $i) { if (str_contains($a['type'], $k)) { $icon = $i; break; } }
     $state = $a['status'] === 'pending' && strtotime($a['created_at']) < time() - self::HOURS * 3600 ? 'expired' : $a['status'];
-    $upd = str_starts_with($a['type'], 'update_') || $a['type'] === 'complete_todo';
-    return ['id' => (int) $a['id'], 'head' => self::HEAD[$a['type']] ?? Tools::label($a['type']), 'subject' => $upd ? $a['title'] : '', 'icon' => $icon, 'lines' => $p['lines'] ?? [], 'button' => self::button($a['type']) ?? 'Confirm', 'state' => $state, 'result' => $state === 'expired' ? 'Not confirmed within '.self::HOURS.' hours. Ask again if you still need it.' : (string) $a['result'], 'url' => $p['url'] ?? null]; }
+    $upd = str_starts_with($a['type'], 'update_') || in_array($a['type'], ['complete_todo', 'reopen_todo'], true);
+    return ['id' => (int) $a['id'], 'head' => self::HEAD[$a['type']] ?? Tools::label($a['type']), 'subject' => $upd ? $a['title'] : '', 'icon' => $icon, 'lines' => $p['lines'] ?? [], 'final' => !empty($p['final']), 'button' => self::button($a['type']) ?? 'Confirm', 'state' => $state, 'result' => $state === 'expired' ? 'Not confirmed within '.self::HOURS.' hours. Ask again if you still need it.' : (string) $a['result'], 'url' => $p['url'] ?? null]; }
 
-  /** Cards of messages: [message id => [card]]. */
+  /** Cards of messages: [message id => [card]]. Details of actions the person's role no longer has are left out. */
   public static function forMessages(int $uid, int $conv): array {
-    $o = []; foreach (DB::all('SELECT * FROM ai_actions WHERE conversation_id=? AND user_id=? AND message_id IS NOT NULL ORDER BY id LIMIT 400', [$conv, $uid]) as $a) { $o[(int) $a['message_id']][] = self::card($a); }
+    $u = Auth::user(); $may = $u && (int) $u['id'] === $uid ? array_column([...WriteTools::forUser($u), ...ActionTools::forUser($u), ...MoreTools::forUser($u)], 'name', 'name') : [];
+    $o = []; foreach (DB::all('SELECT * FROM ai_actions WHERE conversation_id=? AND user_id=? AND message_id IS NOT NULL ORDER BY id LIMIT 400', [$conv, $uid]) as $a) { $o[(int) $a['message_id']][] = isset($may[$a['type']]) ? self::card($a) : ['subject' => '', 'lines' => [['Details', null, 'Your role no longer shows them.']], 'state' => $a['status'] === 'pending' ? 'expired' : $a['status'], 'result' => $a['status'] === 'pending' ? 'Not confirmed.' : '', 'final' => true, 'url' => null] + self::card($a); }
     return $o; }
 
   /** One line per change for the model, so it knows later what became of it. */
@@ -250,18 +271,30 @@ final class Actions {
     if (!in_array($a['status'], ['pending', 'failed'], true) || strtotime($a['created_at']) < time() - self::HOURS * 3600) { return self::card($a); }
     if (!RateLimiter::hit('ai-write:'.$u['id'], self::PER_HOUR, 3600)) { throw new HttpException(429, 'That is a lot of changes. Please wait a few minutes.'); }
     $p = json_decode((string) $a['payload'], true) ?: [];
-    try { $args = self::resolve($u, $p['args'] ?? [], false); }
+    if (!empty($p['final'])) { return self::card($a); }
+    try {
+      $args = self::resolve($u, $p['args'] ?? [], false);
+      /* do what the card says: when the records changed since then, show the new details first */
+      [$r, $before, $after] = self::preview($u, $a['type'], $args); $now = isset($r['error']) || isset($r['already_done']) ? [] : self::lines($a['type'], $p['args'] ?? [], $r, $before, $after); }
     catch (\DomainException $e) { return ['note' => $e->getMessage()] + self::card($a); }
+    if ($now && !self::same($a['type'], $p['lines'] ?? [], $now)) {
+      $p['lines'] = $now; $a['payload'] = self::json($p); $a['status'] = 'pending';
+      DB::update('ai_actions', ['payload' => $a['payload'], 'status' => 'pending'], "id=? AND status IN ('pending','failed')", [$id]);
+      return ['note' => 'Something changed since this was prepared. Check the details again before you confirm.', 'changed' => true] + self::card($a); }
     /* two clicks, two tabs: only the first one does it */
     if (!DB::update('ai_actions', ['status' => 'approved', 'decided_by' => (int) $u['id'], 'decided_at' => date('Y-m-d H:i:s')], 'id=? AND status=?', [$id, $a['status']])) { return self::card(self::own($u, $id)); }
     Assistant::freshScope();
     $r = self::exec($u, $a['type'], $args, true);
     $ok = !isset($r['error']); $kind = self::kind($a['type']);
+    if (isset($r['_unexpected'])) { $p['final'] = true; }
     if ($ok) { $p['record'] = self::recordId($r, $kind); $p['url'] = self::url($r, $kind); }
     DB::update('ai_actions', ['status' => $ok ? 'executed' : 'failed', 'result' => mb_substr((string) ($r['error'] ?? $r['already_done'] ?? $r['message'] ?? 'Done.'), 0, 500), 'payload' => self::json($p)], 'id=?', [$id]);
     [$type, $rid] = $r['_entity'] ?? [null, null];
     Audit::log('ai.change', $type, $rid, ['tool' => $a['type'], 'source' => 'goraiya', 'ok' => $ok] + ($ok ? [] : ['error' => mb_substr((string) $r['error'], 0, 300)]), (int) $u['id']);
     return self::card(self::own($u, $id)); }
+
+  /** Nightly: old changes with their details. */
+  public static function prune(): string { return DB::delete('ai_actions', 'created_at<?', [date('Y-m-d H:i:s', time() - 90 * 86400)]).' old changes removed'; }
 
   public static function cancel(array $u, int $id): array {
     self::own($u, $id);

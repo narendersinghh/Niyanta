@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Mcp\Services;
-use Core\{Modules, Settings};
+use Core\{Gate, Modules, Settings};
 
 /** MCP server switches (Settings › AI apps) and the public URLs handed to AI apps. */
 final class Mcp {
@@ -8,8 +8,8 @@ final class Mcp {
   public const PROTOCOLS = ['2025-06-18', '2025-03-26'];
   public const SCOPE = 'niyanta';
 
-  /** AI apps are for Super Admins only (checked on every request, token exchange and consent page). */
-  public static function allowed(?array $u): bool { return ($u['role_slug'] ?? '') === 'super_admin'; }
+  /** May this person connect AI apps? One of their roles needs mcp.use (checked on every request, token exchange and consent page). What a tool shows or does follows their other permissions. */
+  public static function allowed(?array $u): bool { return $u !== null && Gate::allows('mcp.use', $u); }
   public static function enabled(): bool { return Modules::enabled('mcp') && Settings::bool('mcp.enabled', true); }
   /** Read + write (default) or read-only for the whole workspace. */
   public static function writable(): bool { return Settings::get('mcp.mode', 'write') !== 'read'; }
