@@ -20,6 +20,11 @@ return [
     assert_true(in_array('Project past its deadline', array_column(db_items($mgr), 'label'), true), 'the project manager sees the late project');
     foreach ([$emp, $mgr] as $u) { foreach (db_items($u) as $x) { assert_eq(200, http('GET', $x['url'])->status(), $x['url'].' opens'); } } },
 
+  'welcome section: date, greeting and illustration first, then what needs attention' => function () {
+    act_as((int) DB::value("SELECT id FROM users WHERE email='emp@dash.test'")); $b = (string) http('GET', '/')->body(); $i = strpos($b, 'dash-hero'); $j = strpos($b, 'Needs your attention');
+    assert_true($i !== false && $j > $i, 'before the attention section'); $h = substr($b, $i, $j - $i);
+    assert_true(str_contains($h, date('l, d F Y')) && str_contains($h, 'class="illus') && str_contains($h, 'happening across your workspace'), 'date, picture and sentence'); },
+
   'cards: work waiting before information, empty cards last' => function () {
     act_as((int) DB::value("SELECT id FROM users WHERE email='emp@dash.test'")); $b = (string) http('GET', '/')->body();
     preg_match_all('#<div class="dw" style="order:(\d+)">#', $b, $m); $o = array_map('intval', $m[1]);

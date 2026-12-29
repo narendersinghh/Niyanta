@@ -62,4 +62,6 @@ Two columns of cards use `.grid.g-side` (wide + 340px) or `.grid.g-main` (2:1) w
 Look at the whole screenshot, not only at the part you changed, in light and dark mode and at 390, 820 and 1440 px:
 - Text is easy to read on what is behind it (contrast 4.5:1, large text 3:1). White text never goes on `--mint`, `--lemon`, `--peach` or `--sky`; chips on coloured cards use `rgba(14,10,50,.3)`. Coloured text uses the `-d` colours, links use `--link`. No `opacity` on text.
 - Nothing is cut off, repeated, alone on a line or out of line with its neighbours; no empty half cards.
+- Fonts are the app's own and not smaller than 11px (10px only in the week grid on the narrowest phones); numbers next to each other do not touch, also with long values like 10:45.
+- Every problem seen in a screenshot is fixed, also when the change did not cause it.
 - Counts read right: `plural($n, 'task')`, `LeaveService::days($n)`, never "task(s)".

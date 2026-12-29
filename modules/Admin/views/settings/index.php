@@ -18,7 +18,7 @@ $info = static fn (string $ic, string $c, string $title, string $html) => '<div 
   <div class="grid g3 mini-stats">
     <div class="tile bg-peach"><span class="tile-ic"><?= icon('flag') ?></span><div><div class="num"><?= $fixed ?></div><div class="lbl">Fixed holidays in <?= date('Y') ?></div></div></div>
     <div class="tile bg-sky"><span class="tile-ic"><?= icon('umbrella') ?></span><div><div class="num"><?= $opt ?></div><div class="lbl">Optional festival days listed</div></div></div>
-    <div class="tile bg-mint"><span class="tile-ic"><?= icon('gift') ?></span><div><div class="num"><?= $ohQuota !== null ? rtrim(rtrim((string) $ohQuota, '0'), '.') : '-' ?></div><div class="lbl">Optional holidays per person</div></div></div>
+    <div class="tile bg-mint"><span class="tile-ic"><?= icon('gift') ?></span><div><div class="num"><?= $ohQuota !== null ? rtrim(rtrim((string) $ohQuota, '0'), '.') : 'Not set' ?></div><div class="lbl">Optional holidays per person</div></div></div>
   </div>
   <?= $form() ?>
   <?= $info('info', 'sky', 'How holidays work', 'Fixed holidays (e.g. Republic Day, Diwali) are days off for everyone. If someone works on one, the day counts as a working day for them and their hours count towards the month, while the expected hours stay the same. Optional holidays are a personal pool: employees pick festival, personal or medical days and apply for them as <b>Optional Holiday (OH)</b> leave. Saving the allowance above also updates the OH leave type; per-employee quotas live on the employee profile. Create your own leave types (accrual, carry forward, notice, eligibility) on <a href="'.e(url('/hr/leave/types')).'">Leave types</a>; Paid Leave (PL) builds up every month and can cover a shortage of working hours.') ?>

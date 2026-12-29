@@ -72,7 +72,7 @@ function avatar_upload(?string $name, ?string $img, string $action, string $size
 function badge(?string $status, ?string $label = null): string {
   $map = ['active' => 'mint', 'done' => 'mint', 'paid' => 'mint', 'approved' => 'mint', 'completed' => 'mint', 'accepted' => 'mint', 'present' => 'mint', 'success' => 'mint', 'finalized' => 'mint', 'won' => 'mint',
     'in_progress' => 'sky', 'sent' => 'sky', 'submitted' => 'sky', 'review' => 'lav', 'partial' => 'lemon', 'pending' => 'lemon', 'draft' => 'gray', 'todo' => 'gray', 'lead' => 'lav', 'on_hold' => 'lemon', 'planning' => 'lav',
-    'overdue' => 'red', 'rejected' => 'red', 'cancelled' => 'red', 'failed' => 'red', 'inactive' => 'gray', 'absent' => 'red', 'urgent' => 'red', 'high' => 'peach', 'medium' => 'lemon', 'low' => 'mint', 'expired' => 'red', 'lost' => 'red'];
+    'overdue' => 'red', 'rejected' => 'red', 'cancelled' => 'red', 'failed' => 'red', 'inactive' => 'gray', 'absent' => 'red', 'urgent' => 'red', 'high' => 'peach', 'medium' => 'lemon', 'low' => 'mint', 'expired' => 'red', 'lost' => 'red', 'half_day' => 'lemon', 'leave' => 'sky', 'holiday' => 'peach'];
   $s = (string) $status;
   return '<span class="pill pill-'.($map[$s] ?? 'gray').'">'.e($label ?? ucwords(str_replace('_', ' ', $s))).'</span>'; }
 

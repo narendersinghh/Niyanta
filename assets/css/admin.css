@@ -237,7 +237,7 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:.8
 .set-cats a{display:inline-flex;align-items:center;gap:.4rem;white-space:nowrap}
 .set-shell:has(>.set-cats.home){grid-template-columns:minmax(0,1fr)}
 /* feature switches: settings header strip and Settings › Features links */
-.feat-strip{display:grid;gap:0;padding:6px 18px;margin-bottom:18px}
+.feat-strip{display:grid;gap:0;padding:6px 18px;margin-bottom:0}
 .feat-switch{display:flex;align-items:center;gap:.8rem;padding:10px 0;border-top:1px solid var(--border)}
 .feat-switch:first-child{border-top:0}
 .feat-switch .grow{display:flex;flex-direction:column;min-width:0}
@@ -248,3 +248,4 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:.8
 .feature-links a{font-size:.74rem;font-weight:650;display:inline-flex;align-items:center;gap:.25rem}
 .spin-dot{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--primary);border-right-color:transparent;vertical-align:-1px;margin-right:4px;animation:spin .8s linear infinite}
 .rf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px;padding:6px 8px;border:1px solid var(--border);border-radius:14px;background:var(--surface-2)}.rf [hidden],.rf[hidden]{display:none}.rf-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 5px 4px 12px;border-radius:99px;background:var(--lav-s);color:var(--lav-d);font-size:.84rem;font-weight:650;line-height:1.4}.rf-chip button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:none;color:inherit;cursor:pointer}.rf-chip button:hover{background:color-mix(in srgb,var(--primary) 18%,transparent)}.rf-chip .icon{width:13px;height:13px}.rf-none{padding:0 6px;color:var(--muted);font-size:.86rem}.rf-add summary{display:grid;place-items:center;width:30px;height:30px;border:1px dashed var(--primary);border-radius:50%;color:var(--link);cursor:pointer;list-style:none}.rf-add summary::-webkit-details-marker{display:none}.rf-add summary:hover,.rf-add[open] summary{background:var(--primary);border-style:solid;color:#fff}.rf{position:relative}.rf .rf-add{position:static}.rf-add .dd-menu{left:0;right:auto;top:calc(100% + 6px);min-width:180px}
+@media (min-width:1101px){.set-nav a .truncate{white-space:normal;overflow:visible;line-height:1.3}}

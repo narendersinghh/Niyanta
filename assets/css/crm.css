@@ -99,7 +99,7 @@ button.crm-go{border:0;background:none;cursor:pointer;font:inherit;padding:0}
 .crm-meter{height:10px;border-radius:99px;background:var(--surface-3);overflow:hidden;display:flex}
 .crm-meter>span{display:block;height:100%;background:linear-gradient(90deg,var(--mint),#3BD3BE)}
 .crm-meter>i{display:block;height:100%;background:var(--peach)}
-.crm-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.78rem;color:var(--muted);}
+.crm-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:.78rem;color:var(--muted);}
 .crm-legend span{display:inline-flex;align-items:center;gap:6px}
 .crm-legend i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .crm-mini-progress{height:5px;margin-top:8px;max-width:240px}
@@ -334,3 +334,6 @@ button.crm-go{border:0;background:none;cursor:pointer;font:inherit;padding:0}
 .crm-st-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
 .crm-st-dot.off{background:var(--muted)}
 .crm-ltabs a{gap:.45rem}
+
+/* client numbers fill every row: no empty grey cell */
+.crm-metrics{display:flex;flex-wrap:wrap}.crm-metric{flex:1 1 150px}@media (min-width:1001px){.crm-metric{flex:1 1 0;padding:14px 18px}}

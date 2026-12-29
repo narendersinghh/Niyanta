@@ -47,7 +47,7 @@ $off = static fn (string $st): bool => !$leaveOn && in_array($st, ['leave', 'hol
       <div class="card-head"><h3 id="aw-h">This week</h3><span class="muted small"><?= e(hours(array_sum($week))) ?></span></div>
       <?php $max = max(1, $target, ...array_values($week)); ?>
       <div class="bars att-bars"><?php for ($i = 0; $i < 7; $i++): $d = date('Y-m-d', strtotime($ws." +$i days")); $sv = (int) ($week[$d] ?? 0); ?>
-        <div class="bar<?= $d === date('Y-m-d') ? ' hi' : '' ?>"><i style="height:<?= max(4, (int) round(100 * $sv / $max)) ?>%" data-v="<?= $sv ? e(hours($sv)) : '' ?>"></i><small><?= e(date('D', strtotime($d))) ?></small></div>
+        <div class="bar<?= $d === date('Y-m-d') ? ' hi' : '' ?>"><i style="height:<?= max(4, (int) round(100 * $sv / $max)) ?>%" data-v="<?= $sv ? e(sprintf('%d:%02d', intdiv($sv, 3600), intdiv($sv % 3600, 60))) : '' ?>" title="<?= e(hours($sv)) ?>"></i><small><?= e(date('D', strtotime($d))) ?></small></div>
       <?php endfor ?></div>
     </section>
     <?php if (can('attendance.track') && $isNow): ?>

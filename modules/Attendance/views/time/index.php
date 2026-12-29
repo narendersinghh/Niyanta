@@ -133,7 +133,7 @@ ob_start(); ?>
     <?php endif ?>
   </div>
   <div class="ta-col">
-    <section class="card" aria-labelledby="td-h">
+    <section class="card" data-grow aria-labelledby="td-h">
       <div class="card-head"><h3 id="td-h">Today</h3><span class="muted small"><?= $st['day']['clock_in'] ? 'Started '.e(ftime($st['day']['clock_in'])) : 'Not started' ?><?= $st['day']['clock_out'] ? ', ended '.e(ftime($st['day']['clock_out'])) : '' ?></span></div>
       <dl class="ta-kv">
         <div><dt><i class="dot-in"></i>Active</dt><dd data-ls-active><?= e(hours($tot['active'])) ?></dd></div>
