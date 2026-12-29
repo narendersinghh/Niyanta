@@ -31,17 +31,18 @@ const HT=$(".hub-tabs [aria-current=page]");if(HT){const t=HT.parentNode,r=HT.ge
 const DK=$("[data-dk]");
 if(DK){const ua=(navigator.userAgentData&&navigator.userAgentData.platform||navigator.platform||"")+" "+navigator.userAgent,os=/win/i.test(ua)?"windows":/mac|iphone|ipad/i.test(ua)?"mac":/linux|x11|cros/i.test(ua)?"linux":"";
 const set=v=>{DK.dataset.os=v;const r=$('#dk-'+v,DK);if(r)r.checked=true};if(os)set(os);DK.addEventListener("change",e=>{if(e.target.name==="dk-os")set(e.target.value)})}
-/* project -> task pickers: select[data-project-select][data-task-target=id] */
-const loadTasks=async(sel,val)=>{if(!sel)return;const t=d.getElementById(sel.dataset.taskTarget);if(!t)return;const p=sel.value;t.disabled=!p;t.innerHTML='<option value="">'+(p?"Loading tasks...":"Select a project first")+"</option>";if(!p)return;
-try{const j=await N().req("time/tasks?project_id="+encodeURIComponent(p));t.innerHTML='<option value="">No specific task</option>'+j.tasks.map(x=>'<option value="'+(+x.id)+'">'+N().esc(x.title)+(+x.mine?" ★":"")+"</option>").join("");if(val)t.value=String(val)}
-catch(e){t.innerHTML='<option value="">Could not load tasks</option>'}};
+/* project -> task pickers: select[data-project-select][data-task-target=id]; an edited entry keeps a project or task the list no longer offers (closed, done) */
+const keepOpt=(s,v,n)=>{if(v&&![...s.options].some(o=>o.value===String(v))){const o=new Option(n||"#"+v,v);o.dataset.kept="";s.add(o)}if(v)s.value=String(v)};
+const loadTasks=async(sel,val,name)=>{if(!sel)return;const t=d.getElementById(sel.dataset.taskTarget);if(!t)return;const p=sel.value;t.disabled=!p;t.innerHTML='<option value="">'+(p?"Loading tasks...":"Select a project first")+"</option>";if(!p)return;keepOpt(t,val,name);
+try{const j=await N().req("time/tasks?project_id="+encodeURIComponent(p));t.innerHTML='<option value="">No specific task</option>'+j.tasks.map(x=>'<option value="'+(+x.id)+'">'+N().esc(x.title)+(+x.mine?" ★":"")+"</option>").join("");keepOpt(t,val,name)}
+catch(e){t.innerHTML='<option value="">Could not load tasks</option>';keepOpt(t,val,name)}};
 d.addEventListener("change",e=>{if(e.target.matches("[data-project-select]"))loadTasks(e.target)});
 /* manual time entry dialog (add / edit) */
 const ef=$("[data-entry-form]");
-if(ef)d.addEventListener("click",e=>{const b=e.target.closest("[data-entry-edit],[data-entry-new]");if(!b)return;const j=b.dataset.entryEdit?JSON.parse(b.dataset.entryEdit):null,F=ef.elements,set=(n,v)=>{if(F[n])F[n].value=v??""};ef.reset();
+if(ef)d.addEventListener("click",e=>{const b=e.target.closest("[data-entry-edit],[data-entry-new]");if(!b)return;const j=b.dataset.entryEdit?JSON.parse(b.dataset.entryEdit):null,F=ef.elements,set=(n,v)=>{if(F[n])F[n].value=v??""};$$("option[data-kept]",ef).forEach(o=>o.remove());ef.reset();
 var tt=$("[data-entry-title]",ef);tt.dataset.t=tt.dataset.t||tt.textContent;tt.textContent=j?"Edit time entry":tt.dataset.t;ef.action=ef.dataset.newAction+(j?"/"+j.id:"");
-if(j){set("date",j.date);set("start_time",j.start_time);set("end_time",j.end_time);set("description",j.description);if(F.billable)F.billable.checked=!!+j.billable;set("project_id",j.project_id||"")}
-loadTasks(F.project_id,j&&j.task_id)});
+if(j){set("date",j.date);set("start_time",j.start_time);set("end_time",j.end_time);set("description",j.description);if(F.billable)F.billable.checked=!!+j.billable;set("project_id","");if(F.project_id)keepOpt(F.project_id,j.project_id,j.project)}
+loadTasks(F.project_id,j&&j.task_id,j&&j.task)});
 /* attendance record dialog (HR / manager) */
 const af=$("[data-att-form]");
 if(af)d.addEventListener("click",e=>{const b=e.target.closest("[data-att-edit],[data-att-new]");if(!b)return;const j=b.dataset.attEdit?JSON.parse(b.dataset.attEdit):null;af.reset();

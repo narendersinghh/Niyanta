@@ -62,4 +62,20 @@ return [
     Settings::set('attendance.manual_limit_hours', '0');
     act_as($emp);
     assert_eq('approved', mt_add($d, '17:00', '18:00')['status'] ?? null, 'no limit: approved'); },
+
+  'editing only the text of a tracked entry keeps its seconds, source, project and finished task; a changed end keeps the start' => function () {
+    ['pid' => $pid] = mt_fixture();
+    $emp = make_user('employee', 'keep@mtunit.test', ['name' => 'Zz Manual Keep']); $now = date('Y-m-d H:i:s'); $d = date('Y-m-d', strtotime('-1 day'));
+    $task = DB::insert('tasks', ['project_id' => $pid, 'title' => 'Zz finished task', 'status' => 'done', 'created_at' => $now]);
+    $add = static fn (string $a, string $b, int $secs, int $idle) => DB::insert('time_entries', ['user_id' => $emp, 'project_id' => $pid, 'task_id' => $task, 'started_at' => "$d $a", 'ended_at' => "$d $b", 'duration_seconds' => $secs, 'idle_seconds' => $idle, 'discarded_seconds' => $idle, 'status' => 'approved', 'is_running' => 0, 'source' => 'agent', 'billable' => 1, 'created_at' => $now]);
+    $add('09:00:05', '10:15:41', 4536, 0); $id = $add('10:15:41', '11:30:20', 3879, 600);
+    act_as($emp);
+    http('POST', '/time/entries/'.$id, ['date' => $d, 'start_time' => '10:15', 'end_time' => '11:30', 'project_id' => $pid, 'task_id' => $task, 'description' => 'Wrote the report', 'billable' => 1]);
+    $e = DB::find('time_entries', $id);
+    assert_eq(['Wrote the report', 'agent', "$d 10:15:41", "$d 11:30:20", 3879, $pid, $task], [$e['description'], $e['source'], $e['started_at'], $e['ended_at'], (int) $e['duration_seconds'], (int) $e['project_id'], (int) $e['task_id']], 'only the text changed (the person is no longer on the project, the previous entry ends in the same minute)');
+    http('POST', '/time/entries/'.$id, ['date' => $d, 'start_time' => '10:15', 'end_time' => '11:00', 'project_id' => $pid, 'task_id' => $task, 'billable' => 1]);
+    $e = DB::find('time_entries', $id);
+    assert_eq(['manual', "$d 10:15:41", "$d 11:00:00", 2659], [$e['source'], $e['started_at'], $e['ended_at'], (int) $e['duration_seconds']], 'a changed end');
+    http('POST', '/time/entries/'.$id, ['date' => $d, 'start_time' => '10:00', 'end_time' => '11:00', 'project_id' => $pid, 'billable' => 1]);
+    assert_eq("$d 10:15:41", DB::value('SELECT started_at FROM time_entries WHERE id=?', [$id]), 'overlaps are still refused'); },
 ];
