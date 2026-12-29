@@ -80,6 +80,7 @@ final class UserController extends Controller {
     DB::update('users', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     if ($pass !== '' || $d['status'] !== 'active' || (int) $d['role_id'] !== (int) $u['role_id']) { Auth::bumpSessions($id); }
     if ($pass !== '') { Auth::revokeDevices($id); }
+    if ($pass !== '' || strcasecmp($d['email'], $u['email']) !== 0) { DB::delete('password_resets', 'user_id=?', [$id]); } /* links sent before, maybe to a wrong address */
     $roles = Gate::setExtraRoles($id, $d['role_id'], $extra);
     Audit::log('user.update', 'user', $id, ($roles ? ['extra_roles' => array_keys(Gate::extraRoles($id))] : []) + ['changed' => array_keys(array_diff_assoc(array_map('strval', array_intersect_key($d, $u)), array_map('strval', array_intersect_key($u, $d))))]);
     $this->flash('User updated.');

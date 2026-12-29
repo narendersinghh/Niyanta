@@ -40,6 +40,15 @@ return [
   'sign-in takes as long for an unknown address as for a wrong password (same algorithm and cost)' => function () {
     $i = password_get_info(Auth::decoy()); $r = password_get_info(Auth::hash('Longer12345'));
     assert_eq([$r['algoName'], $r['options']], [$i['algoName'], $i['options']]); assert_true(!password_verify('', Auth::decoy())); },
+  'a new password or address ends the reset and invite links sent before' => function () {
+    $sa = (int) $GLOBALS['ADMIN_ID']; $u = make_user('employee', 'links@unit.test', ['password_hash' => Auth::hash('OldPass12345')]); $role = (int) DB::value('SELECT role_id FROM users WHERE id=?', [$u]);
+    $link = function () use ($u): string { $t = bin2hex(random_bytes(8)); DB::insert('password_resets', ['user_id' => $u, 'token_hash' => hash('sha256', $t), 'expires_at' => date('Y-m-d H:i:s', time() + 3600), 'created_at' => date('Y-m-d H:i:s')]); return $t; };
+    $open = fn (): int => (int) DB::value('SELECT COUNT(*) FROM password_resets WHERE user_id=?', [$u]);
+    act_as($u); $link(); http('POST', '/account/password', ['current_password' => 'OldPass12345', 'password' => 'NewPass12345', 'password_confirmation' => 'NewPass12345']); assert_eq(0, $open(), 'own change');
+    $save = fn (array $d) => http('POST', "/admin/users/$u", $d + ['name' => 'Links', 'email' => 'links@unit.test', 'role_id' => $role, 'roles' => [$role], 'status' => 'active']);
+    act_as($sa); $link(); assert_eq(302, $save([])->status()); assert_eq(1, $open(), 'other changes keep an invitation');
+    assert_eq(302, $save(['password' => 'Admin12345Set'])->status()); assert_eq(0, $open(), 'set by an administrator');
+    $link(); assert_eq(302, $save(['email' => 'links2@unit.test'])->status()); assert_eq(0, $open(), 'the old address may not set the password'); },
   'log in as: Super Admin only, no password needed, named in the activity log, personal actions refused, and back again' => function () {
     $sa = (int) $GLOBALS['ADMIN_ID']; $emp = make_user('employee', 'as-emp@unit.test'); $hr = make_user('hr', 'as-hr@unit.test'); $off = make_user('employee', 'as-off@unit.test', ['status' => 'inactive']);
     act_as($hr); assert_eq(403, http('POST', "/login-as/$emp")->status(), 'HR may not'); assert_eq($hr, Auth::id());
