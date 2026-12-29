@@ -14,7 +14,7 @@
 .rte-doc ul[data-checklist]>li::before{content:"";position:absolute;left:0;top:.3em;width:1.12em;height:1.12em;border:2px solid color-mix(in srgb,var(--muted) 60%,transparent);border-radius:5px;background:var(--surface);box-sizing:border-box}
 .rte-doc ul[data-checklist]>li[data-checked=true]::before{border-color:var(--primary);background:var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/85% no-repeat}
 .rte-doc ul[data-checklist]>li[data-checked=true]{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
-.rte-doc blockquote{margin:0 0 .8em;padding:.55em 1em;border-left:4px solid var(--primary);background:var(--surface-2);border-radius:0 var(--r-sm) var(--r-sm) 0}
+.rte-doc blockquote{margin:0 0 .8em;padding:.75em 1em;border:1px solid var(--border);background:var(--surface-2);border-radius:var(--r-sm)}
 .rte-doc blockquote p:last-child{margin-bottom:0}
 .rte-doc pre{margin:0 0 .8em;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-sm);padding:.75em 1em;overflow-x:auto;white-space:pre-wrap;font:.84rem/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .rte-doc code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.87em;background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0 .3em}

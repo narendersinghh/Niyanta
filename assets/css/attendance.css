@@ -51,7 +51,6 @@
 /* Mini stat blocks (today / month summary): surface cards with a colour chip, like .tile */
 .mini-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .mini{--a:var(--lav);--as:var(--lav-s);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;min-height:96px;justify-content:space-between;background:var(--surface-2);border:1px solid var(--border);position:relative;overflow:hidden}
-.mini::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,var(--a),transparent);opacity:.6}
 .mini .lbl{font-size:.79rem;font-weight:650;color:var(--muted);display:flex;align-items:center;gap:.45rem}
 .mini .lbl .ic{width:28px;height:28px;padding:6px;border-radius:9px;background:linear-gradient(135deg,var(--a),color-mix(in srgb,var(--a) 70%,#fff));color:#fff;flex:none}
 .mini .val{font-size:1.4rem;font-weight:780;letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--text)}

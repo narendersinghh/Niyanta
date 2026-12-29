@@ -19,7 +19,7 @@ if ($logUrl) { $head = '<a class="btn primary" href="'.e(url($logUrl)).'">'.icon
 <div class="grid g-main">
   <div class="stack">
     <section class="card mt-summary">
-      <div class="card-head"><div class="flex"><span class="mt-ic"><?= icon('sparkles', 'sm') ?></span><h3>Goraiya summary</h3></div><?= Ui::summaryBadge($t['summary_status']) ?></div>
+      <div class="card-head"><div class="flex"><span class="mt-ic"><?= icon('goraiya', 'sm') ?></span><h3>Goraiya summary</h3></div><?= Ui::summaryBadge($t['summary_status']) ?></div>
       <?php if ($t['summary_status'] === 'done' && $summary): ?>
         <p class="xs muted"><?= icon('info', 'sm') ?> AI summary from <?= e($src) ?>, review for accuracy.</p>
         <?php if ($summary['overview'] !== ''): ?><p><?= e($summary['overview']) ?></p><?php endif ?>

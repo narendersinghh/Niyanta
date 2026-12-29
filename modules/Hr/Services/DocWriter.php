@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Hr\Services;
-use Core\{Audit, Auth, DB, Html, Modules, Notify};
+use Core\{Audit, Auth, DB, DraftText, Html, Modules, Notify};
 use Modules\Ai\Services\{AiException, AnthropicProvider, Assistant, Http, ModelRegistry, OpenAiCompatibleProvider, Provider, Redactor, Usage};
 
 /**
@@ -92,7 +92,7 @@ final class DocWriter {
       if ($old) { $again($html); $done((int) $old['id']); return true; }
       $doc = CompanyDocs::create(['title' => $j['title'], 'category' => $j['category'], 'description' => self::TOPICS[$j['topic']][3] ?? ''], $html, $uid);
       $done($doc);
-      if ($uid && $uid !== Auth::id()) { Notify::user($uid, 'Draft ready: '.$j['title'], 'Goraiya wrote a draft. Please review it before publishing.', '/hr/documents/'.$doc.'/edit', false, 'sparkles'); }
+      if ($uid && $uid !== Auth::id()) { Notify::user($uid, 'Draft ready: '.$j['title'], 'Goraiya wrote a draft. Please review it before publishing.', '/hr/documents/'.$doc.'/edit', false, 'goraiya'); }
       return true; }
     catch (\Throwable $e) {
       $ai = class_exists(AiException::class) && $e instanceof AiException;
@@ -149,34 +149,5 @@ final class DocWriter {
       return $html; }
     catch (\Throwable $e) { Usage::log($uid, (string) $model['provider'], (string) $model['model'], 'company_doc', 'error', $e instanceof AiException ? ($e->detail ?: $e->getMessage()) : $e->getMessage(), $in, $out); throw $e; } }
 
-  /** Model answer to clean document HTML: fences, chatter around it, links, images, em dashes and a repeated title are taken out; markdown is converted. */
-  public static function tidy(string $s, string $title = ''): string {
-    $s = trim((string) preg_replace('/^\s*```[a-z]*\s*|\s*```\s*$/i', '', trim(mb_scrub($s))));
-    if (!preg_match('#</(?:p|h[1-4]|li|td)>#i', $s)) { $s = self::markdown($s); }
-    if (($a = preg_match('/<(?:h[1-4]|p|ul|ol|table|blockquote)\b/i', $s, $m, PREG_OFFSET_CAPTURE) ? $m[0][1] : 0) > 0) { $s = substr($s, $a); }
-    if (preg_match('#^(.*</(?:p|h[1-4]|ul|ol|table|blockquote|div|section|article|body|html)>)#is', $s, $m)) { $s = $m[1]; }
-    $s = (string) preg_replace(['#</?a\b[^>]*>#i', '#<img\b[^>]*>#i', '#<hr\b[^>]*>#i'], '', $s);
-    $s = str_replace([' — ', '—'], [', ', '-'], str_replace(['&mdash;', '&#8212;', '&#x2014;'], '—', $s));
-    $html = Html::clean($s, static fn () => false);
-    if ($title !== '' && preg_match('#^<h[2-4]>(.*?)</h[2-4]>#su', $html, $m) && mb_strtolower(trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'))) === mb_strtolower($title)) { $html = trim(substr($html, strlen($m[0]))); }
-    return $html; }
-
-  /** The small part of markdown models fall back to: headings, lists, tables, quotes, bold and italic. */
-  private static function markdown(string $s): string {
-    $in = static fn (string $t): string => (string) preg_replace(['/\*\*(.+?)\*\*/u', '/__(.+?)__/u', '/(?<![\w*])\*([^*\s][^*]*?)\*(?![\w*])/u'], ['<strong>$1</strong>', '<strong>$1</strong>', '<em>$1</em>'], htmlspecialchars(trim($t), ENT_NOQUOTES, 'UTF-8'));
-    $out = ''; $list = ''; $para = []; $table = [];
-    $end = static function () use (&$out, &$list, &$para, &$table, $in): void {
-      if ($para) { $out .= '<p>'.implode(' ', array_map($in, $para)).'</p>'; $para = []; }
-      if ($list !== '') { $out .= "</$list>"; $list = ''; }
-      if ($table) { $rows = array_map(static fn ($r) => array_map('trim', explode('|', trim($r, " \t|"))), array_values(array_filter($table, static fn ($r) => !preg_match('/^[\s|:\-]+$/', $r)))); $table = [];
-        foreach ($rows as $i => $c) { $g = $i ? 'td' : 'th'; $out .= ($i ? ($i === 1 ? '<tbody>' : '') : '<table><thead>').'<tr>'.implode('', array_map(static fn ($x) => "<$g>".$in($x)."</$g>", $c)).'</tr>'.($i ? '' : '</thead>'); } $out .= (count($rows) > 1 ? '</tbody>' : '').'</table>'; } };
-    foreach (preg_split('/\R/u', $s) ?: [] as $l) {
-      if (trim($l) === '') { $end(); continue; }
-      if (preg_match('/^\s*\|.*\|\s*$/', $l)) { if (!$table) { $end(); } $table[] = $l; continue; }
-      if (preg_match('/^(#{1,6})\s+(.*)$/', trim($l), $m)) { $end(); $h = strlen($m[1]) > 2 ? 'h3' : 'h2'; $out .= "<$h>".$in(rtrim($m[2], '# '))."</$h>"; continue; }
-      if (preg_match('/^\s*(?:([-*•])|\d{1,3}[.)])\s+(.*)$/u', $l, $m)) { $g = $m[1] !== '' ? 'ul' : 'ol'; if ($list !== $g) { $end(); $out .= "<$g>"; $list = $g; } $out .= '<li>'.$in($m[2]).'</li>'; continue; }
-      if (preg_match('/^>\s?(.*)$/', trim($l), $m)) { $end(); $out .= '<blockquote>'.$in($m[1]).'</blockquote>'; continue; }
-      if ($list !== '' || $table) { $end(); }
-      $para[] = $l; }
-    $end();
-    return $out; } }
+  /** Model answer to clean document HTML, see DraftText::tidy(). */
+  public static function tidy(string $s, string $title = ''): string { return DraftText::tidy($s, $title); } }

@@ -9,7 +9,7 @@ foreach ($tabs as $k => $t) { $byGroup[$t[5]][$k] = $t; } ?>
 <?= partial('partials/page_head', ['title' => 'Settings', 'subtitle' => 'Search for an option or pick a page.', 'crumbs' => [['System'], ['Settings']]]) ?>
 <label class="set-find"><span class="sr">Search settings</span><?= icon('search') ?><input type="search" data-set-find placeholder="Search all settings, e.g. grace period, logo" autocomplete="off"></label>
 <div class="card sl set-hits" data-set-hits hidden aria-live="polite">
-<?php foreach (SettingsSchema::searchIndex() as [$l, $w, $u, $x]): ?><a href="<?= e(url($u)) ?>" data-k="<?= e(mb_strtolower($l.' '.$w.' '.$x)) ?>" hidden><span class="sl-t"><b><?= e($l) ?></b><small><?= e($w) ?></small></span><?= icon('chevron-right', 'sm') ?></a><?php endforeach ?>
+<?php foreach (SettingsSchema::searchIndex() as [$l, $w, $u, $x]): ?><a href="<?= e(url($u)) ?>" data-k="<?= e(mb_strtolower($l.' '.$x)) ?>" hidden><span class="sl-t"><b><?= e($l) ?></b><small><?= e($w) ?></small></span><?= icon('chevron-right', 'sm') ?></a><?php endforeach ?>
 <p class="muted small mb0" data-set-none hidden>No setting found. Try another word.</p></div>
 <div class="grid g2 masonry" data-set-all>
 <?php foreach (array_intersect_key(SettingsSchema::GROUPS, $byGroup) as $gk => [$gl]): ?>

@@ -28,7 +28,7 @@ $more = static function (string $t): string { [$a, $b] = SettingsSchema::short($
   <?php switch ($f['type']):
     case 'select': ?><select id="<?= e($id($k)) ?>" name="<?= e($name) ?>"<?= !empty($f['preview']) ? ' data-preview="'.e($f['preview']).'"' : '' ?>><?php foreach ($f['options'] as $ok => $ol): ?><option value="<?= e($ok) ?>"<?= selected($ok, $v) ?>><?= e($ol) ?></option><?php endforeach ?></select><?php break;
     case 'provider': $presets = MailPresets::all(); ?>
-      <div class="prov-grid" role="radiogroup" aria-label="<?= e($f['label']) ?>" data-presets="<?= e(json_encode(MailPresets::forJs())) ?>"><?php foreach ($presets as $pk => $p): ?><label class="prov"><input type="radio" name="<?= e($name) ?>" value="<?= e($pk) ?>"<?= checked((string) $v === $pk) ?> data-provider><span class="prov-mark"><?= e(mb_strtoupper(mb_substr($p['name'], 0, 1))) ?></span><span class="prov-txt"><b><?= e($p['name']) ?></b><small><?= e($p['tag']) ?></small></span><?= icon('check-circle', 'sm') ?></label><?php endforeach ?></div>
+      <div class="prov-grid" id="<?= e($id($k)) ?>" role="radiogroup" aria-label="<?= e($f['label']) ?>" data-presets="<?= e(json_encode(MailPresets::forJs())) ?>"><?php foreach ($presets as $pk => $p): ?><label class="prov"><input type="radio" name="<?= e($name) ?>" value="<?= e($pk) ?>"<?= checked((string) $v === $pk) ?> data-provider><span class="prov-mark"><?= e(mb_strtoupper(mb_substr($p['name'], 0, 1))) ?></span><span class="prov-txt"><b><?= e($p['name']) ?></b><small><?= e($p['tag']) ?></small></span><?= icon('check-circle', 'sm') ?></label><?php endforeach ?></div>
       <?php foreach ($presets as $pk => $p): ?><div class="prov-help<?= (string) $v === $pk ? '' : ' hide' ?>" data-prov-help="<?= e($pk) ?>">
         <div class="prov-help-head"><b><?= e($p['name']) ?></b><?php if ($p['host']): ?><span class="mono xs"><?= e($p['host']) ?>:<?= (int) $p['port'] ?> · <?= $p['enc'] === 'ssl' ? 'SSL/TLS' : 'STARTTLS' ?></span><?php endif ?><?php if ($p['docs']): ?><a class="xs" href="<?= e($p['docs']) ?>" target="_blank" rel="noopener noreferrer"><?= icon('external', 'sm') ?> Provider docs</a><?php endif ?></div>
         <ol class="steps-list prose small"><?php foreach ($p['steps'] as $st): ?><li><?= $st /* static, trusted markup from MailPresets */ ?></li><?php endforeach ?></ol>
@@ -46,13 +46,12 @@ $more = static function (string $t): string { [$a, $b] = SettingsSchema::short($
   </div>
   <?php endforeach ?>
   </div>
+<?php if (!$bar && $section === array_key_last($groups)): ?><div class="form-actions mt"><button type="submit" class="btn primary sm"><?= icon('check', 'sm') ?> <?= e($submit ?? 'Save') ?></button></div><?php endif ?>
 <?= $adv ? '</details>' : '</section>' ?>
 
 <?php endforeach ?>
 <?= $inner ?? '' ?>
 <?php if ($bar): ?>
 <div class="save-bar"><span class="sb-note"><span class="sb-dot"></span><span data-dirty-text>All changes saved</span></span><span class="xs muted sb-sub">Applies to everyone</span><button type="submit" class="btn primary"><?= icon('check', 'sm') ?> <?= e($submit ?? 'Save changes') ?></button></div>
-<?php else: ?>
-<div class="form-actions"><button type="submit" class="btn primary sm"><?= icon('check', 'sm') ?> <?= e($submit ?? 'Save') ?></button></div>
 <?php endif ?>
 </form>

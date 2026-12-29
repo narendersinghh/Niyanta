@@ -26,10 +26,10 @@ const cur=$("[data-provider]:checked");if(cur)provider(cur.value,false);
 const whenSync=()=>{for(let i=0;i<3;i++)$$("[data-when]").forEach(w=>{const f=w.closest("form"),els=f?[...f.elements].filter(x=>x.name===w.dataset.when):[];const el=els.find(x=>x.type!=="hidden")||els[0];if(!el)return;const host=el.closest("[data-when]"),v=el.type==="checkbox"?(el.checked?"1":""):el.value;
 w.classList.toggle("hide",!!(host&&host.classList.contains("hide"))||("whenValue" in w.dataset?v!==w.dataset.whenValue:v!=="1"))})};
 if($("[data-when]")){d.addEventListener("change",e=>{if(e.target.matches("input,select"))whenSync()});whenSync()}
-/* settings search: every option of every page, all words must match; options whose name matches come first */
+/* settings search: every option of every page, all words must match; names first, then words in the help text; the page name counts only when nothing else fits */
 const sf=$("[data-set-find]");if(sf){const hits=$("[data-set-hits]"),all=$("[data-set-all]"),none=$("[data-set-none]"),rows=$$("[data-k]",hits);
-const run=()=>{const w=sf.value.trim().toLowerCase().split(/\s+/).filter(Boolean);let n=0;hits.hidden=!w.length;all.hidden=!!w.length;if(!w.length)return;
-rows.map(r=>{const k=r.dataset.k,l=$("b",r).textContent.toLowerCase();return[r,w.every(x=>k.includes(x))?(w.every(x=>l.includes(x))?0:1):2]}).sort((a,b)=>a[1]-b[1]).forEach(([r,s])=>{r.hidden=s===2||n>=12;if(!r.hidden)n++;hits.insertBefore(r,none)});none.hidden=n>0};
+const run=()=>{const w=sf.value.trim().toLowerCase().split(/\s+/).filter(Boolean);let n=0,only=0;hits.hidden=!w.length;all.hidden=!!w.length;if(!w.length)return;
+rows.map(r=>{const k=r.dataset.k,l=$("b",r).textContent.toLowerCase(),p=k+" "+$("small",r).textContent.toLowerCase(),h=t=>w.every(x=>t.includes(x));return[r,h(l)?0:h(k)?1:h(p)?2:3]}).sort((a,b)=>a[1]-b[1]).forEach(([r,s])=>{r.hidden=s===3||n>=12||(s===2&&n>0&&!only);if(s===2&&!n)only=1;if(!r.hidden)n++;hits.insertBefore(r,none)});none.hidden=n>0};
 sf.addEventListener("input",run);sf.addEventListener("keydown",e=>{if(e.key==="Enter"){const r=$("[data-k]:not([hidden])",hits);if(r&&sf.value.trim()){e.preventDefault();r.click()}}});run()}
 /* a link from the search opens and marks its option; a wrong value inside a closed "Advanced" card opens the card */
 const mark=()=>{const el=location.hash.startsWith("#f-")&&d.getElementById(location.hash.slice(1)),f=el&&el.closest(".field");if(!f)return;const t=f.closest("details");if(t)t.open=true;f.classList.add("found");f.scrollIntoView({block:"center"});setTimeout(()=>f.classList.remove("found"),3500)};

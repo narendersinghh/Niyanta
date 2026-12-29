@@ -8,6 +8,7 @@
 .set-nav a:hover{background:var(--surface);color:var(--text)}
 .set-nav a.active{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
 .sn-ic{--c:var(--primary);width:28px;height:28px;border-radius:9px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
+[data-theme=dark] .set-nav a:not(.active) .sn-ic{background:color-mix(in srgb,var(--c) 26%,transparent);color:color-mix(in srgb,var(--c) 62%,#fff)}
 .set-nav a.active .sn-ic{background:var(--c);color:#fff}
 .ic-chip{--c:var(--primary);width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;color:#fff;background:var(--c);box-shadow:0 10px 20px -12px var(--c)}
 .ic-chip.sm{width:32px;height:32px;border-radius:10px}
@@ -41,7 +42,7 @@
 .info-card .steps-list{padding-left:1.1rem;gap:4px}
 .mini-stats .tile{min-height:104px}
 @media (min-width:760px){.role-list{display:grid;grid-template-columns:1fr 1fr;column-gap:28px}}
-.mini-stats .tile .num{font-size:1.65rem;margin-top:14px}
+.mini-stats .tile .num{font-size:1.65rem;margin-top:14px}@media (max-width:700px){.mini-stats{gap:12px}.mini-stats .tile{min-height:0;padding:14px 16px}.mini-stats .tile .num{font-size:1.35rem!important;margin:0}.mini-stats .tile .tile-ic{top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:12px;right:16px}.mini-stats.g4 .tile-ic{display:none}.mini-stats.g4 .tile>div{padding-right:0}}
 .input-unit{display:flex;align-items:stretch}
 .input-unit input{border-top-right-radius:0;border-bottom-right-radius:0;min-width:0}
 .input-unit span{display:grid;place-items:center;padding:0 12px;border:1px solid var(--border);border-left:0;border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--surface-3);color:var(--muted);font-size:.8rem;font-weight:650;white-space:nowrap}

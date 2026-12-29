@@ -241,8 +241,6 @@ button.hr-tick:hover{border-color:var(--primary)}
 .hr-rev-row{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-bottom:1px solid var(--border)}
 .hr-rev-row:last-child{border-bottom:0}
 .hr-req{flex-wrap:wrap;align-items:flex-start}
-.hr-my-proc.onb{border-top:4px solid var(--mint)}
-.hr-my-proc.exit{border-top:4px solid var(--peach)}
 .hr-tpl-tasks{display:flex;flex-direction:column;gap:8px}
 .hr-tpl-task{display:flex;align-items:center;gap:.6rem;padding:10px 12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border);scroll-margin-top:90px}
 .list-item.on{background:var(--tint);border-radius:12px;border-color:transparent;margin:0 -12px;padding-left:12px;padding-right:12px}

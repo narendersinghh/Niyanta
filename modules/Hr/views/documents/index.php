@@ -15,13 +15,13 @@ $docForm = static function (?array $d) use ($cats, $maxMb): string { ob_start();
 
 $upload = $manage ? '<button type="button" class="btn ghost" data-modal="doc-new">'.icon('upload', 'sm').' Upload a file</button>' : '';
 $write = $manage ? '<a class="btn primary" href="'.e(url('/hr/documents/write'.(isset($cats[$cat]) ? '?category='.$cat : ''))).'">'.icon('edit', 'sm').' Write a document</a>' : '';
-$gor = $super && $ai[0] ? '<a class="btn soft" href="'.e(url('/hr/documents/goraiya')).'">'.icon('sparkles', 'sm').' Create with Goraiya</a>' : '';
+$gor = $super && $ai[0] ? '<a class="btn soft" href="'.e(url('/hr/documents/goraiya')).'">'.icon('goraiya', 'sm').' Create with Goraiya</a>' : '';
 $link = static fn (array $set) => e(url('/hr/documents'.(($x = array_filter($set + ['category' => $cat, 'show' => $show, 'q' => $q], static fn ($v) => (string) $v !== '')) ? '?'.http_build_query($x) : '')));
 $groups = []; foreach ($docs as $d) { $groups[$d['category']][] = $d; } $groups = array_filter(array_replace(array_fill_keys(array_keys($cats), []), $groups));
 $filtered = $q !== '' || isset($cats[$cat]) || $show !== '';
 ?>
 <?= partial('partials/page_head', ['title' => 'Company documents', 'subtitle' => 'Policies, the handbook, forms and benefits, always the latest version.', 'crumbs' => [['My HR'], ['Company documents']], 'actions' => $n['all'] + $n['draft'] ? $upload.$gor.$write : '']) ?>
-<?php if ($super && !$ai[0]): ?><p class="cd-aihint small muted"><?= icon('sparkles', 'sm') ?> <span><?= e((string) $ai[1]) ?> <a href="<?= e(url('/admin/settings')) ?>">Settings</a></span></p><?php endif ?>
+<?php if ($super && !$ai[0]): ?><p class="cd-aihint small muted"><?= icon('goraiya', 'sm') ?> <span><?= e((string) $ai[1]) ?> <a href="<?= e(url('/admin/settings')) ?>">Settings</a></span></p><?php endif ?>
 <?php if ($n['all'] + $n['draft']): ?>
 <div class="card cd-filter">
   <form class="hr-toolbar mb0" method="get" action="<?= e(url('/hr/documents')) ?>">
