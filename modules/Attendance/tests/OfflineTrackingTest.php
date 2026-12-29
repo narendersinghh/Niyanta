@@ -41,7 +41,8 @@ return [
     assert_true(T::heartbeat($u, 1200, 0, date('c', time() - 300), null, 'server') !== null && ot_last($u)['is_running'], '20 minutes while the workspace did not answer: reopened and counted');
     T::stop($u);
     Settings::set('attendance.offline_minutes', '30');
-    $id2 = ot_entry($u, 3600, 3600);
+    $u = make_user('employee', 'off2b@otunit.test');
+    ot_entry($u, 3600, 3600);
     $live = time() - 3600;
     assert_true(T::heartbeat($u, 3600, 0, date('c')) === null, 'over the limit: stopped');
     $r = ot_last($u);
