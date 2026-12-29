@@ -89,14 +89,29 @@ final class DB {
     try { $r = $fn(); $pdo->commit(); return $r; }
     catch (\Throwable $e) { $pdo->rollBack(); throw $e; } }
 
-  /** Server-side pagination. Returns items, total, page, pages, per. */
+  /** Server-side pagination. Returns items, total, page, pages, per. A first page that is not full needs no count query. */
   public static function paginate(string $sql, array $p = [], int $per = 20, ?int $page = null): array {
     $page = max(1, $page ?? (int) ($_GET['page'] ?? 1));
-    $total = (int) self::value('SELECT COUNT(*) FROM ('.$sql.') t', $p);
+    $items = $page === 1 ? self::all($sql.' LIMIT '.$per.' OFFSET 0', $p) : null;
+    $total = $items !== null && count($items) < $per ? count($items) : (int) self::value(self::countSql($sql), $p);
     $pages = max(1, (int) ceil($total / $per));
     $page = min($page, $pages);
-    $items = self::all($sql.' LIMIT '.$per.' OFFSET '.(($page - 1) * $per), $p);
+    $items ??= self::all($sql.' LIMIT '.$per.' OFFSET '.(($page - 1) * $per), $p);
     return compact('items', 'total', 'page', 'pages', 'per'); }
+
+  /**
+   * SQL counting the rows of a list query: its columns and ORDER BY are dropped, so MySQL can count in an index instead of
+   * reading every row in full. Queries where that could change the count or the ? order (DISTINCT, GROUP BY, UNION, HAVING, LIMIT,
+   * aggregates or ? in the columns, ? in ORDER BY) are counted as a derived table.
+   */
+  public static function countSql(string $sql): string {
+    $safe = 'SELECT COUNT(*) FROM ('.$sql.') t';
+    /* the same text with quoted strings and everything in parentheses blanked out: what is left is the outer query */
+    $top = preg_replace_callback("/'(?:[^'\\\\]|\\\\.|'')*'/s", static fn ($m) => str_repeat('_', strlen($m[0])), $sql);
+    do { $top = preg_replace_callback('/\([^()]*\)/', static fn ($m) => str_repeat('_', strlen($m[0])), $top, -1, $n); } while ($n);
+    if (!preg_match('/^\s*SELECT\s.*?\sFROM\s/is', $top, $h) || preg_match('/["`()#]|--|\/\*|\b(DISTINCT|GROUP|UNION|HAVING|LIMIT|FOR|COUNT_|SUM_|MIN_|MAX_|AVG_|GROUP_CONCAT_)/i', $top)) { return $safe; }
+    $from = strlen($h[0]) - 5; $end = preg_match('/\sORDER\s+BY\s/i', $top, $o, PREG_OFFSET_CAPTURE) ? $o[0][1] : strlen($sql);
+    return str_contains(substr($sql, 0, $from), '?') || str_contains(substr($sql, $end), '?') ? $safe : 'SELECT COUNT(*) '.trim(substr($sql, $from, $end - $from)); }
 
   /** Build "IN (?,?,?)" placeholder list. */
   public static function in(array $vals): string { return '('.($vals ? implode(',', array_fill(0, count($vals), '?')) : 'NULL').')'; }
