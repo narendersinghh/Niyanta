@@ -40,20 +40,14 @@ a.tile:hover{transform:translateY(-2px);color:var(--text)}
 .pay-step.done{color:var(--text)}.pay-step.done i{background:var(--mint);color:#fff}
 .pay-step.on{color:var(--text);border-color:var(--primary)}.pay-step.on i{background:var(--primary);color:#fff}
 .pay-step-sep{width:28px;height:2px;border-radius:2px;background:var(--border)}.pay-step-sep.done{background:var(--mint)}
-.pay-banner{padding:0;overflow:hidden}
-.pay-banner-bg{height:72px;background:var(--g-band)}
-.pay-banner-body{display:flex;gap:1rem;align-items:flex-end;padding:0 22px 20px;margin-top:-34px;flex-wrap:wrap}
-.pay-banner-body .avatar.lg{border:4px solid var(--surface);box-shadow:var(--shadow);width:72px;height:72px}
-.pay-banner-id{flex:1;min-width:200px;padding-top:40px}
-.pay-banner-id h2{margin:0}
-.pay-current{display:flex;flex-direction:column;align-items:flex-end;border:1px solid var(--border);background:var(--surface-2);border-radius:18px;padding:12px 18px;text-align:right}
+.pay-current{margin-top:14px;display:flex;flex-direction:column;align-items:flex-end;border:1px solid var(--border);background:var(--surface-2);border-radius:18px;padding:12px 18px;text-align:right}
 .pay-current b{font-size:1.5rem;letter-spacing:-.03em;color:var(--mint-d);font-variant-numeric:tabular-nums}
 .pay-current.none b{color:var(--peach-d)}
 .pay-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--border)}
-.pay-facts>div{padding:12px 22px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.pay-facts>div{padding:12px 24px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .pay-facts>div+div{border-left:1px solid var(--border)}
 .pay-facts .xs{color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
-.pay-facts b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pay-facts b{overflow-wrap:anywhere}
 .pay-hero{padding:26px 28px}
 .pay-hero .illus{width:190px;max-width:220px;margin:-10px 0 -18px}
 .pay-hero-amt{font-size:2.6rem;font-weight:800;letter-spacing:-.04em;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -89,8 +83,8 @@ a.tile:hover{transform:translateY(-2px);color:var(--text)}
 .chip .ic{width:13px;height:13px}
 .card-head{flex-wrap:wrap}
 @media (max-width:640px){.pay-hgrid{grid-template-columns:1fr}.pay-hgrid .pay-line:nth-child(odd){border-right:0}.pay-hgrid .pay-line:nth-child(2){border-top:1px solid var(--border)}}
-@media (max-width:900px){.pay-current{align-items:flex-start;text-align:left;width:100%}.pay-review{flex-wrap:wrap}.pay-review input{width:100%}.pay-facts{grid-template-columns:1fr 1fr}.pay-facts>div:nth-child(3){border-left:0}.pay-facts>div:nth-child(n+3){border-top:1px solid var(--border)}.pay-banner-id{padding-top:0;flex-basis:100%}.pay-banner-body{align-items:flex-start}}
-@media (max-width:560px){.pay-hero{padding:20px}.pay-hero .illus{display:none}.pay-hero-amt{font-size:2rem}.pay-search{max-width:none;flex-basis:100%}.pay-toolbar select{flex:1}.tile .num.pay-num{font-size:1.2rem}.pay-net-amt{font-size:1.7rem}.pay-banner-body{padding:0 16px 16px}.pay-facts>div{padding:12px 16px}}
+@media (max-width:900px){.pay-current{align-items:flex-start;text-align:left;width:100%}.pay-review{flex-wrap:wrap}.pay-review input{width:100%}.pay-facts{grid-template-columns:1fr 1fr}.pay-facts>div:nth-child(3){border-left:0}.pay-facts>div:nth-child(n+3){border-top:1px solid var(--border)}}
+@media (max-width:560px){.pay-hero{padding:20px}.pay-hero .illus{display:none}.pay-hero-amt{font-size:2rem}.pay-search{max-width:none;flex-basis:100%}.pay-toolbar select{flex:1}.tile .num.pay-num{font-size:1.2rem}.pay-net-amt{font-size:1.7rem}.pay-facts>div{padding:12px 16px}}
 .pay-claim{min-width:220px}.pay-who>div{min-width:0}.table.t-stack .pay-who b{white-space:normal}.pay-who b{white-space:nowrap}
 /* Run flow, editable draft payslips */
 .pay-step>span{display:flex;flex-direction:column;line-height:1.2}

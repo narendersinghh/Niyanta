@@ -7,11 +7,11 @@ $crumbs = can('hr.employees.view') ? [['HR Admin'], ['Employees', '/hr/employees
 $icons = ['overview' => 'user', 'schedule' => 'clock', 'leave' => 'umbrella', 'documents' => 'shield', 'checklists' => 'clipboard'];
 ?>
 <?= partial('partials/page_head', ['title' => $self ? 'My profile' : $emp['name'], 'subtitle' => $self ? 'Your HR record, work schedule'.(feature_on('leave') ? ' and leave' : '').' in one place.' : trim(($emp['designation'] ?: 'Team member').($emp['department'] ? ' · '.$emp['department'] : '')), 'crumbs' => $crumbs, 'actions' => partial('partials/login_as', ['m' => $emp, 'from' => 'hr', 'cls' => 'ghost']).$actions]) ?>
-<div class="card hr-banner mb">
-  <div class="hr-banner-bg"></div>
-  <div class="hr-banner-body">
+<div class="card pf mb">
+  <div class="pf-cover"></div>
+  <div class="pf-main">
     <?= $self ? avatar_upload($emp['name'], $emp['avatar'], '/account/avatar') : ($manage && ($emp['role_slug'] !== 'super_admin' || user()['role_slug'] === 'super_admin') ? avatar_upload($emp['name'], $emp['avatar'], '/hr/employees/'.$id.'/photo') : avatar($emp['name'], $emp['avatar'], 'xl')) ?>
-    <div class="hr-banner-id">
+    <div class="pf-id">
       <h2><?= e($emp['name']) ?></h2>
       <div class="muted small"><?= e(trim(($emp['designation'] ?: 'Team member').($emp['department'] ? ' · '.$emp['department'] : ''))) ?></div>
       <div class="chips mt">
@@ -22,7 +22,7 @@ $icons = ['overview' => 'user', 'schedule' => 'clock', 'leave' => 'umbrella', 'd
         <?php if (!empty($prof['exit_date'])): ?><span class="pill pill-red">Exit <?= fdate($prof['exit_date']) ?></span><?php endif ?>
       </div>
     </div>
-    <div class="hr-contact">
+    <div class="hr-contact pf-acts">
       <a class="btn sm soft" href="mailto:<?= e($emp['email']) ?>"><?= icon('mail', 'sm') ?> Email</a>
       <?php if ($emp['phone']): ?><a class="btn sm ghost" href="tel:<?= e(preg_replace('/[^\d+]/', '', $emp['phone'])) ?>" title="<?= e($emp['phone']) ?>"><?= icon('phone', 'sm') ?> Call</a><?php endif ?><?php if ($wa = wa_number($emp)): ?><a class="btn sm ghost" href="<?= e(wa_link($wa)) ?>" target="_blank" rel="noopener" title="<?= e($wa) ?>"><?= icon('whatsapp', 'sm') ?> WhatsApp</a><?php endif ?>
     </div>

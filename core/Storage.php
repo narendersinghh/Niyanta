@@ -20,21 +20,22 @@ final class Storage {
     $rel = str_replace(['..', '\\', "\0"], '', $rel);
     return self::root().'/'.ltrim($rel, '/'); }
 
-  /**
-   * Re-encode a raster image with GD when available (strips embedded scripts, EXIF and polyglot payloads) and cap its longer
-   * side at $max pixels. Returns false when GD is missing or the file is not a decodable image. Animated GIFs lose animation.
-   */
   /** Profile photo or logo: image only, 2 MB max, re-encoded to 512px (drops metadata and anything hidden in the file). Returns the stored path. */
   public static function avatar(array $file): string {
     $s = self::store($file, 'avatars', self::IMAGES, 2 * 1048576);
     self::reencodeImage(self::path($s['path']), 512);
     return $s['path']; }
 
+  /**
+   * Re-encode a raster image with GD when available (strips embedded scripts, EXIF and polyglot payloads) and cap its longer
+   * side at $max pixels. Returns false when GD is missing or the file is not a decodable image. Animated GIFs lose animation.
+   */
   public static function reencodeImage(string $path, int $max = 1024, int $quality = 85): bool {
     if (!function_exists('imagecreatefromstring')) { return false; }
     $raw = @file_get_contents($path);
     $img = $raw !== false && $raw !== '' ? @imagecreatefromstring($raw) : false;
     if (!$img) { return false; }
+    $img = self::upright($img, $raw);
     $w = imagesx($img); $h = imagesy($img);
     $scale = min(1, $max / max(1, max($w, $h)));
     $nw = max(1, (int) round($w * $scale)); $nh = max(1, (int) round($h * $scale));
@@ -48,6 +49,15 @@ final class Storage {
     if ($ok && is_file($tmp) && filesize($tmp) > 0) { return rename($tmp, $path); }
     @unlink($tmp);
     return false; }
+
+  /** Phones save photos lying on their side with a note how to turn them (EXIF orientation); the note is dropped on saving, so the picture itself is turned. */
+  private static function upright(\GdImage $img, string $raw): \GdImage {
+    if (!function_exists('exif_read_data') || !str_starts_with($raw, "\xFF\xD8")) { return $img; }
+    $h = fopen('php://memory', 'r+b'); fwrite($h, $raw); rewind($h);
+    $o = (int) ((@exif_read_data($h) ?: [])['Orientation'] ?? 1); fclose($h);
+    if (in_array($o, [2, 4, 5, 7], true)) { imageflip($img, $o === 4 ? IMG_FLIP_VERTICAL : IMG_FLIP_HORIZONTAL); }
+    $deg = [3 => 180, 5 => 90, 6 => 270, 7 => 270, 8 => 90][$o] ?? 0;
+    return $deg ? (imagerotate($img, $deg, 0) ?: $img) : $img; }
 
   /** Validate & move an uploaded file. Returns [rel_path, original_name, mime, size]. */
   public static function store(array $file, string $dir, array $allowed = self::DOCS, ?int $maxBytes = null): array {

@@ -25,15 +25,15 @@ $moreMenu = Ui::more([
 ?>
 <div class="crm">
 <div class="crumbs"><a href="<?= e(url('/clients')) ?>">Clients</a><span>/</span><span><?= e($label) ?></span></div>
-<section class="card crm-prof">
-  <div class="crm-prof-cover"></div>
-  <div class="crm-prof-main">
-    <?= $manage ? avatar_upload($label, $c['logo'] ?? null, '/clients/'.$cid.'/logo') : avatar($label, $c['logo'] ?? null, 'xl') ?>
-    <div class="crm-prof-id">
+<section class="card crm-prof pf">
+  <div class="pf-cover"></div>
+  <div class="pf-main">
+    <?= $manage ? avatar_upload($label, $c['logo'] ?? null, '/clients/'.$cid.'/logo', 'xl logo') : avatar($label, $c['logo'] ?? null, 'xl logo') ?>
+    <div class="crm-prof-id pf-id">
       <div class="flex wrap"><h1><?= e($label) ?></h1><?= Ui::status($c, $manage, $open) ?></div>
       <div class="crm-sub"><?= e(implode(' · ', array_filter([$c['company'] ? $c['name'] : null, $c['industry'], $place ?: null, $c['source'] ? 'via '.$c['source'] : null])) ?: 'No details yet') ?></div>
     </div>
-    <div class="crm-prof-acts">
+    <div class="pf-acts">
       <?php if ($manage): ?><a class="btn ghost" href="<?= e(url($base.'/edit')) ?>"><?= icon('edit', 'sm') ?> Edit</a><?php endif ?>
       <?= $moreMenu ?>
       <?php if ($manage && class_exists(\Modules\Meetings\Services\Ui::class)): ?><?= \Modules\Meetings\Services\Ui::newButton(['client_id' => $cid], 'btn soft') ?><?php endif ?>
@@ -60,7 +60,7 @@ $moreMenu = Ui::more([
     <div class="crm-metric"><span>Documents</span><b><?= count($docs) ?></b></div>
     <?php endif ?>
     <?php if ($qv && !$fin): ?><div class="crm-metric"><span>Open quotations</span><b><?= count($openQuotes) ?></b></div><?php endif ?>
-    <div class="crm-metric"><span>Follow-ups</span><b class="<?= $openFu ? '' : 'muted' ?>"><?= $openFu ?></b><small>open</small></div>
+    <div class="crm-metric"><span>Open follow-ups</span><b class="<?= $openFu ? '' : 'muted' ?>"><?= $openFu ?></b></div>
     <div class="crm-metric"><span>Client since</span><b><?= e(fdate($c['created_at'], 'M Y')) ?></b></div>
   </div>
 </section>

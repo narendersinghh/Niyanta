@@ -1,13 +1,12 @@
 <?php $hrProfile = profile_url() !== '/account'; ?>
 <?= partial('partials/page_head', ['title' => 'My profile', 'subtitle' => 'Your sign-in details, password and appearance.', 'crumbs' => [['My profile']]]) ?>
 <?php if ($hrProfile): ?><nav class="tabs mb hr-tabs" aria-label="Profile sections"><a href="<?= e(url(profile_url())) ?>"><?= icon('user', 'sm') ?> HR profile</a><a class="active" href="<?= e(url('/account')) ?>" aria-current="page"><?= icon('lock', 'sm') ?> Account &amp; security</a></nav><?php endif ?>
-<section class="card profile-banner mb">
-  <div class="profile-banner-bg"></div>
-  <div class="profile-banner-body">
-    <?= avatar($u['name'], $u['avatar'], 'xl') ?>
-    <div class="grow"><h2 class="mb0"><?= e($u['name']) ?></h2><div class="muted"><?= e($u['designation'] ?: $u['role_name']) ?><?= $u['department'] ? ' · '.e($u['department']) : '' ?></div>
+<section class="card pf mb">
+  <div class="pf-cover"></div>
+  <div class="pf-main">
+    <?= avatar_upload($u['name'], $u['avatar'], '/account/avatar') ?>
+    <div class="pf-id"><h2 class="mb0"><?= e($u['name']) ?></h2><div class="muted"><?= e($u['designation'] ?: $u['role_name']) ?><?= $u['department'] ? ' · '.e($u['department']) : '' ?></div>
       <div class="chips mt"><span class="chip"><?= icon('mail', 'sm') ?> <?= e($u['email']) ?></span><?php if ($u['phone']): ?><span class="chip"><?= icon('phone', 'sm') ?> <?= e($u['phone']) ?></span><?php endif ?><span class="chip"><?= icon('shield', 'sm') ?> <?= e($u['role_name']) ?></span></div></div>
-    <form method="post" action="<?= e(url('/account/avatar')) ?>" enctype="multipart/form-data" class="avatar-upload"><?= csrf_field() ?><label class="btn ghost sm"><?= icon('camera', 'sm') ?> Change photo<input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required data-autosubmit hidden></label></form>
   </div>
 </section>
 <div class="grid g-side">

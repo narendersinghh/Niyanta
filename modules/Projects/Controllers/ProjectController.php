@@ -7,7 +7,7 @@ use Modules\Projects\Services\{ProjectAccess as PA, ProjectBrief, ProjectService
 final class ProjectController extends Controller {
   /** Load a project the current user may see, or 404 (never reveal projects outside scope). */
   private function visible(int $id): array {
-    $p = DB::first('SELECT p.*, c.name AS client_name, c.company AS client_company, c.status AS client_status, m.name AS manager_name, m.avatar AS manager_avatar FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE p.id=?', [$id]);
+    $p = DB::first('SELECT p.*, c.name AS client_name, c.company AS client_company, c.logo AS client_logo, c.status AS client_status, m.name AS manager_name, m.avatar AS manager_avatar FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE p.id=?', [$id]);
     if (!$p || !PA::canSee($this->user(), $id)) { $this->abort(404, 'Project not found.'); }
     return $p; }
 

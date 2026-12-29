@@ -4,6 +4,16 @@ use Modules\Attendance\Services\TimeService;
 
 /** Regressions from production logs: unsigned arithmetic in the timer SQL, the default mail sender from cron. */
 return [
+  'a phone photo stored on its side is turned upright, the turn note is gone' => function () {
+    if (!function_exists('exif_read_data')) { return; }
+    $im = imagecreatetruecolor(120, 80); imagefill($im, 0, 0, imagecolorallocate($im, 0, 0, 255)); imagefilledrectangle($im, 0, 40, 30, 79, imagecolorallocate($im, 255, 0, 0));
+    ob_start(); imagejpeg($im, null, 95); $raw = (string) ob_get_clean();
+    $tiff = "II*\0".pack('V', 8).pack('v', 1).pack('vvVvv', 0x0112, 3, 1, 6, 0).pack('V', 0); $app = "Exif\0\0".$tiff; /* 6: turn a quarter to the right */
+    $f = sys_get_temp_dir().'/ny-exif-'.bin2hex(random_bytes(4)).'.jpg'; file_put_contents($f, "\xFF\xD8\xFF\xE1".pack('n', strlen($app) + 2).$app.substr($raw, 2));
+    assert_eq(6, (int) (exif_read_data($f)['Orientation'] ?? 0), 'the sample carries the note');
+    assert_true(\Core\Storage::reencodeImage($f, 512)); $o = imagecreatefromjpeg($f); $c = imagecolorsforindex($o, imagecolorat($o, 10, 10));
+    assert_eq([80, 120], [imagesx($o), imagesy($o)]); assert_true($c['red'] > 200 && $c['blue'] < 80, 'the bottom left corner is now top left');
+    assert_true(!isset((@exif_read_data($f) ?: [])['Orientation'])); unlink($f); },
   'timer seconds: discarded idle larger than the elapsed time never breaks a query (BIGINT UNSIGNED out of range)' => function () {
     $u = make_user('employee', 'robust@unit.test', ['name' => 'Zz Robust']);
     DB::insert('time_entries', ['user_id' => $u, 'started_at' => date('Y-m-d H:i:s', time() - 60), 'last_heartbeat_at' => date('Y-m-d H:i:s'), 'is_running' => 1, 'discarded_seconds' => 600, 'source' => 'agent', 'status' => 'draft', 'created_at' => date('Y-m-d H:i:s')]);

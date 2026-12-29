@@ -25,7 +25,7 @@ $vars = get_defined_vars();
 <div class="pj">
 <header class="phead ac-<?= e($pr['color']) ?>">
   <div class="phead-main">
-    <span class="phead-ic" aria-hidden="true"><?= e($initials) ?></span>
+    <span class="phead-ic<?= !empty($pr['client_logo']) ? ' is-logo' : '' ?>" aria-hidden="true"><?php if (!empty($pr['client_logo'])): ?><img src="<?= e(url('avatar/'.basename($pr['client_logo']))) ?>" alt="" decoding="async"><?php else: ?><?= e($initials) ?><?php endif ?></span>
     <div class="grow">
       <nav class="crumbs" aria-label="Breadcrumb"><span>Work</span><span>/</span><a href="<?= e(url('/projects')) ?>">Projects</a><span>/</span><span><?= e(str_limit($pr['name'], 40)) ?></span></nav>
       <h1><?= e($pr['name']) ?></h1>
