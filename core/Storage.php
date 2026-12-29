@@ -12,6 +12,9 @@ final class Storage {
   /** Never stored whatever a caller allows: anything a web server or browser could execute or render as a page. */
   public const DENIED = ['php', 'php3', 'php4', 'php5', 'php7', 'php8', 'phtml', 'phar', 'phps', 'pht', 'inc', 'cgi', 'pl', 'py', 'sh', 'bash', 'exe', 'bat', 'cmd', 'com', 'msi', 'scr', 'js', 'mjs', 'html', 'htm', 'xhtml', 'shtml', 'svg', 'svgz', 'xml', 'xsl', 'swf', 'jar', 'htaccess', 'ini'];
 
+  /** Decoding takes 4 bytes per pixel outside PHP's memory limit: a small file can hold a picture that uses up the server's memory. */
+  private const MAX_PIXELS = 50000000;
+
   public static function root(): string { return NY_ROOT.'/storage/uploads'; }
   public static function path(string $rel): string {
     $rel = str_replace(['..', '\\', "\0"], '', $rel);
@@ -55,7 +58,10 @@ final class Storage {
     if (!in_array($ext, $allowed, true) || in_array($ext, self::DENIED, true)) { throw new ValidationException(['file' => 'File type not allowed. Allowed: '.implode(', ', array_diff($allowed, self::DENIED))]); }
     $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) ?: 'application/octet-stream';
     if (isset(self::MIMES[$ext]) && !in_array($mime, self::MIMES[$ext], true)) { throw new ValidationException(['file' => 'File content does not match its extension.']); }
-    if (in_array($ext, self::IMAGES, true) && !@getimagesize($file['tmp_name'])) { throw new ValidationException(['file' => 'The image could not be read.']); }
+    if (in_array($ext, self::IMAGES, true)) {
+      $i = @getimagesize($file['tmp_name']);
+      if (!$i) { throw new ValidationException(['file' => 'The image could not be read.']); }
+      if ($i[0] * $i[1] > self::MAX_PIXELS) { throw new ValidationException(['file' => 'The image is too large (max '.(self::MAX_PIXELS / 1000000).' megapixels). Make it smaller and try again.']); } }
     if (in_array($mime, ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'application/x-httpd-php', 'text/x-php', 'application/x-sh', 'text/x-shellscript'], true) || ($ext === 'txt' || $ext === 'csv') && preg_match('/<\?php|<script\b|<html\b/i', (string) file_get_contents($file['tmp_name'], false, null, 0, 65536))) { throw new ValidationException(['file' => 'This file looks like a script or web page and cannot be uploaded.']); }
     $dir = trim(preg_replace('/[^a-z0-9_\/-]/i', '', $dir), '/').'/'.date('Y/m');
     $abs = self::root().'/'.$dir;

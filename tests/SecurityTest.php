@@ -129,6 +129,9 @@ return [
     assert_true(Storage::reencodeImage($abs, 300), 'reencode');
     [$w, $h] = getimagesize($abs); assert_eq(300, $w); assert_eq(200, $h);
     assert_throws(ValidationException::class, fn () => Storage::store(sec_upload('big.pdf', str_repeat('x', 2048)), 'tests', Storage::DOCS, 1024), 'size limit');
+    $huge = sec_png(); $huge = substr_replace($huge, pack('NN', 16000, 16000), 16, 8);
+    $why = ''; try { Storage::store(sec_upload('huge.png', $huge), 'tests', Storage::IMAGES); } catch (ValidationException $e) { $why = implode(' ', $e->errors); }
+    assert_true(str_contains($why, 'megapixels'), 'a small file with a huge picture is refused: '.$why);
     assert_eq(Storage::root().'/evil', Storage::path('../../evil')); },
   'open redirects: login next= must be a local path; back() ignores foreign referers' => function () {
     foreach (['//evil.example', 'https://evil.example/x', '\\\\evil.example', 'javascript:alert(1)'] as $bad) {
