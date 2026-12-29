@@ -160,7 +160,7 @@ $more = ($canManage ? '<button type="button" data-modal="task-edit">'.icon('edit
   <div class="modal-head"><h3 id="task-edit-title">Edit task</h3><button type="button" class="btn icon sm ghost" data-close aria-label="Close"><?= icon('x', 'sm') ?></button></div>
   <form class="modal-body form td-form tk-form" method="post" action="<?= e(url('/tasks/'.$id)) ?>"><?= csrf_field() ?>
     <?= partial('partials/task_fields', ['p' => 'te', 'v' => ['estimated_hours' => $t['estimated_hours'] === null ? '' : (float) $t['estimated_hours']] + $t, 'f' => static fn (string $k) => error_for($k), 'projectName' => $t['project_name'], 'pid' => (int) $t['project_id'],
-      'people' => $assignees, 'unassigned' => true, 'milestones' => $milestoneOpts, 'repeat' => 'fixed', 'repeatText' => $routine ? 'Part of a routine: '.$routine : 'Once', 'descMax' => 20000]) ?>
+      'people' => $assignees + ($t['assignee'] ? [(int) $t['assignee_id'] => $t['assignee'].' (no longer on the team)'] : []), 'unassigned' => true, 'milestones' => $milestoneOpts, 'repeat' => 'fixed', 'repeatText' => $routine ? 'Part of a routine: '.$routine : 'Once', 'descMax' => 20000]) ?>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary"><?= icon('check', 'sm') ?> Save task</button></div>
   </form>
 </dialog>

@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Admin\Controllers;
-use Core\{Audit, Controller, DB, Response};
+use Core\{Audit, Controller, DB, Response, Validator};
 
 /** Audit log viewer with filters, pagination and CSV export (capped at 10,000 rows). */
 final class AuditController extends Controller {
@@ -14,7 +14,7 @@ final class AuditController extends Controller {
     if ($f['action'] !== '') { $w[] = 'a.action LIKE ?'; $p[] = addcslashes($f['action'], '%_\\').'%'; }
     if ($f['entity'] !== '') { $w[] = 'a.entity_type=?'; $p[] = $f['entity']; }
     foreach (['from' => '>=', 'to' => '<='] as $k => $op) {
-      if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $f[$k]) || !strtotime($f[$k])) { $f[$k] = ''; continue; }
+      if (!Validator::isDate($f[$k])) { $f[$k] = ''; continue; }
       $w[] = "a.created_at $op ?"; $p[] = $f[$k].($k === 'from' ? ' 00:00:00' : ' 23:59:59'); }
     return [$f, 'SELECT a.*, u.name AS user_name, u.email AS user_email FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id WHERE '.implode(' AND ', $w).' ORDER BY a.id DESC', $p]; }
 

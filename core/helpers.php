@@ -1,7 +1,7 @@
 <?php
 use Core\{Auth, Csrf, Gate, Request, Session, Settings, View};
 
-function e(mixed $v): string { return htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
+function e(mixed $v): string { return htmlspecialchars(is_array($v) ? '' : (string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 function url(string $path = '/'): string { return Request::base().'/'.ltrim($path, '/'); }
 /** A redirect target from user input that stays on this site: one leading slash, no scheme or host, no backslash, whitespace or control characters (browsers drop tabs and newlines, so "/\t/evil.example" would become "//evil.example"). Else $fallback. */
 function local_path(mixed $p, string $fallback = '/'): string { return is_string($p) && preg_match('#^/(?![/\\\\])[^\\\\\s\x00-\x1f\x7f]*$#', $p) && strlen($p) <= 2000 ? $p : $fallback; }
@@ -26,7 +26,7 @@ function errors(): array { return Session::getFlash('errors', []); }
 function error_for(string $k): string { $e = errors()[$k] ?? null; return $e ? '<div class="field-error">'.e($e).'</div>' : ''; }
 function flash(string $msg, string $type = 'success'): void { Session::flash('toast', ['type' => $type, 'msg' => $msg]); }
 function partial(string $name, array $data = []): string { return View::partial($name, $data); }
-function selected(mixed $a, mixed $b): string { return (string) $a === (string) $b ? ' selected' : ''; }
+function selected(mixed $a, mixed $b): string { return !is_array($a) && !is_array($b) && (string) $a === (string) $b ? ' selected' : ''; }
 function checked(mixed $v): string { return $v ? ' checked' : ''; }
 
 /** Inline SVG icon from the sprite. */

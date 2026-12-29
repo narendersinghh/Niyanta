@@ -10,6 +10,8 @@ if(!r.ok){throw Object.assign(new Error(j.error||("Request failed: HTTP "+r.stat
 /* shared GET for polls: callers on one page share the request in flight and an answer younger than age ms */
 poll(p,age=15e3){const c=N._pc||(N._pc={}),x=c[p];if(x&&(x.w||Date.now()-x.t<age))return x.w||Promise.resolve(x.j);const e=c[p]={t:0};e.w=N.req(p).then(j=>{e.t=Date.now();e.j=j;e.w=null;return j},er=>{delete c[p];throw er});return e.w},
 toast(m,t="ok"){const w=$("[data-toasts]");if(!w)return;const el=d.createElement("div");el.className="toast"+(t==="error"||t==="info"?" "+t:"");el.innerHTML='<span class="t-ic">'+(t==="error"?"!":t==="info"?"i":"✓")+"</span>";el.append(m);w.append(el);setTimeout(()=>el.remove(),4500)},
+/* the clipboard API exists on https only: a workspace on plain http copies the old way (inside the open dialog, the rest of the page is inert) */
+async copy(t){try{return await navigator.clipboard.writeText(t)}catch(e){const a=d.activeElement,x=d.createElement("textarea");x.value=t;x.style.cssText="position:fixed;top:0;opacity:0";(a?.closest("dialog[open]")||d.body).append(x);x.select();const ok=d.execCommand("copy");x.remove();a?.focus?.();if(!ok)throw e}},
 esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))},
 fmtMoney(v){return(Number(v)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}};
 /* report JavaScript errors to Audit log > Error logs (max 5 per page) */
@@ -56,8 +58,10 @@ tInit(d);new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes
 /* toasts auto-hide */
 $$(".toast").forEach(t=>setTimeout(()=>t.remove(),5000));
 /* confirm forms & buttons */
-d.addEventListener("submit",e=>{const f=e.target;if(f.dataset.confirm&&!confirm(f.dataset.confirm)){e.preventDefault();return}
-const b=f.querySelector("[type=submit]");if(b&&!f.dataset.noLock){setTimeout(()=>{b.disabled=true},0);setTimeout(()=>{b.disabled=false},8000)}},true);
+/* a form that is on its way cannot be sent twice (double click, Enter twice); scripts that send a form themselves (preventDefault) guard it on their own */
+let sent=[];const unlock=f=>{sent=sent.filter(x=>x!==f);delete f._sent;(f._off||[]).forEach(b=>b.disabled=false);f._off=null};addEventListener("pageshow",()=>sent.forEach(unlock));
+d.addEventListener("submit",e=>{const f=e.target;if(f._sent){e.preventDefault();e.stopImmediatePropagation();return}if(f.dataset.confirm&&!confirm(f.dataset.confirm)){e.preventDefault();return}
+if((e.submitter?.getAttribute("formmethod")||f.getAttribute("method")||"get").toLowerCase()!=="post")return;setTimeout(()=>{if(e.defaultPrevented||f.dataset.noLock!==undefined)return;f._sent=1;sent.push(f);f._off=[...f.elements].filter(b=>b.type==="submit"&&!b.disabled);f._off.forEach(b=>b.disabled=true);setTimeout(()=>unlock(f),8000)},0)},true);
 d.addEventListener("click",e=>{const a=e.target.closest("[data-confirm]:not(form)");if(a&&!confirm(a.dataset.confirm)){e.preventDefault();e.stopPropagation()}},true);
 /* modals: <button data-modal="id">, <dialog id class="modal"> with [data-close] */
 d.addEventListener("click",e=>{const o=e.target.closest("[data-modal]");if(o){e.preventDefault();const m=d.getElementById(o.dataset.modal);if(m){m.showModal();const f=m.querySelector("[autofocus],input:not([type=hidden]),select,textarea");f&&f.focus()}}
@@ -98,7 +102,7 @@ const ck=f=>$$('input[name="ids[]"][form="'+f+'"]'),cku=f=>{const n=ck(f).filter
 d.addEventListener("change",e=>{const a=e.target.closest("[data-check-all]");if(a){ck(a.dataset.checkAll).forEach(x=>x.checked=a.checked);cku(a.dataset.checkAll)}else if(e.target.matches('input[name="ids[]"][form]'))cku(e.target.getAttribute("form"))});
 $$("[data-check-all]").forEach(a=>cku(a.dataset.checkAll));
 /* copy to clipboard */
-d.addEventListener("click",e=>{const c=e.target.closest("[data-copy]");if(!c)return;e.preventDefault();navigator.clipboard.writeText(c.dataset.copy).then(()=>N.toast("Copied to clipboard"))});
+d.addEventListener("click",e=>{const c=e.target.closest("[data-copy]");if(!c)return;e.preventDefault();N.copy(c.dataset.copy).then(()=>N.toast("Copied to clipboard"),()=>N.toast("The browser did not allow copying.","error"))});
 /* notifications dropdown */
 const nd=$("[data-notif]");if(nd){const bn=$("[data-notif-n]",nd);let at=Date.now();const load=async()=>{at=Date.now();try{const j=await N.req("notifications/feed"),l=$("[data-notif-list]",nd);
 l.innerHTML=j.items.length?j.items.map(n=>`<a class="notif ${n.read_at?"":"unread"}" href="${N.esc(n.url||N.url("notifications"))}" data-nid="${n.id}"><span class="notif-ic">${n.ic}</span><span class="grow"><span class="notif-t">${N.esc(n.title)}</span>${n.body?`<span class="notif-b">${N.esc(n.body)}</span>`:""}<span class="notif-b">${N.esc(n.ago)}</span></span>${n.read_at?"":'<i class="notif-dot" role="img" aria-label="Unread"></i>'}</a>`).join("")+(j.unread?'<button type="button" class="btn sm ghost mt" data-read-all>Mark all as read</button>':""):'<div class="muted small center" style="padding:16px">You are all caught up ✨</div>';
@@ -136,11 +140,11 @@ const run=()=>{if(!seen(g)){if(plan){clear();plan=null;w=-1}return}const v=all()
 run();const ro=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(run)});ro.observe(g);all().forEach(x=>ro.observe(x));addEventListener("beforeprint",clear);addEventListener("afterprint",()=>{w=-1;run()})});
 /* line items calculator: table[data-line-items] with template row; inputs name="items[i][field]" */
 $$("[data-line-items]").forEach(tb=>{const body=$("tbody",tb),tpl=$("template",tb.parentElement)||$("template",tb),form=tb.closest("form");let idx=body.children.length;
-const calc=()=>{let sub=0,tax=0;$$("tr",body).forEach(r=>{const q=+($("[data-f=quantity]",r)?.value||0),p=+($("[data-f=unit_price]",r)?.value||0),t=+($("[data-f=tax_rate]",r)?.value||0),a=q*p;sub+=a;tax+=a*t/100;const o=$("[data-f=amount]",r);if(o)o.textContent=N.fmtMoney(a)});
-const disc=+(form.querySelector("[name=discount]")?.value||0),set=(k,v)=>{const el=form.querySelector(`[data-total=${k}]`);if(el)el.textContent=N.fmtMoney(v)};set("subtotal",sub);set("tax",tax);set("discount",disc);set("total",Math.max(0,sub+tax-disc))};
+const calc=()=>{let sub=0,tax=0;$$("tr",body).forEach(r=>{const q=+($("[data-f=quantity]",r)?.value||0),p=+($("[data-f=unit_price]",r)?.value||0),t=+($("[data-f=tax_rate]",r)?.value||0),a=Math.round(q*p*100+1e-6)/100;sub+=a;tax+=a*t/100;const o=$("[data-f=amount]",r);if(o)o.textContent=N.fmtMoney(a)});
+const disc=Math.min(Math.max(0,+(form.querySelector("[name=discount]")?.value||0)),sub+tax),set=(k,v)=>{const el=form.querySelector(`[data-total=${k}]`);if(el)el.textContent=N.fmtMoney(v)};set("subtotal",sub);set("tax",tax);set("discount",disc);set("total",Math.max(0,sub+tax-disc))};
 const add=()=>{const h=tpl.innerHTML.replace(/__i__/g,idx++);body.insertAdjacentHTML("beforeend",h);calc()};
 form.addEventListener("input",calc);form.addEventListener("click",e=>{if(e.target.closest("[data-add-line]")){e.preventDefault();add()}const rm=e.target.closest("[data-remove-line]");if(rm){e.preventDefault();if(body.children.length>1){rm.closest("tr").remove();calc()}}});
 if(!body.children.length)add();calc()});
 /* simple fetch-forms: form[data-ajax] posts and shows toast, optional data-reload */
-d.addEventListener("submit",async e=>{const f=e.target;if(!f.matches("form[data-ajax]"))return;e.preventDefault();const b=f.querySelector("[type=submit]");try{const j=await N.req(f.action,{body:new FormData(f)});N.toast(j.message||"Saved",j.already?"info":"ok");if(f.dataset.reload!==undefined)location.reload();f.dispatchEvent(new CustomEvent("ajax:done",{detail:j,bubbles:true}))}catch(err){N.toast(err.message,"error")}finally{if(b)b.disabled=false}});
+d.addEventListener("submit",async e=>{const f=e.target;if(e.defaultPrevented||!f.matches("form[data-ajax]"))return;e.preventDefault();const b=e.submitter;if(b)b.disabled=true;try{const j=await N.req(f.action,{body:new FormData(f)});N.toast(j.message||"Saved",j.already?"info":"ok");if(f.dataset.reload!==undefined)location.reload();f.dispatchEvent(new CustomEvent("ajax:done",{detail:j,bubbles:true}))}catch(err){N.toast(err.message,"error")}finally{if(b)b.disabled=false}});
 })();

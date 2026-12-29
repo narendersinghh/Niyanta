@@ -23,7 +23,7 @@ final class UserController extends Controller {
   public function edit(int $id): Response {
     $u = $this->findOr404('users', $id);
     $this->guardTarget($u);
-    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'has' => [(int) $u['role_id'], ...array_keys(Gate::extraRoles($id))], 'locked' => $this->lockedRoles($u), 'hrLinks' => $this->hrLinks($id)] + $this->lookups()); }
+    return $this->view('admin::users/form', ['title' => 'Edit '.$u['name'], 'u' => $u, 'styles' => ['css/admin.css'], 'scripts' => ['js/admin.js'], 'has' => [(int) $u['role_id'], ...array_keys(Gate::extraRoles($id))], 'locked' => $this->lockedRoles($u), 'hrLinks' => $this->hrLinks($id)] + $this->lookups((int) $u['manager_id'])); }
 
   /** Account | HR profile | Work & pay tab bar: only the pages the viewer can open. */
   private function hrLinks(int $id): array {
@@ -33,9 +33,10 @@ final class UserController extends Controller {
     if ($this->can('hr.employees.view')) { $l['view'] = '/hr/employees/'.$id; }
     return $l; }
 
-  private function lookups(): array {
+  /** $manager: the current reporting manager stays selectable after leaving (saving must not clear it). */
+  private function lookups(?int $manager = null): array {
     $roles = Auth::isSuperAdmin() ? DB::pairs('SELECT id, name FROM roles ORDER BY id') : array_filter(DB::pairs('SELECT id, name FROM roles ORDER BY id'), static fn ($id) => !Gate::roleAbove((int) $id), ARRAY_FILTER_USE_KEY);
-    return ['roles' => $roles, 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' ORDER BY name")]; }
+    return ['roles' => $roles, 'managers' => DB::pairs("SELECT id, name FROM users WHERE status='active' OR id=? ORDER BY name", [(int) $manager])]; }
 
   /** Roles this person has that give more access than the signed-in user has: id => name. They stay as they are, and so do the email and password. */
   private function lockedRoles(array $u): array {

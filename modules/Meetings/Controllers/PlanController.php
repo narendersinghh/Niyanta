@@ -63,7 +63,8 @@ final class PlanController extends Controller {
 
   public function cancel(int $id): Response {
     $a = $this->editable($id);
-    $restore = $a['meeting_status'] === 'cancelled';
+    $was = $a['meeting_status'] === 'cancelled'; $do = $this->request->str('do'); $restore = $do !== '' ? $do === 'restore' : $was;
+    if ($restore !== $was) { $this->flash($was ? 'This meeting is already cancelled.' : 'This meeting is already planned.', 'info'); return $this->redirect('/meetings/event/'.$id); } /* sent twice, or changed by someone else meanwhile */
     Schedule::cancel($id, mb_substr($this->request->str('note'), 0, 500), $this->user(), $restore);
     $this->saved($id, $restore ? 'Meeting is back on. Attendees were told.' : 'Meeting cancelled. Attendees were told.');
     return $this->redirect('/meetings/event/'.$id); }

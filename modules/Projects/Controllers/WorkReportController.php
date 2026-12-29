@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Projects\Controllers;
-use Core\{Audit, Controller, DB, Notify, Response, ValidationException};
+use Core\{Audit, Controller, DB, Notify, Response, ValidationException, Validator};
 use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS};
 
 /**
@@ -78,7 +78,7 @@ final class WorkReportController extends Controller {
   public function hours(): Response {
     $type = $this->request->str('type') === 'weekly' ? 'weekly' : 'daily';
     $start = $this->request->str('start');
-    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start) || !strtotime($start)) { return $this->json(['error' => 'Invalid date'], 422); }
+    if (!Validator::isDate($start)) { return $this->json(['error' => 'Invalid date'], 422); }
     [$s, $e] = $this->period($type, $start);
     return $this->json(['start' => $s, 'end' => $e, 'label' => fdate($s).($s !== $e ? ' – '.fdate($e) : ''), 'hours' => PS::on('time') ? round(PS::userSeconds($this->uid(), $s, $e) / 3600, 2) : null]); }
 

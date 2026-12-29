@@ -26,9 +26,8 @@ final class ProjectBrief {
     $cur = DB::first('SELECT body_html FROM project_briefs WHERE project_id=?', [$pid]);
     if ($cur && $cur['body_html'] === $clean) { return ['changed' => false, 'version' => self::get($pid)['version'] ?? null, 'html' => $clean]; }
     $now = date('Y-m-d H:i:s');
-    $rev = DB::transaction(static function () use ($pid, $clean, $uid, $action, $from, $now, $cur): int {
-      if ($cur) { DB::update('project_briefs', ['body_html' => $clean, 'updated_by' => $uid, 'updated_at' => $now], 'project_id=?', [$pid]); }
-      else { DB::insert('project_briefs', ['project_id' => $pid, 'body_html' => $clean, 'updated_by' => $uid, 'updated_at' => $now]); }
+    $rev = DB::transaction(static function () use ($pid, $clean, $uid, $action, $from, $now): int {
+      DB::query('INSERT INTO project_briefs (project_id, body_html, updated_by, updated_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE body_html=VALUES(body_html), updated_by=VALUES(updated_by), updated_at=VALUES(updated_at)', [$pid, $clean, $uid, $now]);
       $rev = DB::insert('project_brief_revisions', ['project_id' => $pid, 'body_html' => $clean, 'user_id' => $uid, 'action' => $action, 'restored_from' => $from, 'created_at' => $now]);
       $keep = DB::column('SELECT id FROM project_brief_revisions WHERE project_id=? ORDER BY id DESC LIMIT '.self::KEEP, [$pid]);
       DB::query('DELETE FROM project_brief_revisions WHERE project_id=? AND id NOT IN '.DB::in($keep), [$pid, ...$keep]);

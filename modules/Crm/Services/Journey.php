@@ -24,7 +24,7 @@ final class Journey {
   /** Add ($activityId null) or edit a client's journey entry from data() as $uid. Audited. Returns the entry id. */
   public static function save(int $clientId, ?int $activityId, array $d, int $uid): int {
     if ($activityId) {
-      if (!$d['follow_up_at']) { $d['follow_up_done'] = 0; }
+      if ($d['follow_up_at'] !== DB::value('SELECT follow_up_at FROM client_activities WHERE id=?', [$activityId])) { $d['follow_up_done'] = 0; } /* a new follow-up date is open again */
       DB::update('client_activities', $d, 'id=? AND client_id=?', [$activityId, $clientId]); }
     else { $activityId = DB::insert('client_activities', $d + ['client_id' => $clientId, 'user_id' => $uid, 'created_at' => date('Y-m-d H:i:s')]); }
     Audit::log('crm.activity.save', 'client', $clientId, ['activity_id' => $activityId, 'type' => $d['type'], 'project_id' => $d['project_id']]);
@@ -32,7 +32,7 @@ final class Journey {
 
   /** Journey tab data of a client: counts per type and project (one GROUP BY), the filtered page and, in the "All" view, entries grouped by project. */
   public static function clientData(int $clientId, array $projects, bool $projOn, Request $r): array {
-    $jp = max(1, $r->int('jp', 1));
+    $jp = min(100000, max(1, $r->int('jp', 1)));
     $jt = $r->str('jt'); $jt = isset(JourneyController::TYPES[$jt]) ? $jt : '';
     $jpr = $r->str('jpr');
     $counts = DB::all('SELECT type, '.($projOn ? 'project_id' : 'NULL AS project_id').', COUNT(*) AS n FROM client_activities WHERE client_id=? GROUP BY type'.($projOn ? ', project_id' : ''), [$clientId]);

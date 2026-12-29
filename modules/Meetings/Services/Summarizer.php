@@ -21,6 +21,8 @@ final class Summarizer {
   /** Tests: fn(url, headers, body, timeout): ['code','json','raw'] replaces the HTTP transport of the provider. */
   public static ?\Closure $transport = null;
 
+  private const BUDGET = 'This month\'s AI budget has been used up. The summary will be retried after the budget resets, or an administrator can raise it.';
+
   /** AI summaries possible right now: AI module + switch on and a usable model. */
   public static function available(): bool { return feature_on('ai') && class_exists(Assistant::class) && Assistant::status()[0]; }
 
@@ -32,6 +34,7 @@ final class Summarizer {
     if (!self::available()) {
       $n = DB::query("UPDATE meeting_transcripts SET summary_status='skipped' WHERE summary_status='new'")->rowCount();
       return 'AI summaries are off'.($n ? ", $n left without a summary" : ''); }
+    if (($b = Usage::budget()) === 0 || Usage::monthUsed() < $b) { DB::query("UPDATE meeting_transcripts SET summary_status='new' WHERE summary_status='failed' AND summary_error=?", [self::BUDGET]); }
     $done = 0; $failed = 0; $start = time();
     foreach (DB::column("SELECT id FROM meeting_transcripts WHERE summary_status='new' ORDER BY id LIMIT ".(int) $max) as $id) {
       if (time() - $start > 80) { break; }
@@ -67,7 +70,7 @@ final class Summarizer {
   public static function summarise(string $text, string $title, string $toolSummary = '', ?int $uid = null): array {
     $model = ModelRegistry::withKey(ModelRegistry::current());
     $budget = Usage::budget();
-    if ($budget > 0 && Usage::monthUsed() >= $budget) { throw new AiException('This month\'s AI budget has been used up. The summary will be retried after the budget resets, or an administrator can raise it.', 'budget'); }
+    if ($budget > 0 && Usage::monthUsed() >= $budget) { throw new AiException(self::BUDGET, 'budget'); }
     $redact = Usage::redact() && $model['provider'] !== 'mock' && !Http::isLocal((string) parse_url((string) $model['base_url'], PHP_URL_HOST));
     if ($redact) { $text = Redactor::redact($text); $toolSummary = Redactor::redact($toolSummary); }
     $p = self::provider($model);

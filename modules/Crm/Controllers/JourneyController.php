@@ -12,10 +12,10 @@ final class JourneyController extends CrmController {
     $this->client($id);
     if ($contactId && !DB::value('SELECT 1 FROM client_contacts WHERE id=? AND client_id=?', [$contactId, $id])) { $this->abort(404, 'Contact not found.'); }
     $d = $this->validate(['name' => 'required|max:150', 'designation' => 'nullable|max:120', 'email' => 'nullable|email|max:190', 'phone' => 'nullable|phone', 'is_primary' => 'boolean']);
-    DB::transaction(static function () use ($id, $contactId, &$d) {
+    $contactId = DB::transaction(static function () use ($id, $contactId, $d): int {
       if ($d['is_primary']) { DB::update('client_contacts', ['is_primary' => 0], 'client_id=?', [$id]); }
-      if ($contactId) { DB::update('client_contacts', $d, 'id=? AND client_id=?', [$contactId, $id]); }
-      else { $contactId = DB::insert('client_contacts', $d + ['client_id' => $id]); } });
+      if ($contactId) { DB::update('client_contacts', $d, 'id=? AND client_id=?', [$contactId, $id]); return $contactId; }
+      return DB::insert('client_contacts', $d + ['client_id' => $id]); });
     Audit::log('crm.contact.save', 'client', $id, ['contact_id' => $contactId, 'name' => $d['name']]);
     $this->flash('Contact saved.');
     return $this->redirect('/clients/'.$id.'#overview'); }

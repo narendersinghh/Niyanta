@@ -256,7 +256,7 @@ final class Tools {
     $self = self::self($u, $p);
     if (!($self ? Scope::can('attendance.track', $u) : (Scope::can('attendance.timesheets.approve', $u) || Scope::can('attendance.view_all', $u)) && self::inTeam($u, (int) $p['id']))) { return self::deny('you cannot view the timesheet of '.$p['name']); }
     $wk = self::str($a, 'week', 20);
-    $day = in_array($wk, ['this_week', 'last_week'], true) ? self::period($wk, null, 'this_week')[0] : (preg_match('/^\d{4}-\d{2}-\d{2}$/', $wk) ? $wk : date('Y-m-d'));
+    $day = in_array($wk, ['this_week', 'last_week'], true) ? self::period($wk, null, 'this_week')[0] : (\Core\Validator::isDate($wk) ? $wk : date('Y-m-d'));
     $ws = date('Y-m-d', strtotime('-'.(date('N', strtotime($day)) - 1).' days', strtotime($day)));
     $we = date('Y-m-d', strtotime($ws.' +6 days'));
     $rows = DB::all('SELECT COALESCE(pr.name, \'No project\') AS project, t.title AS task, DATE(te.started_at) AS d, SUM(te.duration_seconds) AS secs, MAX(te.billable) AS bill FROM time_entries te LEFT JOIN projects pr ON pr.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id WHERE te.user_id=? AND te.status NOT IN (\'pending\',\'rejected\') AND te.started_at>=? AND te.started_at<? GROUP BY pr.name, t.title, d ORDER BY pr.name, t.title', [$p['id'], $ws.' 00:00:00', date('Y-m-d', strtotime($we.' +1 day')).' 00:00:00']);
@@ -304,7 +304,7 @@ final class Tools {
 
   private static function t_team_on_leave(array $u, array $a): array {
     $d = self::str($a, 'date', 20);
-    $date = $d === 'tomorrow' ? date('Y-m-d', strtotime('+1 day')) : (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : date('Y-m-d'));
+    $date = $d === 'tomorrow' ? date('Y-m-d', strtotime('+1 day')) : (\Core\Validator::isDate($d) ? $d : date('Y-m-d'));
     if (!class_exists('Modules\\Hr\\Services\\LeaveService')) { return ['error' => 'Leave is not available.']; }
     $rows = \Modules\Hr\Services\LeaveService::onLeaveOn($date, 100);
     $hr = People::isHr($u) || Scope::can('hr.leave.manage', $u);
@@ -320,7 +320,7 @@ final class Tools {
     return ['query' => $q, 'count' => count($rows), 'people' => array_map(static fn ($r) => ['name' => $r['name'], 'designation' => $r['designation'], 'department' => $r['department'], 'manager' => $r['manager'], 'email' => $r['email']] + ($full ? ['employee_code' => $r['employee_code'], 'status' => $r['status'], 'joined_on' => $r['joined_on'], 'url' => '/hr/employees/'.$r['id']] : []), $rows)]; }
 
   private static function t_projects_overview(array $u, array $a): array {
-    $st = (string) ($a['status'] ?? 'open');
+    $st = self::str($a, 'status') ?: 'open';
     [$page, $limit, $off] = self::paging($a);
     $p = [];
     $w = ' WHERE 1=1'.Scope::where(Scope::projectIds($u), 'p.id', $p);
@@ -390,7 +390,7 @@ final class Tools {
     $p = [];
     $fin = Scope::can('crm.finance.view', $u);
     $w = ' FROM clients c WHERE 1=1'.self::clientWhere($u, 'c.id', $p);
-    $st = (string) ($a['status'] ?? 'all');
+    $st = self::str($a, 'status') ?: 'all';
     if (in_array($st, ['lead', 'active', 'on_hold', 'inactive'], true)) { $w .= ' AND c.status=?'; $p[] = $st; }
     [$page, $limit, $off] = self::paging($a);
     $total = (int) DB::value('SELECT COUNT(*)'.$w, $p);
@@ -414,7 +414,7 @@ final class Tools {
   private static function t_invoices(array $u, array $a): array {
     $p = [];
     $sql = 'SELECT i.id, i.number, i.title, i.issue_date, i.due_date, i.status, i.currency, i.total, i.amount_paid, COALESCE(NULLIF(c.company,\'\'), c.name) AS client FROM invoices i JOIN clients c ON c.id=i.client_id WHERE 1=1'.self::clientWhere($u, 'i.client_id', $p);
-    $st = (string) ($a['status'] ?? 'all');
+    $st = self::str($a, 'status') ?: 'all';
     if ($st === 'unpaid') { $sql .= " AND i.status IN ('sent','partial','overdue')"; }
     elseif (in_array($st, ['draft', 'sent', 'partial', 'paid', 'overdue', 'cancelled'], true)) { $sql .= ' AND i.status=?'; $p[] = $st; }
     if (($cl = self::str($a, 'client', 100)) !== '') { $sql .= ' AND (c.name LIKE ? OR c.company LIKE ?)'; $l = '%'.DB::like($cl).'%'; array_push($p, $l, $l); }
@@ -432,7 +432,7 @@ final class Tools {
   private static function t_quotations(array $u, array $a): array {
     $p = [];
     $sql = 'SELECT q.id, q.number, q.title, q.issue_date, q.valid_until, q.status, q.currency, q.total, COALESCE(NULLIF(c.company,\'\'), c.name) AS client FROM quotations q JOIN clients c ON c.id=q.client_id WHERE 1=1'.self::clientWhere($u, 'q.client_id', $p);
-    $st = (string) ($a['status'] ?? 'all');
+    $st = self::str($a, 'status') ?: 'all';
     if (in_array($st, ['draft', 'sent', 'accepted', 'rejected', 'expired'], true)) { $sql .= ' AND q.status=?'; $p[] = $st; }
     if (($cl = self::str($a, 'client', 100)) !== '') { $sql .= ' AND (c.name LIKE ? OR c.company LIKE ?)'; $l = '%'.DB::like($cl).'%'; array_push($p, $l, $l); }
     $rows = DB::all($sql.' ORDER BY q.issue_date DESC, q.id DESC LIMIT 30', $p);
@@ -461,7 +461,7 @@ final class Tools {
   /** Team attendance board of a day, scoped exactly like /attendance/team (Team::where). */
   private static function t_team_attendance(array $u, array $a): array {
     $d = self::str($a, 'date', 20);
-    $date = match ($d) { 'yesterday' => date('Y-m-d', strtotime('-1 day')), '', 'today' => date('Y-m-d'), default => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) ? $d : date('Y-m-d') };
+    $date = match ($d) { 'yesterday' => date('Y-m-d', strtotime('-1 day')), '', 'today' => date('Y-m-d'), default => \Core\Validator::isDate($d) ? $d : date('Y-m-d') };
     $date = min($date, date('Y-m-d'));
     [$w, $p] = \Modules\Attendance\Services\Team::where($u, 'u.id');
     $rows = DB::all("SELECT u.id, u.name, u.designation, a.clock_in, a.clock_out, a.worked_seconds, a.status FROM users u LEFT JOIN attendance a ON a.user_id=u.id AND a.work_date=? WHERE u.status='active' AND u.id<>? AND $w ORDER BY u.name LIMIT 300", [$date, (int) $u['id'], ...$p]);

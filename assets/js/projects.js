@@ -6,13 +6,15 @@ if(board){let drag=null,origin=null,next=null;
 const counts=()=>$$(".kcol",board).forEach(c=>{const n=$$(".kcard",c).length,el=$("[data-count]",c),e=$(".kempty",c),w=$("[data-wip]",c);if(el)el.textContent=n;if(e)e.classList.toggle("hide",n>0);if(w){$("[data-wip-n]",w).textContent=n;w.classList.toggle("over",n>+w.dataset.wip)}});
 const after=(col,y)=>$$(".kcard:not(.dragging)",col).find(c=>{const r=c.getBoundingClientRect();return y<r.top+r.height/2})||null;
 board.addEventListener("dragstart",e=>{const c=e.target.closest(".kcard[draggable=true]");if(!c){e.preventDefault();return}drag=c;origin=c.parentElement;next=c.nextElementSibling;c.classList.add("dragging");e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",c.dataset.id)});
-board.addEventListener("dragend",()=>{if(drag)drag.classList.remove("dragging");$$(".kcol.over",board).forEach(c=>c.classList.remove("over"))});
+/* let go outside a column (or Escape): the card goes back where it was */
+const home=(c,o,s)=>{o.insertBefore(c,s&&s.parentElement===o?s:$(".kempty",o))};
+board.addEventListener("dragend",()=>{if(drag){drag.classList.remove("dragging");home(drag,origin,next);drag=null}$$(".kcol.over",board).forEach(c=>c.classList.remove("over"))});
 board.addEventListener("dragover",e=>{const col=e.target.closest(".kcol");if(!col||!drag)return;e.preventDefault();e.dataTransfer.dropEffect="move";$$(".kcol.over",board).forEach(c=>c!==col&&c.classList.remove("over"));col.classList.add("over");const drop=$(".kdrop",col),ref=after(drop,e.clientY);drop.insertBefore(drag,ref||$(".kempty",drop))});
 board.addEventListener("drop",async e=>{const col=e.target.closest(".kcol");if(!col||!drag)return;e.preventDefault();col.classList.remove("over");const card=drag,from=origin,sib=next;drag=null;card.classList.remove("dragging");counts();
 if(from===card.parentElement&&sib===card.nextElementSibling)return;
 const status=col.dataset.status,order=$$(".kcard",col).map(c=>c.dataset.id).join(",");card.classList.add("saving");
 try{const j=await N.req("tasks/"+card.dataset.id+"/move",{body:{status,order}});N.toast(j.message||"Saved")}
-catch(err){from.insertBefore(card,sib&&sib.parentElement===from?sib:$(".kempty",from));counts();N.toast(err.message,"error")}
+catch(err){home(card,from,sib);counts();N.toast(err.message,"error")}
 finally{card.classList.remove("saving")}});
 /* inline quick add at the bottom of a column */
 board.addEventListener("click",e=>{const o=e.target.closest("[data-kadd-open]"),c=e.target.closest("[data-kadd-close]");if(o){const k=o.closest("[data-kadd]");$$("[data-kadd].open",board).forEach(x=>x!==k&&x.classList.remove("open"));k.classList.add("open");$("textarea",k).focus()}if(c){const k=c.closest("[data-kadd]");k.classList.remove("open");$("textarea",k).value=""}});

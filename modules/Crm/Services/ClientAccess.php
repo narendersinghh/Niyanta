@@ -26,6 +26,12 @@ final class ClientAccess {
     $ids = self::visibleClientIds($user);
     return $ids === null ? (bool) DB::value('SELECT 1 FROM clients WHERE id=?', [$clientId]) : in_array($clientId, $ids, true); }
 
+  /** Should a client's name be a link for this person? Asked for every row of a list, so without a query per client. */
+  public static function linked(?array $user, int $clientId): bool {
+    if (!$user || $clientId <= 0 || !feature_on('clients') || !Gate::allows('crm.clients.view', $user)) { return false; }
+    $ids = self::visibleClientIds($user);
+    return $ids === null || in_array($clientId, $ids, true); }
+
   /** SQL condition limiting a client-id column to visible clients: [sql, params]. Uses the indexed client_managers PK. */
   public static function where(array $user, string $col = 'c.id'): array {
     if (self::unrestricted($user)) { return ['1=1', []]; }

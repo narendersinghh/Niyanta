@@ -1,15 +1,14 @@
 <?php
 namespace Modules\Crm\Controllers;
-use Core\{Audit, DB, Modules, Response};
+use Core\{Audit, DB, Modules, Response, Validator};
 use Modules\Crm\Services\Finance;
 
 /** Financial reports over visible clients only: collections, invoiced vs collected, outstanding, aging, per-project. */
 final class ReportController extends CrmController {
   private function range(): array {
     $from = $this->request->str('from'); $to = $this->request->str('to');
-    $ok = static fn ($d) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) !== false;
-    $to = $ok($to) ? $to : date('Y-m-d');
-    $from = $ok($from) ? $from : date('Y-m-01', strtotime('-11 months', strtotime(date('Y-m-01', strtotime($to)))));
+    $to = Validator::isDate($to) ? $to : date('Y-m-d');
+    $from = Validator::isDate($from) ? $from : date('Y-m-01', strtotime('-11 months', strtotime(date('Y-m-01', strtotime($to)))));
     if ($from > $to) { [$from, $to] = [$to, $from]; }
     if (strtotime($to) - strtotime($from) > 3 * 366 * 86400) { $from = date('Y-m-d', strtotime('-3 years', strtotime($to))); }
     return [$from, $to]; }

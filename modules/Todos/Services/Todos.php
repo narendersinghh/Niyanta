@@ -132,11 +132,11 @@ final class Todos {
   public static function generateDue(?string $today = null): string {
     $today ??= date('Y-m-d');
     $floor = self::next($today, -self::CATCH_UP_DAYS);
-    $series = DB::all('SELECT * FROM todo_series WHERE active=1 AND start_date<=? AND (end_date IS NULL OR end_date>=?) AND (last_generated IS NULL OR last_generated<?)', [$today, $floor, $today]);
+    $series = DB::all('SELECT *, (SELECT u.status FROM users u WHERE u.id=assignee_id) AS assignee_status FROM todo_series WHERE active=1 AND start_date<=? AND (end_date IS NULL OR end_date>=?) AND (last_generated IS NULL OR last_generated<?)', [$today, $floor, $today]);
     $n = 0;
     foreach ($series as $s) {
       $from = max($floor, $s['last_generated'] ? self::next($s['last_generated']) : $s['start_date']);
-      $n += self::generate($s, $from, $today);
+      if (in_array($s['assignee_status'], [null, 'active'], true)) { $n += self::generate($s, $from, $today); } /* pauses while the person's account is off, without a backlog afterwards */
       DB::update('todo_series', ['last_generated' => $today], 'id=?', [(int) $s['id']]); }
     return 'created '.$n.' from '.count($series).' routines'; }
 
@@ -183,6 +183,7 @@ final class Todos {
       'repeat' => $mode === 'todo' ? 'nullable' : 'required|in:'.($mode === 'new' ? 'once,' : '').'daily,weekly,monthly', 'due_date' => 'nullable|date', 'workdays_only' => 'boolean', 'month_day' => 'nullable|integer|min:1|max:31',
       'start_date' => 'nullable|date', 'end_date' => 'nullable|date', 'estimated_hours' => 'nullable|numeric|min:0|max:99999', 'milestone_id' => 'nullable|integer', 'billable' => 'boolean'],
       ['assignee_id' => 'Assign to', 'month_day' => 'Day of month', 'estimated_hours' => 'Estimate', 'milestone_id' => 'Milestone']);
+    $d['milestone_id'] = $d['milestone_id'] ?: null;
     if ($pid) {
       $d['assignee_id'] = $d['assignee_id'] ?: null;
       if ($d['assignee_id'] && $d['assignee_id'] !== $keepAssignee && !isset(PS::team($pid)[$d['assignee_id']])) { throw new ValidationException(['assignee_id' => 'Assignee must be a member of this project.']); }

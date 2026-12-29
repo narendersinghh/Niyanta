@@ -49,11 +49,11 @@ final class SettingsController extends Controller {
     elseif (!empty($in['clear_key'])) { $row['api_key_enc'] = null; }
     $isNew = $id === null;
     $def = !empty($in['is_default']) || !(int) DB::value('SELECT COUNT(*) FROM ai_models WHERE is_default=1'.($id ? ' AND id<>'.(int) $id : ''));
-    DB::transaction(static function () use (&$id, $row, $now, $def) {
+    $id = DB::transaction(static function () use ($id, $row, $now, $def): int {
       if ($def) { DB::query('UPDATE ai_models SET is_default=0'); }
       $row['is_default'] = (int) $def;
-      if ($id) { DB::update('ai_models', $row + ['updated_at' => $now], 'id=?', [$id]); }
-      else { $id = DB::insert('ai_models', $row + ['created_at' => $now]); } });
+      if ($id) { DB::update('ai_models', $row + ['updated_at' => $now], 'id=?', [$id]); return $id; }
+      return DB::insert('ai_models', $row + ['created_at' => $now]); });
     Audit::log($isNew ? 'ai.model.create' : 'ai.model.update', 'ai_model', $id, ['label' => $row['label'], 'provider' => $row['provider'], 'model' => $row['model'], 'key_changed' => $key !== '' || !empty($in['clear_key'])]);
     $this->flash('Model "'.$row['label'].'" saved.'.($def ? ' It is now the default.' : ''));
     return $this->redirect('/ai/settings'); }

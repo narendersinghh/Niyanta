@@ -421,4 +421,10 @@ return [
     act_as($emp);
     $body = http('GET', '/todos?view=assigned')->body();
     assert_true(!str_contains($body, 'Tasks you assign to yourself are in') && !str_contains($body, 'Assigned by me'), 'employee has no assigned view'); },
+
+  'routines pause while the account of the person is off, without a pile of old to-dos afterwards' => function () {
+    $f = todo_fx(); $u = make_user('employee', 'off@todounit.test', ['status' => 'inactive']);
+    $s = todo_series($u, $f['hr'], ['last_generated' => '2026-06-01', 'start_date' => '2026-05-01']); $n = static fn () => (int) DB::value('SELECT COUNT(*) FROM todos WHERE series_id=?', [$s]);
+    T::generateDue('2026-06-03'); assert_eq(0, $n());
+    DB::update('users', ['status' => 'active'], 'id=?', [$u]); T::generateDue('2026-06-04'); assert_eq(1, $n(), 'only the new day'); },
 ];

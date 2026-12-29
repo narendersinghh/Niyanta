@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Admin\Services;
-use Core\{Audit, Cache, DB, Settings};
+use Core\{Audit, Cache, DB, Migrator, Modules, Settings};
 
 /**
  * Pure-PHP backups (no mysqldump/exec needed). Database dumps are streamed table by table, chunked by primary key and
@@ -56,11 +56,12 @@ final class BackupService {
     Audit::log('backup.create', 'backup', $id, ['type' => $type, 'status' => $row['status'], 'file' => $row['filename']], $by);
     return $row; }
 
-  /** Delete older successful backups beyond backups.keep, and failed rows older than a week. */
+  /** Delete older successful backups beyond backups.keep, failed rows older than a week and what an interrupted backup left behind. */
   public static function prune(): int {
     $keep = max(1, (int) Settings::get('backups.keep', 7));
     $n = 0;
     foreach (DB::all("SELECT * FROM backups WHERE status='success' ORDER BY id DESC LIMIT 1000 OFFSET ".$keep) as $old) { @unlink(self::path($old)); DB::delete('backups', 'id=?', [$old['id']]); $n++; }
+    foreach (DB::all("SELECT * FROM backups WHERE status='running' AND created_at < ?", [date('Y-m-d H:i:s', strtotime('-1 day'))]) as $old) { @unlink(self::path($old)); @unlink(self::dir().'/'.str_replace(['niyanta-full-', '.zip'], ['niyanta-db-', '.sql.gz'], basename((string) $old['filename']))); DB::delete('backups', 'id=?', [$old['id']]); $n++; }
     $n += DB::delete('backups', "status='failed' AND created_at < ?", [date('Y-m-d H:i:s', strtotime('-7 days'))]);
     return $n; }
 
@@ -181,15 +182,26 @@ final class BackupService {
         $gzFile = $tmp; }
       $pdo = DB::pdo();
       $pdo->exec("SET time_zone='+00:00'");
-      foreach (self::statements($gzFile) as $sql) { $pdo->exec($sql); $n++; }
-      $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
-      DB::syncTimezone();
+      $had = [];
+      foreach (self::statements($gzFile) as $sql) { $pdo->exec($sql); $n++; if (preg_match('/^CREATE TABLE `([^`]+)`/', $sql, $m)) { $had[$m[1]] = 1; } }
+      $pdo = null; DB::release(); /* the dump changed this connection's modes: the rest runs on a fresh one */
+      self::catchUp($had);
       DB::transaction(static function () use ($keepRows) { DB::delete('backups', '1=1'); DB::insertMany('backups', $keepRows); });
       Cache::flush(); }
-    catch (\Throwable $e) { $error = $e->getMessage(); error_log('Restore failed: '.$e); try { DB::pdo()->exec('SET FOREIGN_KEY_CHECKS=1'); DB::syncTimezone(); } catch (\Throwable) {} }
+    catch (\Throwable $e) { $error = $e->getMessage(); error_log('Restore failed: '.$e); DB::release(); }
     finally { if ($tmp) { @unlink($tmp); } self::maintenance(false); }
     Audit::log($error ? 'backup.restore_failed' : 'backup.restore', 'backup', (int) $row['id'], ['file' => $row['filename'], 'statements' => $n, 'safety_backup' => $safety['filename']] + ($error ? ['error' => mb_substr($error, 0, 300)] : []), $by);
     return ['ok' => $error === null, 'statements' => $n, 'safety_id' => (int) $safety['id'], 'safety_file' => $safety['filename'], 'error' => $error]; }
+
+  /**
+   * A backup made before the last updates lacks their database changes, and the pages of this version would fail: the missing migrations run again.
+   * Tables they created are still here from before the restore (they are not in the backup, $had) and are removed first; the safety backup has them.
+   */
+  private static function catchUp(array $had): void {
+    foreach (Migrator::pending() as $m) {
+      preg_match_all('/CREATE TABLE (?:IF NOT EXISTS )?`?(\w+)/i', (string) file_get_contents($m['file']), $t);
+      foreach (array_diff($t[1], array_keys($had), ['migrations']) as $x) { DB::pdo()->exec('SET FOREIGN_KEY_CHECKS=0'); DB::pdo()->exec('DROP TABLE IF EXISTS '.DB::id($x)); DB::pdo()->exec('SET FOREIGN_KEY_CHECKS=1'); } }
+    if (Migrator::migrate()) { Modules::syncPermissions(); } }
 
   /** Stream SQL statements from a .sql or .sql.gz file, honouring quotes, backslash escapes and comments. */
   public static function statements(string $file): \Generator {
