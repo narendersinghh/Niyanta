@@ -16,16 +16,22 @@ final class SettingsSchema {
   public const THEME_KEYS = ['appearance.primary_color', 'appearance.sidebar_color', 'appearance.accent_1', 'appearance.accent_2', 'appearance.accent_3', 'appearance.accent_4', 'appearance.font_size', 'appearance.radius'];
   /** Category key => [label, description, icon, colour]. */
   public const GROUPS = [
-    'workspace' => ['Workspace', 'Company details, brand, email delivery and access.', 'building', 'lav'],
-    'people' => ['HR & Employee Management', 'Work schedule, leave & holidays, attendance and payroll.', 'users', 'mint'],
-    'work' => ['Team & Work', 'Projects, tasks and work reports.', 'kanban', 'sky'],
-    'clients' => ['Client Management', 'Quotations, invoices and payment reminders.', 'briefcase', 'peach'],
-    'system' => ['System', 'Health, data retention, demo data, backups, scheduler and updates.', 'server', 'lemon']];
+    'company' => ['Company & billing', 'Your company, its look, features and documents.', 'building', 'lav'],
+    'people' => ['People & pay', 'Working hours, leave, time tracking and salaries.', 'users', 'mint'],
+    'connect' => ['Email, login & AI', 'Emails, sign-in, AI and meeting notes.', 'mail', 'sky'],
+    'system' => ['System', 'Health, updates, backups and storage.', 'server', 'lemon']];
+
+  /** Rarely changed settings: they sit in a closed "Advanced" card at the end of their page. */
+  public const ADVANCED = ['general.thousand_sep', 'security.session_absolute_hours', 'mcp.writes_per_hour', 'hr.upload_self_delete_minutes', 'hr.leave.accrual_cutoff_day', 'attendance.heartbeat_seconds', 'attendance.token_idle_days', 'attendance.server_down_minutes', 'attendance.tracker_store_url', 'attendance.screenshot_notify_optional'];
+
+  /** Pages elsewhere in the app that the settings search also finds: [label, url, words, feature|null]. */
+  public const RELATED = [['Leave types & policies', '/hr/leave/types', 'allowance quota accrual carry forward notice', 'leave'], ['Holiday calendar', '/hr/holidays', 'festival fixed optional', 'leave'], ['Onboarding & exit templates', '/hr/process-templates', 'joining tasks documents', 'employees'], ['Pay components', '/payroll/components', 'allowances deductions salary structure', 'payroll'],
+    ['Services', '/services', 'project templates prices', 'projects'], ['Users', '/admin/users', 'accounts invite deactivate reset password', null], ['Roles & permissions', '/admin/roles', 'access rights', null], ['Error log', '/admin/audit/errors', 'problems', null], ['Activity log', '/admin/audit', 'audit history who changed', null]];
 
   /** Tab => features it configures: the tab (nav entry, home card, URL and save) exists only while at least one is on. "ai" is the AI assistant switch. */
-  public const TAB_FEATURES = ['ai' => ['ai'], 'employees' => ['employees', 'attendance', 'leave', 'payroll'], 'leave' => ['leave'], 'attendance' => ['attendance'], 'payroll' => ['payroll', 'reimbursements'], 'projects' => ['projects', 'work_reports'], 'invoicing' => ['quotations', 'invoices'], 'meetings' => ['meetings']];
+  public const TAB_FEATURES = ['ai' => ['ai'], 'employees' => ['employees', 'attendance', 'leave', 'payroll'], 'leave' => ['leave'], 'attendance' => ['attendance'], 'payroll' => ['payroll', 'reimbursements'], 'invoicing' => ['quotations', 'invoices'], 'meetings' => ['meetings']];
 
-  public static function tabOn(string $tab): bool { $f = self::TAB_FEATURES[$tab] ?? null; return $f === null || (bool) array_filter($f, 'feature_on'); }
+  public static function tabOn(string $tab): bool { if ($tab === 'mcp') { return \Core\Modules::enabled('mcp'); } $f = self::TAB_FEATURES[$tab] ?? null; return $f === null || (bool) array_filter($f, 'feature_on'); }
 
   /**
    * Setting key prefixes owned by one feature (longest prefix wins). A field with such a key must be hidden while that feature is off:
@@ -72,59 +78,61 @@ final class SettingsSchema {
   /** Documents the company identity is printed on, limited to switched-on features. */
   public static function documents(): string { return self::join([feature_on('invoices') ? 'invoices' : null, feature_on('quotations') ? 'quotations' : null, feature_on('payroll') ? 'payslips' : null]); }
 
-  /** GROUPS with descriptions limited to switched-on features. */
-  public static function groups(): array {
-    $g = self::GROUPS;
-    $g['people'][1] = ucfirst(self::join(['work schedule', feature_on('leave') ? 'leave & holidays' : null, feature_on('attendance') ? 'attendance' : null, feature_on('payroll') ? 'payroll' : null, feature_on('reimbursements') ? 'reimbursements' : null])).'.';
-    $g['work'][1] = ucfirst(self::join([feature_on('projects') ? 'projects, tasks' : null, feature_on('work_reports') ? 'work reports' : null])).'.';
-    $g['clients'][1] = ucfirst(self::join([feature_on('quotations') ? 'quotations' : null, feature_on('invoices') ? 'invoices and payment reminders' : null, feature_on('meetings') ? 'meeting notes' : null])).'.';
-    $g['workspace'][1] = 'Company details, brand, email delivery and access'.(feature_on('ai') ? ', plus the AI assistant.' : '.');
-    return $g; }
-
   /** Tab key => [label, icon, description, group label, colour, group key, bundle]. Order defines the navigation. Tabs of switched-off features are left out. */
   public static function tabs(): array {
     $g = static fn (string $k) => self::GROUPS[$k][0];
-    [$pay, $reimb, $proj, $wr, $qt, $inv] = array_map('feature_on', ['payroll', 'reimbursements', 'projects', 'work_reports', 'quotations', 'invoices']);
+    [$pay, $reimb, $qt, $inv] = array_map('feature_on', ['payroll', 'reimbursements', 'quotations', 'invoices']);
     $tabs = [
-      'general' => ['General', 'globe', 'Region, formats, currency and your company identity.', $g('workspace'), 'lav', 'workspace', null],
-      'appearance' => ['Branding & appearance', 'palette', 'Company logo, colours, typography and theme.', $g('workspace'), 'peach', 'workspace', null],
-      'email' => ['Email', 'mail', 'Email provider, SMTP credentials and sender identity.', $g('workspace'), 'lav', 'workspace', null],
-      'notifications' => ['Email notifications', 'bell', 'Which notifications are also sent by email. All off by default.', $g('workspace'), 'peach', 'workspace', null],
-      'users' => ['Users & security', 'shield', 'Password policy, sessions and sign-in protection.', $g('workspace'), 'lav', 'workspace', null],
-      'features' => ['Features', 'puzzle', 'Which bundles and features are switched on.', $g('workspace'), 'peach', 'workspace', null],
-      'ai' => ['AI assistant', 'sparkles', 'Goraiya chat assistant, AI models, budgets and privacy.', $g('workspace'), 'lav', 'workspace', null],
-      'employees' => [feature_on('employees') ? 'Employees & schedule' : 'Work schedule', 'id-card', 'Company default working hours and weekly off days.', $g('people'), 'lav', 'people', 'people'],
-      'leave' => ['Leave & holidays', 'umbrella', 'Leave types and policies, monthly accrual, hour shortage cover and holidays.', $g('people'), 'peach', 'people', 'people'],
-      'attendance' => ['Attendance & time tracking', 'timer', 'Desktop tracker, idle detection, screenshots and app downloads.', $g('people'), 'lav', 'people', 'people'],
-      'payroll' => [$pay && $reimb ? 'Payroll & reimbursements' : ($pay ? 'Payroll' : 'Reimbursements'), $pay ? 'wallet' : 'receipt', $pay ? 'Automatic monthly draft and payslip footer note.' : 'How expense claims are submitted and approved.', $g('people'), 'peach', 'people', 'people'],
-      'projects' => [$proj ? 'Projects & tasks' : 'Work reports', $proj ? 'kanban' : 'clipboard', $proj && $wr ? 'Reminders and defaults for projects and work reports.' : ($proj ? 'Reminders and defaults for projects and tasks.' : 'How daily and weekly work reports are reviewed.'), $g('work'), 'lav', 'work', 'work'],
-      'invoicing' => [$qt && $inv ? 'Quotations & invoicing' : ($inv ? 'Invoicing' : 'Quotations'), $inv ? 'receipt' : 'file-text', $inv ? 'Document numbering, tax, payment terms and reminders.' : 'Quotation numbering, tax and default terms.', $g('clients'), 'lav', 'clients', 'clients'],
-      'meetings' => ['Meeting notes', 'message', 'Notes inbox, notetaker senders, AI summaries and transcript retention.', $g('clients'), 'peach', 'clients', 'clients'],
-      'overview' => ['System health', 'activity', 'Health of your installation at a glance.', $g('system'), 'lav', 'system', null],
-      'retention' => ['Storage & data retention', 'database', 'Disk usage, upload limits and how long logs and activity data are kept.', $g('system'), 'peach', 'system', null],
-      'demo' => ['Demo data', 'layers', 'Load a realistic sample agency to explore, then remove it.', $g('system'), 'lav', 'system', null],
-      'backups' => ['Backups', 'cloud', 'Automatic database and file backups.', $g('system'), 'peach', 'system', null],
-      'cron' => ['Cron & scheduler', 'clock', 'Background jobs, reminders and the mail queue.', $g('system'), 'lav', 'system', null],
-      'updates' => ['Updates', 'refresh', 'Update source, channel and access token.', $g('system'), 'peach', 'system', null],];
+      'general' => ['Company & region', 'building', 'Name, address, timezone, formats and currency.', $g('company'), 'lav', 'company', null],
+      'appearance' => ['Logo & colours', 'palette', 'Company logo, colours, font and theme.', $g('company'), 'peach', 'company', null],
+      'features' => ['Features', 'puzzle', 'Switch parts of Niyanta on or off.', $g('company'), 'peach', 'company', null],
+      'invoicing' => [$qt && $inv ? 'Quotations & invoices' : ($inv ? 'Invoices' : 'Quotations'), $inv ? 'receipt' : 'file-text', $inv ? 'Numbering, tax, due dates and terms.' : 'Numbering, tax and terms.', $g('company'), 'lav', 'company', 'clients'],
+      'employees' => ['Working hours & days', 'clock', 'Hours per day, weekly days off and Saturdays'.(feature_on('employees') ? ', plus joining and leaving.' : '.'), $g('people'), 'lav', 'people', 'people'],
+      'leave' => ['Leave & holidays', 'umbrella', 'Holidays, missing and extra hours, approvals.', $g('people'), 'peach', 'people', 'people'],
+      'attendance' => ['Time tracking & screenshots', 'timer', 'Idle time, screenshots, offline work and manual time.', $g('people'), 'lav', 'people', 'people'],
+      'payroll' => [$pay && $reimb ? 'Payroll & reimbursements' : ($pay ? 'Payroll' : 'Reimbursements'), $pay ? 'wallet' : 'receipt', $pay ? 'Pay from working hours, grace period, extra hours and payslips.' : 'How expense claims are submitted and approved.', $g('people'), 'peach', 'people', 'people'],
+      'email' => ['Emails & notifications', 'mail', 'How emails are sent and which notifications are emailed.', $g('connect'), 'lav', 'connect', null],
+      'users' => ['Login & security', 'shield', 'Passwords, failed sign-ins and sign-out.', $g('connect'), 'lav', 'connect', null],
+      'ai' => ['AI assistant', 'sparkles', 'Goraiya, AI models, budgets and privacy.', $g('connect'), 'lav', 'connect', null],
+      'mcp' => ['AI apps', 'link', 'Use Niyanta from Claude, ChatGPT and other AI apps.', $g('connect'), 'peach', 'connect', null],
+      'meetings' => ['Meeting notes', 'message', 'Notes inbox, summaries and Google Calendar.', $g('connect'), 'peach', 'connect', 'clients'],
+      'overview' => ['System health', 'activity', 'Is everything running well?', $g('system'), 'lav', 'system', null],
+      'updates' => ['Updates', 'refresh', 'Install new versions of Niyanta.', $g('system'), 'peach', 'system', null],
+      'backups' => ['Backups', 'cloud', 'Automatic and manual backups.', $g('system'), 'peach', 'system', null],
+      'retention' => ['Storage & clean-up', 'database', 'Disk space, upload size and how long data is kept.', $g('system'), 'peach', 'system', null],
+      'cron' => ['Background jobs', 'clock', 'Reminders, emails and other automatic tasks.', $g('system'), 'lav', 'system', null],
+      'demo' => ['Demo data', 'layers', 'Sample data to try things out.', $g('system'), 'lav', 'system', null]];
     return array_filter($tabs, static fn ($k) => self::tabOn($k), ARRAY_FILTER_USE_KEY); }
 
   /** Old tab keys that moved: redirect to their new home. */
-  public const MOVED = ['security' => 'users', 'modules' => 'features', 'hr' => 'employees'];
+  public const MOVED = ['notifications' => 'email', 'projects' => 'features', 'security' => 'users', 'modules' => 'features', 'hr' => 'employees'];
+
+  /** Long explanations start with their first sentence; the rest opens with "More": [short, rest]. */
+  public static function short(string $t): array { return mb_strlen($t) > 110 && preg_match('/^(.{15,}?(?<!e\.g)(?<!i\.e)[.!?])\s+(?=\p{Lu}|\d|")(.+)$/su', $t, $m) ? [$m[1], $m[2]] : [$t, '']; }
+
+  /** Everything the settings search finds: [label, where, url, extra words]. */
+  public static function searchIndex(): array {
+    $out = [];
+    foreach (self::tabs() as $k => $t) {
+      $u = \Modules\Admin\Controllers\SettingsController::PAGES[$k] ?? '/admin/settings/'.$k; $out[] = [$t[0], $t[3], $u, $t[2]]; $sec = '';
+      foreach (self::fields($k) as $f) { $sec = $f['section'] ?? $sec; $out[] = [$f['label'], $t[0], $u.'#f-'.str_replace('.', '-', $f['key']), $sec.' '.($f['hint'] ?? '')]; } }
+    foreach (self::RELATED as [$l, $u, $w, $f]) { if ($f === null || feature_on($f)) { $out[] = [$l, 'Its own page', $u, $w]; } }
+    return $out; }
 
   /** Section name => helper text, shown under each section title. */
   public static function sections(string $tab): array {
     return match ($tab) {
       'general' => ['Region' => 'Timezone and how dates and times are displayed everywhere.', 'Money' => 'Currency used on '.self::join([feature_on('invoices') ? 'invoices' : (feature_on('quotations') ? 'quotations' : null), feature_on('payroll') ? 'payroll' : null, 'reports']).'.', 'Company' => self::documents() ? 'Your legal identity, printed on '.self::documents().'.' : 'Your legal identity, used in emails and across the workspace.'],
       'appearance' => ['Brand' => 'How your workspace is named across the app, emails and the sign-in page.', 'Colours' => 'Leave a colour at its default to follow the built-in palette (and future design updates).', 'Typography & shape' => 'Font, base size, corner radius and the default light/dark theme.'],
-      'notifications' => ['Send by email' => 'Every notification always appears in the app (bell icon). Switch a kind on to also email it to the person. Password resets, invitations and documents you send to clients are always emailed.'],
-      'email' => ['SMTP server' => 'Filled in by the provider you pick, adjust if your provider says otherwise.', 'Sender' => 'Use an address on a domain you verified with your provider (SPF/DKIM).', 'Delivery' => 'In-app notifications are always on; email copies are optional.'],
-      'users' => ['Passwords & sessions' => 'Applies to every user the next time they sign in or change their password.', 'AI apps (MCP)' => 'People connect Claude, ChatGPT and other MCP apps under My profile › AI apps. An app acts with exactly that person\'s permissions. Super Admins see and revoke every connection under System › AI apps (MCP).'],
+      'email' => ['SMTP server' => 'Filled in by the provider you pick, adjust if your provider says otherwise.', 'Sender' => 'Use an address on a domain you verified with your provider (SPF/DKIM).', 'Notifications by email' => 'Every notification always appears in the app (bell icon). Switch a kind on to also email it to the person. Password resets, invitations and documents you send to clients are always emailed.'],
+      'users' => ['Passwords & sign-in' => 'Applies to everyone the next time they sign in or change their password.'],
+      'mcp' => ['Access for AI apps' => 'People connect Claude, ChatGPT and other MCP apps under My profile › AI apps. An app acts with exactly that person\'s permissions. Super Admins see and revoke every connection under System › AI apps (MCP).'],
       'employees' => ['Work schedule' => 'Company defaults.'.(feature_on('employees') ? ' Hours per day and weekly offs can be overridden per employee on their employee page.' : ''), 'Joining' => 'Defaults used when onboarding new employees.', 'Onboarding & exit' => 'Task templates (documents to upload, agreements to sign, policies, handover and settlement) are managed by HR under Employees › Onboarding & exit › Templates (/hr/process-templates).'],
       'leave' => ['Holidays' => 'Fixed holidays apply to everyone. Whoever works on one gets the day counted as a working day and the hours counted in the month. Optional holidays are a personal pool for festivals or personal needs.', 'Leave year' => 'Balances are allocated for this cycle.', 'Leave policies' => 'Allowance, accrual, carry forward, notice and eligibility are set per leave type on the Leave types page (Leave › Leave types).'],
-      'attendance' => ['Time tracking' => 'Applies to the Niyanta Tracker desktop app. Starting tracking clocks the person in. Tracked time counts as worked time, and so do the hours HR enters in attendance.', 'Screenshot monitoring' => 'Only for people who accepted the monitoring notice, only while tracking. Screenshots older than the retention period are deleted nightly.', ],
+      'attendance' => ['Idle time' => 'What happens when nobody uses the mouse or keyboard.', 'Time without the desktop app' => 'Offline work and time people add by hand.', 'Screenshots' => 'Only for people who accepted the monitoring notice, only while tracking. Screenshots older than the retention period are deleted nightly.', ],
       'payroll' => ['Pay from working hours' => feature_on('attendance') ? 'Expected hours of a month = hours per day on the employee\'s schedule for each working day (weekly offs, Saturday half days and alternate Saturdays, fixed holidays applied). With flexible hours it is the same whoever takes leave; with fixed daily hours approved paid leave is deducted. Unpaid leave is never deducted, so it lowers pay. Approved time counts as worked, and so do the hours HR enters in attendance (from December 2026; before that only on fixed holidays). Time that was also tracked is counted once.' : 'Needs Attendance & time tracking, which is switched off: monthly salaries are paid in full, prorated by working days and unpaid leave, and hourly pay uses any approved time on record.', 'Extra hours' => 'Hours worked beyond the expected hours, counted the same way as the flexible hours setting (per day, per week or over the month).', 'Monthly run' => 'Drafts are never shown to employees. HR edits any payslip, managers edit their direct reports, then Finalize & notify publishes the run.', 'Payslips' => 'Shown on every payslip PDF.'],
       'invoicing' => ['Numbering' => 'New documents get the next number after the highest existing one with this prefix.', 'Tax & payment terms' => 'Defaults for new '.self::join([feature_on('invoices') ? 'invoices' : null, feature_on('quotations') ? 'quotations' : null]).'; editable per document.', 'Default terms' => 'Pre-filled on new documents.'],
-      'retention' => ['Logs & activity' => 'Older rows are deleted permanently by the nightly cleanup job. 0 keeps them forever.', 'Files & sessions' => feature_on('attendance') ? 'Screenshot files and expired login sessions on disk.' : 'Expired login sessions on disk.', 'Uploads' => 'Largest file a user can upload anywhere in the app.', 'Backups' => 'Older automatic backups are removed after each new backup.'],
+      'retention' => ['Logs & activity' => 'Older rows are deleted permanently by the nightly cleanup job. 0 keeps them forever.', 'Uploads' => 'Largest file a user can upload anywhere in the app.'],
       'backups' => ['Schedule & retention' => 'Automatic backups run from the scheduler at this time (server time).'],
       'meetings' => ['Notes inbox' => 'One mailbox for meeting notes, read every 5 minutes over IMAP (no PHP extension needed). Use a dedicated address, e.g. notes@yourcompany.com: people invite it to meetings or forward recaps to it.', 'Senders' => 'Mail is accepted only from active team members and these notetaker domains; anything else is dropped and counted.', 'Logs & summaries' => 'How arriving notes become client logs and how Goraiya summarises them.', 'Google Calendar' => 'One setup for the whole company. After that every member connects their own Google Calendar with one click.'],
       default => [] }; }
@@ -148,11 +156,13 @@ final class SettingsSchema {
         ['key' => 'company.phone', 'label' => 'Billing phone', 'type' => 'text', 'rules' => 'nullable|max:30'],
         ['key' => 'company.tax_id', 'label' => 'Tax ID (GSTIN / VAT)', 'type' => 'text', 'rules' => 'nullable|max:60', 'hint' => (feature_on('invoices') || feature_on('quotations') ? 'Printed on '.self::join([feature_on('invoices') ? 'invoices' : null, feature_on('quotations') ? 'quotations' : null]).'.' : 'Your registered tax number.')]],
       'users' => [
-        $num('security.password_min_length', 'Minimum password length', 8, 64, 'Passwords must also contain letters and numbers.', ['section' => 'Passwords & sessions']),
+        $num('security.password_min_length', 'Minimum password length', 8, 64, 'Passwords must also contain letters and numbers.', ['section' => 'Passwords & sign-in']),
         $num('security.login_max_attempts', 'Wrong passwords allowed per 15 min', 3, 20, 'Only wrong passwords count, successful sign-ins never block anyone. After 10 wrong passwords in a row the account locks for 30 minutes; an admin can unlock it in Users & Access.'),
         $num('security.session_idle_minutes', 'Session idle timeout (minutes)', 5, 43200, 'Users are signed out after this much inactivity. 10080 = 7 days.', ['default' => '10080']),
         $num('security.session_absolute_hours', 'Sign in again after (hours)', 1, 720, 'A sign-in lasts this long, also after closing the browser. 168 = 7 days.', ['default' => '168']),
-        ['key' => 'mcp.enabled', 'label' => 'Let people connect AI apps (MCP server)', 'type' => 'toggle', 'default' => '1', 'section' => 'AI apps (MCP)', 'span' => true, 'hint' => 'Off: the MCP server, its OAuth sign-in and every token stop working at once (tokens are kept and work again when switched back on).'],
+        ],
+      'mcp' => [
+        ['key' => 'mcp.enabled', 'label' => 'Let people connect AI apps (MCP server)', 'type' => 'toggle', 'default' => '1', 'section' => 'Access for AI apps', 'span' => true, 'hint' => 'Off: the MCP server, its OAuth sign-in and every token stop working at once (tokens are kept and work again when switched back on).'],
         ['key' => 'mcp.mode', 'label' => 'What AI apps may do', 'type' => 'select', 'options' => ['write' => 'Read and write (create and update tasks, log time, add client notes)', 'read' => 'Read only'], 'rules' => 'required|in:write,read', 'default' => 'write', 'span' => true, 'hint' => 'Writes still need the person\'s own permission, are limited per person per hour (below) and are recorded in the audit log. Deleting, payroll, HR records, settings and users are never available.']],
         $num('mcp.writes_per_hour', 'AI app changes per hour', 10, 5000, 'Most changes an AI app may make for one person in an hour (counted from the first change). Previews and reading do not count. Protects your data if a token leaks or an AI repeats itself.', ['default' => '300']),
       'appearance' => [
@@ -175,8 +185,8 @@ final class SettingsSchema {
         ['key' => 'email.smtp_password', 'label' => 'Password / SMTP key', 'type' => 'secret', 'rules' => 'nullable|max:500', 'show' => 'smtp', 'span' => true],
         ['key' => 'email.from_address', 'label' => 'From address', 'type' => 'email', 'rules' => 'nullable|email|max:190', 'section' => 'Sender', 'placeholder' => 'hello@yourcompany.com'],
         ['key' => 'email.from_name', 'label' => 'From name', 'type' => 'text', 'rules' => 'nullable|max:100'],
-        ['key' => 'email.notifications', 'label' => 'Send email copies of notifications', 'type' => 'toggle', 'default' => '1', 'section' => 'Delivery', 'span' => true, 'hint' => 'Master switch. Choose which kinds under Settings > Email notifications.']],
-      'notifications' => array_values(array_map(static fn ($k, $v) => ['key' => 'email.notify.'.$k, 'label' => $v[0], 'type' => 'toggle', 'default' => '0', 'hint' => $v[1], 'section' => 'Send by email'], array_keys(\Core\Notify::KINDS), \Core\Notify::KINDS)),
+        ['key' => 'email.notifications', 'label' => 'Send email copies of notifications', 'type' => 'toggle', 'default' => '1', 'section' => 'Notifications by email', 'span' => true, 'hint' => 'Then choose which kinds below. All of them are off at first.'],
+        ...array_values(array_map(static fn ($k, $v) => ['key' => 'email.notify.'.$k, 'label' => $v[0], 'type' => 'toggle', 'default' => '0', 'hint' => $v[1], 'section' => 'Notifications by email', 'when' => 'email.notifications'], array_keys(\Core\Notify::KINDS), \Core\Notify::KINDS))],
       'employees' => [
         ['key' => 'hr.work_hours_per_day', 'label' => 'Work hours per day', 'type' => 'number', 'rules' => 'required|numeric|min:1|max:24', 'step' => '0.5', 'section' => 'Work schedule', 'default' => '8', 'hint' => ($use = self::join([feature_on('attendance') ? 'attendance targets, timesheets' : null, feature_on('payroll') ? 'hourly payroll' : null])) ? 'Used for '.$use.'.' : 'The standard working day of the company.'],
         ['key' => 'general.weekend_days', 'label' => 'Weekly off days', 'type' => 'days', 'hint' => 'Company default.'.(feature_on('employees') ? ' Override per employee on their profile (Work schedule'.(feature_on('leave') ? ' & leave' : '').').' : ''), 'span' => true, 'default' => '6,7'],
@@ -190,22 +200,22 @@ final class SettingsSchema {
         ...(feature_on('payroll') ? [] : [['key' => 'hr.leave.extra_hours_credit', 'label' => 'Turn extra working hours into Paid Leave', 'type' => 'toggle', 'default' => '1', 'section' => 'Leave policies', 'span' => true, 'hint' => 'When someone works more approved hours in a month than expected, every half working day of extra time (e.g. 3.5 h with a 7 h day) adds half a day to the leave type that covers hour shortages. Credited in the first days of the next month; time approved later tops it up.']]), /* with payroll on: payroll.extra_hours */
         ['key' => 'hr.leave.extra_hours_min', 'label' => 'Extra hours needed before any credit', 'type' => 'number', 'rules' => 'required|numeric|min:0.5|max:100', 'step' => '0.5', 'min' => 0.5, 'max' => 100, 'default' => '3.5', 'unit' => 'hours', 'section' => 'Leave policies', 'hint' => 'Less extra time than this in a month is not credited as leave.'.(feature_on('payroll') ? ' What happens to extra hours (leave, pay or discard) is set in Settings, Payroll.' : '')],
         $num('hr.leave.accrual_cutoff_day', 'Monthly accrual: joiners up to day', 1, 28, 'People who join on or before this day of the month get that month\'s accrual; later joiners start the next month.', ['default' => '15']),
-        $num('hr.leave.reminder_days', 'Remind approvers about pending requests after', 0, 30, 'Each morning, managers and HR get one reminder listing the leave requests that have waited this many days or more. 0 = no reminders.', ['default' => '2', 'unit' => 'days', 'section' => 'Approvals'])],
+        $num('hr.leave.reminder_days', 'Remind approvers about pending requests after', 0, 30, 'Each morning, managers and HR get one reminder listing the leave requests that have waited this many days or more. 0 = no reminders.', ['default' => '2', 'unit' => 'days', 'section' => 'Leave policies'])],
       'attendance' => [
-        $num('attendance.idle_minutes', 'Idle detection after (minutes)', 1, 60, 'No mouse or keyboard input for this long marks the person idle. The timer keeps running and the time since the last input is saved as idle time automatically.', ['section' => 'Time tracking', 'default' => '5']),
+        $num('attendance.idle_minutes', 'Idle detection after (minutes)', 1, 60, 'No mouse or keyboard input for this long marks the person idle. The timer keeps running and the time since the last input is saved as idle time automatically.', ['section' => 'Idle time', 'default' => '5']),
         $num('attendance.idle_auto_pause_minutes', 'Pause tracking after idle (minutes)', 2, 240, 'Still idle this long after the last input: tracking pauses at that moment (the idle minutes until then are kept as idle time) and the app offers Resume when the person is back. Must be more than the idle detection time; a lower value is raised to idle detection + 1.', ['default' => '15']),
+        ['key' => 'attendance.auto_pause_lock', 'label' => 'Pause automatically when the computer locks or sleeps', 'type' => 'toggle', 'default' => '1', 'span' => true, 'hint' => 'Tracking resumes on unlock or wake (the person can also resume by hand).'],
+        ['key' => 'attendance.screenshots_enabled', 'label' => 'Screenshot monitoring', 'type' => 'toggle', 'section' => 'Screenshots', 'span' => true, 'hint' => 'Captures all screens while tracking. Each person accepts the monitoring notice in the app before the first capture.'],
+        $num('attendance.screenshot_interval_seconds', 'Screenshot interval (seconds)', 10, 3600, 'Between 10 seconds and 1 hour, e.g. 180 = every 3 minutes.', ['default' => '180', 'unit' => 'sec', 'when' => 'attendance.screenshots_enabled']),
+        $num('attendance.screenshot_retention_days', 'Keep screenshots for (days)', 1, 365, 'Older screenshots are deleted every night.', ['default' => '60', 'unit' => 'days', 'when' => 'attendance.screenshots_enabled']),
+        ['key' => 'attendance.screenshot_notify', 'label' => 'Show a small notice each time a screenshot is taken', 'type' => 'toggle', 'default' => '1', 'span' => true, 'when' => 'attendance.screenshots_enabled'],
+        ['key' => 'attendance.screenshot_notify_optional', 'label' => 'People may turn the screenshot notice off in their app', 'type' => 'toggle', 'default' => '1', 'span' => true, 'when' => 'attendance.screenshots_enabled'],
+        $num('attendance.offline_minutes', 'No internet: count offline time up to (minutes)', 10, 1440, 'The desktop app keeps tracking (screenshots included) while the computer has no internet and sends everything when it is back online. That time is counted up to this long; a longer stretch is counted up to this limit and tracking stops there. Time while the app was closed or the computer was asleep is never counted.', ['default' => '15', 'unit' => 'min', 'section' => 'Time without the desktop app']),
+        ['key' => 'attendance.manual_limit_hours', 'label' => 'Manual time per person per month (hours)', 'type' => 'number', 'rules' => 'required|numeric|min:0|max:744', 'step' => '0.5', 'min' => 0, 'max' => 744, 'default' => '0', 'unit' => 'h', 'hint' => 'Time people add by hand for themselves beyond this in a calendar month waits for approval by the project manager, their reviewer, HR or a super admin (Time & Attendance › Approvals) and counts only once approved. 0 = no limit. Time HR adds for someone else is approved at once.'],
+        $num('attendance.server_down_minutes', 'Workspace not answering: count up to (minutes)', 10, 1440, 'The computer has internet but this workspace does not answer (server busy or down): tracking continues, and that time, its screenshots and activity are sent and counted up to this long once the workspace answers again.', ['default' => '30', 'unit' => 'min']),
         $num('attendance.heartbeat_seconds', 'Sync interval (seconds)', 15, 300, 'How often the app reports activity. Without a sync for 10 minutes the server stops the entry at the last sync.', ['default' => '60']),
         $num('attendance.token_idle_days', 'Device sign-in expires after (days unused)', 0, 3650, 'A desktop app that has not connected for this long must sign in again. 0 keeps devices connected until they are disconnected by hand.', ['default' => '90']),
-        ['key' => 'attendance.manual_limit_hours', 'label' => 'Manual time per person per month (hours)', 'type' => 'number', 'rules' => 'required|numeric|min:0|max:744', 'step' => '0.5', 'min' => 0, 'max' => 744, 'default' => '0', 'unit' => 'h', 'section' => 'Manual time', 'span' => true, 'hint' => 'Time people add by hand for themselves beyond this in a calendar month waits for approval by the project manager, their reviewer, HR or a super admin (Time & Attendance › Approvals) and counts only once approved. 0 = no limit. Time HR adds for someone else is approved at once.'],
-        $num('attendance.offline_minutes', 'No internet: count offline time up to (minutes)', 10, 1440, 'The desktop app keeps tracking (screenshots included) while the computer has no internet and sends everything when it is back online. That time is counted up to this long; a longer stretch is counted up to this limit and tracking stops there. Time while the app was closed or the computer was asleep is never counted.', ['default' => '15', 'unit' => 'min']),
-        $num('attendance.server_down_minutes', 'Workspace not answering: count up to (minutes)', 10, 1440, 'The computer has internet but this workspace does not answer (server busy or down): tracking continues, and that time, its screenshots and activity are sent and counted up to this long once the workspace answers again.', ['default' => '30', 'unit' => 'min']),
-        ['key' => 'attendance.auto_pause_lock', 'label' => 'Pause automatically when the computer locks or sleeps', 'type' => 'toggle', 'default' => '1', 'span' => true, 'hint' => 'Tracking resumes on unlock or wake (the person can also resume by hand).'],
-        ['key' => 'attendance.screenshots_enabled', 'label' => 'Screenshot monitoring', 'type' => 'toggle', 'section' => 'Screenshot monitoring', 'span' => true, 'hint' => 'Captures all screens while tracking. Each person accepts the monitoring notice in the app before the first capture.'],
-        $num('attendance.screenshot_interval_seconds', 'Screenshot interval (seconds)', 10, 3600, 'Between 10 seconds and 1 hour, e.g. 180 = every 3 minutes.', ['default' => '180', 'unit' => 'sec']),
-        $num('attendance.screenshot_retention_days', 'Keep screenshots for (days)', 1, 365, 'Also shown under System › Data retention.', ['default' => '60']),
-        ['key' => 'attendance.screenshot_notify', 'label' => 'Show a small notice each time a screenshot is taken', 'type' => 'toggle', 'default' => '1', 'span' => true],
-        ['key' => 'attendance.screenshot_notify_optional', 'label' => 'People may turn the screenshot notice off in their app', 'type' => 'toggle', 'default' => '1', 'span' => true],
-        ['key' => 'attendance.tracker_store_url', 'label' => 'Microsoft Store link of Niyanta Tracker', 'type' => 'text', 'rules' => 'nullable|max:255|regex:/^https:\/\/[a-z]+\.microsoft\.com\/[^\s"<>]*$/', 'section' => 'Desktop app', 'span' => true, 'placeholder' => 'https://apps.microsoft.com/detail/...',
+        ['key' => 'attendance.tracker_store_url', 'label' => 'Microsoft Store link of Niyanta Tracker', 'type' => 'text', 'rules' => 'nullable|max:255|regex:/^https:\/\/[a-z]+\.microsoft\.com\/[^\s"<>]*$/', 'span' => true, 'placeholder' => 'https://apps.microsoft.com/detail/...',
           'hint' => 'Once the app is published in the Microsoft Store (signed by Microsoft, so Windows shows no warnings), paste its link here: Windows users then install from the Store by default, with the direct download kept as a fallback.']],
       'payroll' => [
         ...self::hoursFields(),
@@ -239,9 +249,7 @@ final class SettingsSchema {
         $days('retention.mail_queue_days', 'Sent & failed emails', 'Copies of outgoing emails in the mail queue. Pending emails are kept.', 30),
         $days('retention.cron_logs_days', 'Scheduler run history', 'One row per background job run.', 30),
         $days('retention.ai_usage_days', 'AI usage log', 'Token usage records of the AI assistant.', 180) + ['feature' => 'ai'],
-        $num('attendance.screenshot_retention_days', 'Activity screenshots', 1, 365, 'Image files and their rows. Deleted by the attendance screenshot cleanup job.', ['default' => '60', 'section' => 'Files & sessions', 'unit' => 'days', 'feature' => 'attendance']),
-        $days('retention.sessions_days', 'Expired sign-in sessions', 'Session files on disk with no activity for this long, never less than how long a sign-in lasts. 0 keeps them.', 7) + ['section' => 'Files & sessions'],
-        $num('backups.keep', 'Backups to keep', 1, 90, 'The newest successful backups are kept; older ones are deleted.', ['default' => '7', 'section' => 'Backups', 'unit' => 'newest']),
+        $days('retention.sessions_days', 'Expired sign-in sessions', 'Sign-ins not used for this long, never less than how long a sign-in lasts. 0 keeps them.', 7),
         $num('storage.max_upload_mb', 'Maximum upload size (MB)', 1, 512, 'Cannot exceed the PHP upload limit shown above.', ['default' => '10', 'section' => 'Uploads'])],
       'backups' => [
         ['key' => 'backups.enabled', 'label' => 'Automatic daily backups', 'type' => 'toggle', 'default' => '1', 'span' => true, 'section' => 'Schedule & retention'],

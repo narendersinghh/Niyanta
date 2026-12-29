@@ -3,7 +3,7 @@ namespace Modules\Admin\Controllers;
 use Core\{Audit, Auth, Controller, Cron, Crypto, DB, HttpException, Request, Response, Settings};
 use Modules\Admin\Services\{SettingsSchema, SystemHealth};
 
-/** Cron & scheduler (Super Admin only): setup instructions, health, jobs, run now, web-cron token and logs. */
+/** Background jobs (Super Admin only): setup instructions, health, jobs, run now, web-cron token and logs. */
 final class CronAdminController extends Controller {
   public function __construct(Request $request) {
     parent::__construct($request);

@@ -1,6 +1,6 @@
 # Email setup
 
-Niyanta queues every email (invitations, password resets, notifications, payslips, reminders). The scheduler sends the queue every minute, so **cron must be running** (Settings › Cron & scheduler).
+Niyanta queues every email (invitations, password resets, notifications, payslips, reminders). The scheduler sends the queue every minute, so **cron must be running** (Settings › Background jobs).
 
 Configure it under **Settings › Email**:
 
@@ -71,7 +71,7 @@ Port 587 always pairs with **STARTTLS** and port 465 with **SSL/TLS**. Mixing th
 | `STARTTLS failed` / certificate errors | Port and encryption are mismatched (587 = STARTTLS, 465 = SSL/TLS), or the host name doesn't match the certificate. Use the provider's exact host name. |
 | `535` authentication failed | Wrong username or key. Gmail needs an app password, SendGrid's username is `apikey`, Brevo needs an SMTP key, and SES needs SMTP credentials rather than IAM keys. |
 | `550` / sender not allowed | The From address or domain isn't verified with the provider. |
-| Test works but notifications don't arrive | Cron isn't running, so the queue isn't processed. Check Settings › Cron & scheduler. Failed queue items are retried 5 times. |
+| Test works but notifications don't arrive | Cron isn't running, so the queue isn't processed. Check Settings › Background jobs. Failed queue items are retried 5 times. |
 | Mail goes to spam | Set up SPF, DKIM and DMARC as described above, and avoid PHP mail() in production. |
 
-Sent and failed queue entries are deleted after the period set in **Settings › Data retention** (default 30 days).
+Sent and failed queue entries are deleted after the period set in **Settings › Storage & clean-up** (default 30 days).

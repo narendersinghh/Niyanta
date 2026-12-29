@@ -30,20 +30,15 @@ $info = static fn (string $ic, string $c, string $title, string $html) => '<div 
   <?= $fields ? $form() : '' ?>
   <?php if (feature_on('payroll')): ?><?= $info('wallet', 'pink', 'Salary structure lives in Payroll', 'Allowances, deductions and each employee\'s compensation are managed under Payroll.'.(feature_on('reimbursements') ? ' Reimbursement claims approved before a run are added to that month\'s payslips automatically.' : '')) ?><?php endif ?>
   <?php if (feature_on('reimbursements') && !feature_on('payroll')): ?><?= $info('receipt', 'pink', 'Expense claims', 'Everyone submits claims with a receipt under <b>Reimbursements</b>; HR approves or rejects them there. '.(can('payroll.reimbursements.approve') ? '<a href="'.e(url('/reimbursements?tab=queue')).'">Review claims →</a>' : '')) ?><?php endif ?>
-<?php break; case 'projects': ?>
-  <?= partial('admin::settings/_head', ['tabs' => $tabs, 'tab' => $tab, 'actions' => feature_on('projects') ? '<a class="btn ghost" href="'.e(url('/projects')).'">'.icon('folder', 'sm').' Open projects</a>' : '<a class="btn ghost" href="'.e(url('/work-reports')).'">'.icon('clipboard', 'sm').' Open work reports</a>']) ?>
-  <div class="grid g2">
-    <?= feature_on('projects') ? $info('bell', 'lav', 'Deadline reminders', 'Every day at <b>09:00</b> the scheduler sends assignees one digest of their tasks that are overdue, due today or due tomorrow. Make sure <a href="'.e(url('/admin/cron')).'">cron is running</a>.') : '' ?>
-    <?= feature_on('work_reports') ? $info('clipboard', 'lemon', 'Work reports', 'Daily and weekly reports are reviewed by the reporting manager set on each user. Change managers under <a href="'.e(url('/admin/users')).'">Users</a>.') : '' ?>
-    <?= feature_on('projects') ? $info('rupee', 'mint', 'Billing per project', 'Billing type (fixed, hourly, retainer or non-billable), hourly rate, budget and estimate are set on each project, so no global defaults are needed.') : '' ?>
-    <?= $info('puzzle', 'sky', 'Turn parts on or off', (feature_on('projects') && feature_on('work_reports') ? 'Projects & tasks and Work reports are features' : (feature_on('projects') ? 'Projects & tasks is a feature' : 'Work reports is a feature')).' of the Team & Work bundle. <a href="'.e(url('/admin/settings/features')).'">Manage features →</a>') ?>
-  </div>
+<?php break; case 'mcp': ?>
+  <?= partial('admin::settings/_head', ['tabs' => $tabs, 'tab' => $tab, 'actions' => '<a class="btn ghost" href="'.e(url('/admin/ai-apps')).'">'.icon('link', 'sm').' Connected apps</a>']) ?>
+  <?= $form() ?>
 <?php break; case 'invoicing': ?>
   <?= partial('admin::settings/_head', ['tabs' => $tabs, 'tab' => $tab, 'actions' => '<a class="btn ghost" href="'.e(url('/admin/settings/general')).'">'.icon('building', 'sm').' Company details</a>']) ?>
   <?= $form() ?>
   <div class="grid g2">
     <?= feature_on('invoices') ? $info('alert', 'peach', 'Overdue & reminders', 'At <b>00:20</b> unpaid invoices past their due date are marked overdue. At <b>09:10</b> each client\'s account managers get a digest of overdue invoices'.(feature_on('clients') ? ' and today\'s follow-ups' : '').'.') : '' ?>
-    <?= $info('building', 'sky', 'Your company on documents', 'Address, billing email, phone and tax ID come from <a href="'.e(url('/admin/settings/general')).'">General › Company</a>; your logo from Branding.') ?>
+    <?= $info('building', 'sky', 'Your company on documents', 'Address, billing email, phone and tax ID come from <a href="'.e(url('/admin/settings/general')).'">Company & region</a>; your logo from Logo & colours.') ?>
   </div>
 <?php break; case 'meetings': $st = \Core\Settings::json('meetings.inbox_state'); ?>
   <?= partial('admin::settings/_head', ['tabs' => $tabs, 'tab' => $tab, 'actions' => '<a class="btn ghost" href="'.e(url('/meetings')).'">'.icon('message', 'sm').' Meetings page</a>'.(\Modules\Meetings\Services\Inbox::configured() ? '<form method="post" action="'.e(url('/meetings/inbox/check')).'">'.csrf_field().'<input type="hidden" name="return" value="settings"><button class="btn ghost">'.icon('refresh', 'sm').' Check inbox now</button></form>' : '')]) ?>

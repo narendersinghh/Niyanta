@@ -30,7 +30,7 @@ Protocol versions `2025-06-18` and `2025-03-26`; methods `initialize`, `ping`, `
 - Results are JSON text with absolute links to the Niyanta pages; failures come back as `isError: true` with a readable message, never a stack trace.
 
 ## Settings
-*Settings › Users & security › AI apps (MCP)*: `mcp.enabled` (default on) switches the server, OAuth and all tokens off at once; `mcp.mode` is `write` (default) or `read`. The module can also be switched off as a whole.
+*Settings › AI apps*: `mcp.enabled` (default on) switches the server, OAuth and all tokens off at once; `mcp.mode` is `write` (default) or `read`. The module can also be switched off as a whole.
 
 ## Setup (for people)
 - **claude.ai / Claude Desktop:** Settings › Connectors › Add custom connector › paste `https://<your-site>/mcp` › Connect › Allow.

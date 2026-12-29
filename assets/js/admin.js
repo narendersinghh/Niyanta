@@ -26,6 +26,14 @@ const cur=$("[data-provider]:checked");if(cur)provider(cur.value,false);
 const whenSync=()=>{for(let i=0;i<3;i++)$$("[data-when]").forEach(w=>{const f=w.closest("form"),els=f?[...f.elements].filter(x=>x.name===w.dataset.when):[];const el=els.find(x=>x.type!=="hidden")||els[0];if(!el)return;const host=el.closest("[data-when]"),v=el.type==="checkbox"?(el.checked?"1":""):el.value;
 w.classList.toggle("hide",!!(host&&host.classList.contains("hide"))||("whenValue" in w.dataset?v!==w.dataset.whenValue:v!=="1"))})};
 if($("[data-when]")){d.addEventListener("change",e=>{if(e.target.matches("input,select"))whenSync()});whenSync()}
+/* settings search: every option of every page, all words must match; options whose name matches come first */
+const sf=$("[data-set-find]");if(sf){const hits=$("[data-set-hits]"),all=$("[data-set-all]"),none=$("[data-set-none]"),rows=$$("[data-k]",hits);
+const run=()=>{const w=sf.value.trim().toLowerCase().split(/\s+/).filter(Boolean);let n=0;hits.hidden=!w.length;all.hidden=!!w.length;if(!w.length)return;
+rows.map(r=>{const k=r.dataset.k,l=$("b",r).textContent.toLowerCase();return[r,w.every(x=>k.includes(x))?(w.every(x=>l.includes(x))?0:1):2]}).sort((a,b)=>a[1]-b[1]).forEach(([r,s])=>{r.hidden=s===2||n>=12;if(!r.hidden)n++;hits.insertBefore(r,none)});none.hidden=n>0};
+sf.addEventListener("input",run);sf.addEventListener("keydown",e=>{if(e.key==="Enter"){const r=$("[data-k]:not([hidden])",hits);if(r&&sf.value.trim()){e.preventDefault();r.click()}}});run()}
+/* a link from the search opens and marks its option; a wrong value inside a closed "Advanced" card opens the card */
+const mark=()=>{const el=location.hash.startsWith("#f-")&&d.getElementById(location.hash.slice(1)),f=el&&el.closest(".field");if(!f)return;const t=f.closest("details");if(t)t.open=true;f.classList.add("found");f.scrollIntoView({block:"center"});setTimeout(()=>f.classList.remove("found"),3500)};
+addEventListener("hashchange",mark);mark();d.addEventListener("invalid",e=>{const t=e.target.closest("details:not([open])");if(t)t.open=true},true);
 /* typed confirmation: form[data-typed="WORD"] enables its submit button only when [data-typed-input] equals WORD */
 $$("form[data-typed]").forEach(f=>{const i=$("[data-typed-input]",f),b=$("[type=submit]",f);if(!i||!b)return;const chk=()=>{b.disabled=i.value.trim()!==f.dataset.typed};i.addEventListener("input",chk);chk();
 f.addEventListener("submit",ev=>{if(i.value.trim()!==f.dataset.typed){ev.preventDefault();return}f.dataset.noLock="1";b.disabled=true;b.innerHTML='<span class="spinner"></span> Working… keep this tab open'})});

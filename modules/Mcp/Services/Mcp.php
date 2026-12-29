@@ -2,7 +2,7 @@
 namespace Modules\Mcp\Services;
 use Core\{Modules, Settings};
 
-/** MCP server switches (Settings › Users & security › AI apps) and the public URLs handed to AI apps. */
+/** MCP server switches (Settings › AI apps) and the public URLs handed to AI apps. */
 final class Mcp {
   /** Supported MCP protocol versions, newest first (the first is offered when a client asks for an unknown one). */
   public const PROTOCOLS = ['2025-06-18', '2025-03-26'];

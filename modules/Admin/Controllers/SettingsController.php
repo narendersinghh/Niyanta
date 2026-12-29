@@ -72,7 +72,6 @@ final class SettingsController extends Controller {
       'leave' => [($n = $this->has('leave_types') ? (int) DB::value('SELECT COUNT(*) FROM leave_types WHERE active=1') : 0).' leave type'.($n === 1 ? '' : 's').' · '.($this->has('holidays') ? (int) DB::value('SELECT COUNT(*) FROM holidays WHERE YEAR(holiday_date)=?', [(int) date('Y')]) : 0).' holidays', 'info'],
       'attendance' => [(Settings::bool('attendance.screenshots_enabled') ? 'Screenshots every '.\Modules\Attendance\Services\Monitoring::intervalSeconds().' s' : 'Screenshots off').' · desktop app', 'info'],
       'payroll' => feature_on('payroll') ? [Settings::get('payroll.payslip_footer') ? 'Payslip note set' : 'Default payslips', 'info'] : ['Claims & approvals', 'info'],
-      'projects' => [feature_on('projects') ? 'Reminders daily 09:00' : 'Reviewed by managers', 'info'],
       'invoicing' => [(feature_on('invoices') ? Settings::get('crm.invoice_prefix', 'INV-') : Settings::get('crm.quotation_prefix', 'QT-')).'00001 · '.Settings::get('crm.default_tax_rate', '18').'% tax', 'info'],
       'meetings' => feature_on('meetings') ? [(\Modules\Meetings\Services\Inbox::configured() ? 'Inbox on' : 'Inbox not set up').' · '.(\Modules\Meetings\Services\Summarizer::available() ? 'AI summaries' : 'no AI summaries'), \Modules\Meetings\Services\Inbox::configured() ? 'ok' : 'info'] : ['Off', 'off'],
       'overview' => [['healthy' => 'Scheduler healthy', 'stale' => 'Scheduler stale', 'never' => 'Scheduler never ran'][$h['state']], $h['state'] === 'healthy' ? 'ok' : 'warn'],

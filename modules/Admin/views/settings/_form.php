@@ -5,13 +5,17 @@ $oldS = old('s', []); $oldS = is_array($oldS) ? $oldS : []; $errs = errors(); $s
 $val = static fn (array $f) => array_key_exists($f['key'], $oldS) && (is_array($oldS[$f['key']]) === ($f['type'] === 'days')) ? $oldS[$f['key']] : SettingsSchema::value($f);
 $id = static fn (string $k) => 'f-'.str_replace('.', '-', $k);
 $groups = []; $cur = $title ?? ''; $hidden = [];
-foreach ($fields as $f) { $cur = $f['section'] ?? $cur; $groups[$cur][] = $f; }
+$rare = [];
+foreach ($fields as $f) { $cur = $f['section'] ?? $cur; if (in_array($f['key'], SettingsSchema::ADVANCED, true)) { $rare[] = $f; } else { $groups[$cur][] = $f; } }
+if ($rare) { $groups['Advanced'] = $rare; }
+$more = static function (string $t): string { [$a, $b] = SettingsSchema::short($t); return e($a).($b !== '' ? ' <details class="hint-more"><summary>More</summary> '.e($b).'</details>' : ''); };
 ?>
 <form class="set-form" method="post" action="<?= e(url('/admin/settings/'.$tab)) ?>"<?= !empty($multipart) ? ' enctype="multipart/form-data"' : '' ?> data-dirty-watch><?= csrf_field() ?>
 <?= $before ?? '' ?>
-<?php foreach ($groups as $section => $list): $show = $list[0]['show'] ?? null; ?>
-<section class="card set-card"<?= $show ? ' data-show-when="'.e($show).'"' : '' ?>>
-  <?php if ($section !== ''): ?><header class="set-card-head"><h3><?= e($section) ?></h3><?php if (!empty($sections[$section])): ?><p><?= e($sections[$section]) ?></p><?php endif ?></header><?php endif ?>
+<?php foreach ($groups as $section => $list): $show = $list[0]['show'] ?? null; $adv = $list === $rare; ?>
+<?php if ($adv): ?><details class="card fold set-card"<?= array_intersect_key($errs, array_flip(array_column($rare, 'key'))) ? ' open' : '' ?>><summary><h3>Advanced</h3><span class="small muted">Rarely needed</span></summary>
+<?php else: ?><section class="card set-card"<?= $show ? ' data-show-when="'.e($show).'"' : '' ?>><?php endif ?>
+  <?php if ($section !== '' && !$adv): ?><header class="set-card-head"><h3><?= e($section) ?></h3><?php if (!empty($sections[$section])): ?><p><?= $more($sections[$section]) ?></p><?php endif ?></header><?php endif ?>
   <div class="form-grid">
   <?php foreach ($list as $f): $k = $f['key']; $v = $val($f); $name = 's['.$k.']';
     /* 'when' => 'other.key' (shown while that toggle is on) or 'other.key=value'; assets/js/admin.js keeps it in sync while editing */
@@ -38,11 +42,12 @@ foreach ($fields as $f) { $cur = $f['section'] ?? $cur; $groups[$cur][] = $f; }
     default: $input = '<input type="'.e(in_array($f['type'], ['email', 'number', 'time'], true) ? $f['type'] : 'text').'" id="'.e($id($k)).'" name="'.e($name).'" value="'.e($v).'"'.(isset($f['min']) ? ' min="'.(int) $f['min'].'"' : '').(isset($f['max']) ? ' max="'.(int) $f['max'].'"' : '').(isset($f['step']) ? ' step="'.e($f['step']).'"' : '')
       .(!empty($f['preview']) ? ' data-preview="'.e($f['preview']).'"' : '').(!empty($f['placeholder']) ? ' placeholder="'.e($f['placeholder']).'"' : '').(!empty($f['autocomplete']) ? ' autocomplete="'.e($f['autocomplete']).'"' : '').($k === 'email.smtp_username' ? ' data-smtp-user' : '').(str_contains($f['rules'] ?? '', 'required') ? ' required' : '').'>'; ?>
       <?= !empty($f['unit']) ? '<div class="input-unit">'.$input.'<span>'.e($f['unit']).'</span></div>' : $input ?><?php endswitch ?>
-  <?php if (!empty($f['hint'])): ?><div class="hint"><?= e($f['hint']) ?></div><?php elseif ($k === 'email.smtp_username' || $k === 'email.smtp_password'): ?><div class="hint" data-cred-hint="<?= $k === 'email.smtp_username' ? 'uh' : 'ph' ?>"></div><?php endif ?><?= error_for($k) ?>
+  <?php if (!empty($f['hint'])): ?><div class="hint"><?= $more($f['hint']) ?></div><?php elseif ($k === 'email.smtp_username' || $k === 'email.smtp_password'): ?><div class="hint" data-cred-hint="<?= $k === 'email.smtp_username' ? 'uh' : 'ph' ?>"></div><?php endif ?><?= error_for($k) ?>
   </div>
   <?php endforeach ?>
   </div>
-</section>
+<?= $adv ? '</details>' : '</section>' ?>
+
 <?php endforeach ?>
 <?= $inner ?? '' ?>
 <?php if ($bar): ?>

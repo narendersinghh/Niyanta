@@ -9,7 +9,7 @@ final class Notify {
   public static function muted(callable $fn): mixed { self::$muted++; try { return $fn(); } finally { self::$muted--; } }
   public static function isMuted(): bool { return self::$muted > 0; }
 
-  /** Email kinds (Settings > Email notifications: email.notify.<kind>, all off until switched on). The in-app notification is always sent. */
+  /** Email kinds (Settings, Emails & notifications: email.notify.<kind>, all off until switched on). The in-app notification is always sent. */
   public const KINDS = ['leave' => ['Leave', 'Requests, approvals, rejections, cancellations and reminders to HR.'], 'tasks' => ['Tasks & to-dos', 'Assigned, due, reviews and comments.'], 'projects' => ['Projects', 'Added to a project, change requests and status changes.'], 'time' => ['Time & attendance', 'Manual time approvals and rejected entries.'], 'work_reports' => ['Work reports', 'Submitted and reviewed reports.'], 'reimbursements' => ['Reimbursements', 'Claims submitted and reviewed.'], 'payroll' => ['Payroll & payslips', 'Draft runs and published payslips.'], 'hr' => ['HR processes & documents', 'Onboarding, exit, uploads and deletion requests.'], 'notices' => ['Team notes', 'New and changed team notes.'], 'meetings' => ['Meetings', 'Scheduled, rescheduled and cancelled meetings, notes.'], 'crm' => ['Clients & follow-ups', 'Follow-ups, overdue client actions.'], 'billing' => ['Invoices & quotations', 'Internal alerts about invoices and quotations.'], 'other' => ['Everything else', 'Any other notification.']];
 
   /** The email kind of a notification, from the page it points to. */

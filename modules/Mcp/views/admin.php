@@ -1,7 +1,7 @@
 <?php
 /* Super Admin: every active personal token and connected app. $pats, $apps, $on, $writable, $url */
 ?>
-<?= partial('partials/page_head', ['title' => 'AI apps (MCP)', 'subtitle' => 'Personal tokens and connected AI apps of everyone in the workspace. Each acts with its owner\'s permissions.', 'crumbs' => [['System'], ['AI apps (MCP)']], 'actions' => '<a class="btn ghost" href="'.e(url('/admin/settings/users')).'">'.icon('settings', 'sm').' Settings</a>']) ?>
+<?= partial('partials/page_head', ['title' => 'AI apps (MCP)', 'subtitle' => 'Personal tokens and connected AI apps of everyone in the workspace. Each acts with its owner\'s permissions.', 'crumbs' => [['System'], ['AI apps (MCP)']], 'actions' => '<a class="btn ghost" href="'.e(url('/admin/settings/mcp')).'">'.icon('settings', 'sm').' Settings</a>']) ?>
 <div class="alert <?= $on ? 'info' : 'warn' ?>"><?= icon($on ? 'info' : 'alert', 'sm') ?> <span>The MCP server at <span class="mono"><?= e($url) ?></span> is <?= $on ? 'on, '.($writable ? 'read and write' : 'read only') : 'switched off' ?>. Change it under Settings › Users &amp; security.</span></div>
 <section class="card mb">
   <div class="card-head"><h3>Connected apps (<?= count($apps) ?>)</h3></div>
