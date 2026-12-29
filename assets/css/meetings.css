@@ -49,12 +49,13 @@
 .mt-seg a{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:1px solid var(--border);border-radius:99px;font-size:.8rem;font-weight:600;color:var(--text);background:var(--surface);text-decoration:none}
 .mt-seg a b{font-size:.74rem;color:var(--muted)}.mt-seg a:hover{border-color:var(--primary)}
 .mt-seg a.on{background:var(--primary);border-color:var(--primary);color:#fff}.mt-seg a.on b{color:#fff}
-.mt-filters input[type=search]{flex:1 1 180px;min-width:150px}.mt-filters select{flex:0 1 190px;min-width:0;max-width:240px;text-overflow:ellipsis}.mt-filters select.on{border-color:var(--primary);background:var(--lav-s);font-weight:600}
-@media (max-width:640px){.mt-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mt-filters select{width:100%;max-width:none}.mt-filters input[type=search],.mt-filters .btn,.mt-filters select:last-of-type:nth-of-type(odd){grid-column:1/-1}}
+.mt-filters input[type=search]{flex:2 1 120px;min-width:0}.mt-filters select{flex:1 1 130px;min-width:0;text-overflow:ellipsis}.mt-filters select.on{border-color:var(--primary);background:var(--lav-s);font-weight:600}
+@media (max-width:640px){.mt>.tabs{display:flex;flex-wrap:nowrap}.mt>.tabs a{flex:1 1 auto;padding:7px 8px;gap:5px;font-size:.84rem;white-space:nowrap}.mt>.tabs a>.ic{display:none}.mt>.tabs .pill{padding:1px 6px}.mt-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mt-filters select{width:100%;max-width:none}.mt-filters input[type=search],.mt-filters .btn,.mt-filters select:last-of-type:nth-of-type(odd){grid-column:1/-1}}
+@media (max-width:360px){.mt>.tabs a{padding:7px 4px;gap:4px;font-size:.78rem}}
 .mt-rev.new .pill{background:var(--surface)}
 .mt-rev:hover{border-color:color-mix(in srgb,var(--primary) 45%,var(--border))}
 .mt-rev>.grow{display:flex;flex-direction:column;align-self:stretch;gap:2px;overflow-wrap:anywhere}.mt-rev b{font-size:.9rem;line-height:1.35}
-.mt-rev-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:5px}
+.mt-rev-tags .pill{font-size:.72rem;padding:2px 8px}.mt-rev-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:auto;padding-top:5px}
 .mt-ic.bad{background:var(--red-s);color:var(--red-d)}
 @media (max-width:860px){.mt-cols,.mt-cols.up{grid-template-columns:minmax(0,1fr)}}
 .mt-suggest{display:flex;gap:6px;align-items:flex-start;font-size:.8rem;padding:8px 10px;border-radius:12px;background:var(--surface-2)}
