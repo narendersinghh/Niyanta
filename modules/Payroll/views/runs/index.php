@@ -44,7 +44,7 @@ $claimsOn = feature_on('reimbursements');
     <?php if (can('payroll.compensation.manage')): ?>
     <div class="card">
       <div class="list">
-        <a class="list-item" href="<?= e(url('/payroll/employees')) ?>"><span class="pay-ic mint"><?= icon('users', 'sm') ?></span><div class="grow"><b class="small">Compensation</b><div class="meta">Salaries & hourly rates</div></div><?= icon('chevron-right', 'sm') ?></a>
+        <a class="list-item" href="<?= e(url('/payroll/employees')) ?>"><span class="pay-ic lav"><?= icon('users', 'sm') ?></span><div class="grow"><b class="small">Compensation</b><div class="meta">Salaries & hourly rates</div></div><?= icon('chevron-right', 'sm') ?></a>
         <a class="list-item" href="<?= e(url('/payroll/components')) ?>"><span class="pay-ic sky"><?= icon('sliders', 'sm') ?></span><div class="grow"><b class="small">Allowances & deductions</b><div class="meta">Company-wide components</div></div><?= icon('chevron-right', 'sm') ?></a>
       </div>
     </div>
