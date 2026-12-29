@@ -22,11 +22,11 @@ $off = static fn (string $st): bool => !$leaveOn && in_array($st, ['leave', 'hol
       <div class="att-cal">
         <?php foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $dw): ?><div class="dow"><?= $dw ?></div><?php endforeach ?>
         <?php for ($i = 1; $i < (int) date('N', strtotime($month['from'])); $i++): ?><div class="att-day blank"></div><?php endfor ?>
-        <?php foreach ($month['days'] as $d => $day): $lbl = $off($day['status']) ? 'Day off' : match ($day['status']) { 'holiday' => $day['holiday'] ?? 'Holiday', 'leave' => ($day['leave'] === 0.5 ? 'Half-day leave' : 'Leave'), 'weekend' => 'Weekend', 'absent' => 'Absent', '' => '', default => hours($day['worked']) }; ?>
-          <div class="att-day <?= $day['status'] ? 'st-'.e($day['status']) : '' ?><?= $d === date('Y-m-d') ? ' today' : '' ?>" title="<?= e(fdate($d).($lbl ? ' · '.$lbl : '').($day['row']['note'] ?? '' ? ' · '.$day['row']['note'] : '')) ?>"><span class="n"><?= (int) substr($d, 8) ?></span><span class="h"><?= e($lbl) ?></span></div>
+        <?php foreach ($month['days'] as $d => $day): $lbl = $off($day['status']) ? 'Day off' : match ($day['status']) { 'holiday' => $day['holiday'] ?? 'Holiday', 'leave' => ($day['leave'] === 0.5 ? 'Half-day leave' : 'Leave'), 'weekend' => 'Weekend', 'absent' => 'Absent', '' => '', default => hours($day['worked']) }; $wh = $leaveOn && $day['holiday'] && $day['worked'] ? $day['holiday'] : null; ?>
+          <div class="att-day <?= $day['status'] ? 'st-'.e($day['status']) : '' ?><?= $d === date('Y-m-d') ? ' today' : '' ?>" title="<?= e(fdate($d).($lbl ? ' · '.$lbl : '').($wh ? ' · worked on a holiday: '.$wh : '').($day['row']['note'] ?? '' ? ' · '.$day['row']['note'] : '')) ?>"><span class="n"><?= (int) substr($d, 8) ?><?php if ($wh): ?><span class="att-hol"><?= icon('gift', 'sm') ?></span><?php endif ?></span><span class="h"><?= e($lbl) ?></span></div>
         <?php endforeach ?>
       </div>
-      <div class="legend ta-legend"><?php foreach (['present' => 'Present', 'half_day' => 'Half day', 'absent' => 'Absent'] + ($leaveOn ? ['leave' => 'Leave', 'holiday' => 'Holiday'] : []) + ['weekend' => 'Weekend'] as $k => $l): ?><span><i class="lg-<?= $k ?>"></i><?= $l ?></span><?php endforeach ?></div>
+      <div class="legend ta-legend"><?php foreach (['present' => 'Present', 'half_day' => 'Half day', 'absent' => 'Absent'] + ($leaveOn ? ['leave' => 'Leave', 'holiday' => 'Holiday'] : []) + ['weekend' => 'Weekend'] as $k => $l): ?><span><i class="lg-<?= $k ?>"></i><?= $l ?></span><?php endforeach ?><?php if ($leaveOn && array_filter($month['days'], static fn ($x) => $x['holiday'] && $x['worked'])): ?><span><span class="att-hol"><?= icon('gift', 'sm') ?></span>Worked on a holiday</span><?php endif ?></div>
     </section>
     <section class="card">
       <div class="card-head"><h3>Daily log</h3><span class="muted small"><?= count($records) ?> record<?= count($records) === 1 ? '' : 's' ?></span></div>
@@ -34,7 +34,7 @@ $off = static fn (string $st): bool => !$leaveOn && in_array($st, ['leave', 'hol
       <div class="table-wrap"><table class="table att-log ta-rtable">
         <thead><tr><th>Date</th><th>Worked</th><th>Note</th><th>Status</th></tr></thead>
         <tbody><?php foreach ($records as $r): ?><tr>
-          <td class="rt-main"><b><?= e(fdate($r['work_date'], 'D, d M')) ?></b></td>
+          <td class="rt-main"><b><?= e(fdate($r['work_date'], 'D, d M')) ?></b><?php if ($leaveOn && $r['clock_in'] && ($hn = $month['days'][$r['work_date']]['holiday'] ?? null)): ?><span class="t-sub">Worked on a holiday: <?= e($hn) ?></span><?php endif ?></td>
           <td class="rt-wide" data-l="Worked"><b><?= e($r['clock_out'] ? hours($r['worked_seconds']) : ($r['clock_in'] ? 'In progress' : '-')) ?></b><?php if ($r['clock_in']): ?><span class="t-sub">In <b><?= e(ftime($r['clock_in'])) ?></b> · Out <b><?= e($r['clock_out'] ? ftime($r['clock_out']) : '-') ?></b> · <?= e(hours($r['break_seconds'])) ?> breaks</span><?php elseif ((int) $r['break_seconds']): ?><span class="t-sub"><?= e(hours($r['break_seconds'])) ?> breaks</span><?php endif ?></td>
           <td class="small muted rt-note"><?= e($r['note'] ?? '') ?><?php if ($r['editor']): ?><div class="xs">Edited by <?= e($r['editor']) ?></div><?php endif ?></td>
           <td class="rt-st"><?= $r['clock_in'] && !$r['clock_out'] ? badge('in_progress', 'Working') : ($off((string) $r['status']) ? badge('weekend', 'Day off') : badge($r['status'])) ?></td>

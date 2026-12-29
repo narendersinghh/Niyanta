@@ -98,11 +98,12 @@ final class Timesheets {
     $off = AttendanceService::offDays($uid);
     $hol = AttendanceService::holidays($ws, end($dates));
     $leave = AttendanceService::leaveMap([$uid], $ws, end($dates), true)[$uid] ?? [];
-    $s['off'] = []; $s['expected'] = 0; $s['workdays'] = 0;
+    $s['off'] = $s['worked_hol'] = []; $s['expected'] = 0; $s['workdays'] = 0;
     foreach ($dates as $d) {
       $w = AttendanceService::dayWeight($uid, $d);
       $isOff = $w <= 0 || isset($hol[$d]);
       $s['off'][$d] = $isOff ? ($hol[$d] ?? 'Off') : null;
+      if (isset($hol[$d]) && !empty($s['days'][$d])) { $s['worked_hol'][$d] = $hol[$d]; $s['workdays'] += $w ?: 1; } /* worked on a holiday: a working day, the expected hours stay the same */
       if ($isOff) { continue; }
       $f = max(0.0, $w - (float) ($leave[$d] ?? 0));
       $s['expected'] += (int) round($perDay * $f);

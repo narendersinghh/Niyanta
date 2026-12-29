@@ -10,6 +10,7 @@ $rejected = (int) $s['rejected'];
 $first = e(explode(' ', $person['name'])[0]);
 $pct = $s['total'] ? (int) round(100 * $s['billable'] / $s['total']) : 0;
 $diff = $s['total'] - $s['expected'];
+$offc = static fn (string $d): string => $s['off'][$d] && empty($s['worked_hol'][$d]) ? 'off' : ''; /* a holiday someone worked on looks like a working day */
 $range = fdate($ws, 'd M').' - '.fdate($we, 'd M Y');
 ?>
 <section class="ta-stats ts-sum" aria-label="Week summary">
@@ -37,19 +38,19 @@ $range = fdate($ws, 'd M').' - '.fdate($we, 'd M Y');
   <?php if (!$s['rows']): ?><?= empty_state('Nothing tracked this week', $own ? 'Time you log appears here'.(feature_on('projects') ? ' grouped by project and task' : ' day by day').'.' : 'No time entries in this week.', 'calendar-person') ?><?php else: ?>
   <div class="ts-scroll"><table class="ts-grid">
     <thead><tr><th class="rh"><span class="xs muted"><?= feature_on('projects') ? 'Project / task' : 'Work' ?></span></th>
-      <?php foreach ($s['days'] as $d => $_): ?><th class="<?= $s['off'][$d] ? 'off' : '' ?><?= $d === date('Y-m-d') ? ' today' : '' ?>"<?= $s['off'][$d] && $s['off'][$d] !== 'Off' ? ' title="'.e($s['off'][$d]).'"' : '' ?>><span class="dw"><?= e(date('D', strtotime($d))) ?></span><span class="dn"><?= e(date('j', strtotime($d))) ?></span></th><?php endforeach ?>
+      <?php foreach ($s['days'] as $d => $_): ?><th class="<?= $offc($d) ?><?= $d === date('Y-m-d') ? ' today' : '' ?>"<?= $s['off'][$d] && $s['off'][$d] !== 'Off' ? ' title="'.e((empty($s['worked_hol'][$d]) ? '' : 'Worked on a holiday: ').$s['off'][$d]).'"' : '' ?>><span class="dw"><?= e(date('D', strtotime($d))) ?></span><span class="dn"><?= e(date('j', strtotime($d))) ?></span></th><?php endforeach ?>
       <th class="tot"><span class="xs muted">Total</span></th></tr></thead>
     <tbody><?php foreach ($s['rows'] as $r): ?><tr class="<?= $r['billable'] ? 'bill' : 'non' ?><?= !empty($r['added']) ? ' added' : '' ?>">
       <td class="rh"><div class="nm"><span class="ts-sw c-<?= e($r['color']) ?>"></span><div class="grow"><b class="truncate"><?= e($r['project']) ?></b><div class="sub"><?php if ($r['task']): ?><span class="truncate"><?= e(str_limit($r['task'], 40)) ?></span><?php endif ?><span class="mk <?= $r['billable'] ? 'bill' : 'non' ?>"><?= $r['billable'] ? 'Billable' : 'Non-billable' ?></span><?php if (!empty($r['added'])): ?><span class="mk added" title="<?= !empty($r['record']) ? 'From an attendance record HR added or imported, beyond the tracked time' : 'Logged with the manual time form, not by the tracker' ?>">Imported or manually added</span><?php endif ?></div></div></div></td>
-      <?php foreach ($s['days'] as $d => $_): $v = (int) ($r['days'][$d] ?? 0); $rj = (int) ($r['rej'][$d] ?? 0); ?><td class="<?= $s['off'][$d] ? 'off' : '' ?>"><?= $v ? '<span class="cell'.($rj ? ' rej" title="'.e(hours($rj).' rejected, not approved') : '').'">'.e($hm($v)).'</span>' : '<span class="nil">-</span>' ?></td><?php endforeach ?>
+      <?php foreach ($s['days'] as $d => $_): $v = (int) ($r['days'][$d] ?? 0); $rj = (int) ($r['rej'][$d] ?? 0); ?><td class="<?= $offc($d) ?>"><?= $v ? '<span class="cell'.($rj ? ' rej" title="'.e(hours($rj).' rejected, not approved') : '').'">'.e($hm($v)).'</span>' : '<span class="nil">-</span>' ?></td><?php endforeach ?>
       <td class="tot"><?= e($hm($r['total'])) ?></td>
     </tr><?php endforeach ?></tbody>
     <tfoot>
-      <tr class="sum"><td class="rh">Daily total</td><?php foreach ($s['days'] as $d => $v): $v = (int) $v; $exp = $s['off'][$d] ? 0 : $s['per_day']; ?><td class="<?= $s['off'][$d] ? 'off' : '' ?>"><?= e($hm($v)) ?><?php if ($exp || $v): ?><span class="ts-dbar" title="<?= e(hours($v).' of '.hours($exp)) ?>"><i class="<?= $exp && $v > $exp ? 'over' : '' ?>" style="width:<?= $exp ? min(100, (int) round(100 * $v / $exp)) : 100 ?>%"></i></span><?php endif ?></td><?php endforeach ?><td class="tot"><?= e($hm($s['total'])) ?></td></tr>
-      <?php if ($rejected): ?><tr class="sub rej"><td class="rh">Rejected</td><?php foreach ($s['rejected_days'] as $d => $v): ?><td class="<?= $s['off'][$d] ? 'off' : '' ?>"><?= e($hm((int) $v)) ?></td><?php endforeach ?><td class="tot"><?= e($hm($rejected)) ?></td></tr>
-      <tr class="sub"><td class="rh">Approved</td><?php foreach ($s['days'] as $d => $v): ?><td class="<?= $s['off'][$d] ? 'off' : '' ?>"><?= e($hm(max(0, (int) $v - (int) $s['rejected_days'][$d]))) ?></td><?php endforeach ?><td class="tot"><?= e($hm(max(0, $s['total'] - $rejected))) ?></td></tr><?php endif ?>
-      <tr class="sub"><td class="rh">Billable</td><?php foreach ($s['billable_days'] as $d => $v): ?><td class="<?= $s['off'][$d] ? 'off' : '' ?>"><?= e($hm((int) $v)) ?></td><?php endforeach ?><td class="tot"><?= e($hm($s['billable'])) ?></td></tr>
-      <tr class="sub"><td class="rh">Attendance worked</td><?php foreach ($s['days'] as $d => $_): ?><td class="<?= $s['off'][$d] ? 'off' : '' ?>"><?= e($hm((int) ($s['attendance'][$d] ?? 0))) ?></td><?php endforeach ?><td class="tot"><?= e($hm((int) array_sum($s['attendance']))) ?></td></tr>
+      <tr class="sum"><td class="rh">Daily total</td><?php foreach ($s['days'] as $d => $v): $v = (int) $v; $exp = $s['off'][$d] ? 0 : $s['per_day']; ?><td class="<?= $offc($d) ?>"><?= e($hm($v)) ?><?php if ($exp || $v): ?><span class="ts-dbar" title="<?= e(hours($v).' of '.hours($exp)) ?>"><i class="<?= $exp && $v > $exp ? 'over' : '' ?>" style="width:<?= $exp ? min(100, (int) round(100 * $v / $exp)) : 100 ?>%"></i></span><?php endif ?></td><?php endforeach ?><td class="tot"><?= e($hm($s['total'])) ?></td></tr>
+      <?php if ($rejected): ?><tr class="sub rej"><td class="rh">Rejected</td><?php foreach ($s['rejected_days'] as $d => $v): ?><td class="<?= $offc($d) ?>"><?= e($hm((int) $v)) ?></td><?php endforeach ?><td class="tot"><?= e($hm($rejected)) ?></td></tr>
+      <tr class="sub"><td class="rh">Approved</td><?php foreach ($s['days'] as $d => $v): ?><td class="<?= $offc($d) ?>"><?= e($hm(max(0, (int) $v - (int) $s['rejected_days'][$d]))) ?></td><?php endforeach ?><td class="tot"><?= e($hm(max(0, $s['total'] - $rejected))) ?></td></tr><?php endif ?>
+      <tr class="sub"><td class="rh">Billable</td><?php foreach ($s['billable_days'] as $d => $v): ?><td class="<?= $offc($d) ?>"><?= e($hm((int) $v)) ?></td><?php endforeach ?><td class="tot"><?= e($hm($s['billable'])) ?></td></tr>
+      <tr class="sub"><td class="rh">Attendance worked</td><?php foreach ($s['days'] as $d => $_): ?><td class="<?= $offc($d) ?>"><?= e($hm((int) ($s['attendance'][$d] ?? 0))) ?></td><?php endforeach ?><td class="tot"><?= e($hm((int) array_sum($s['attendance']))) ?></td></tr>
     </tfoot>
   </table></div>
   <?php endif ?>

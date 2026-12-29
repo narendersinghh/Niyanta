@@ -123,8 +123,28 @@ final class AttendanceService {
 
   /** After a manual time change: recompute a closed, not HR-edited day so its worked time stays equal to the tracked time. */
   public static function resync(int $uid, string $date): void {
+    if (self::holidayRecord($uid, $date)) { return; }
     $id = DB::value('SELECT id FROM attendance WHERE user_id=? AND work_date=? AND clock_out IS NOT NULL AND edited_by IS NULL', [$uid, $date]);
     if ($id) { self::recompute((int) $id); } }
+
+  /** Note on a record made here for time logged on a fixed holiday nobody clocked in on. */
+  private const HOLIDAY_NOTE = 'Worked on a holiday';
+
+  /**
+   * A fixed holiday someone worked on is a working day for them: time logged by hand gets an attendance record like tracked time has, and the record
+   * goes again when that time does. Returns true when the day is settled here.
+   */
+  private static function holidayRecord(int $uid, string $date): bool {
+    if (!self::isHoliday($date)) { return false; }
+    $r = DB::first('SELECT id, clock_in, status, note, edited_by FROM attendance WHERE user_id=? AND work_date=?', [$uid, $date]);
+    $own = $r && !$r['edited_by'] && $r['note'] === self::HOLIDAY_NOTE;
+    if ($r && !$own && ($r['clock_in'] || $r['status'] !== 'holiday')) { return false; }
+    $t = DB::first("SELECT MIN(started_at) AS a, MAX(ended_at) AS b FROM time_entries WHERE user_id=? AND status<>'pending' AND is_running=0 AND started_at>=? AND started_at<?", [$uid, $date.' 00:00:00', date('Y-m-d', strtotime($date.' +1 day')).' 00:00:00']);
+    if (!$t['a'] || !$t['b']) { if ($own) { DB::delete('attendance', 'id=?', [$r['id']]); } return $own; }
+    $d = ['clock_in' => $t['a'], 'clock_out' => $t['b'], 'status' => 'present', 'note' => self::HOLIDAY_NOTE, 'edited_by' => null];
+    if ($r) { DB::update('attendance', $d, 'id=?', [$r['id']]); $id = (int) $r['id']; } else { $id = DB::insert('attendance', $d + ['user_id' => $uid, 'work_date' => $date]); }
+    self::recompute($id);
+    return true; }
 
   public static function closeRow(array $r, string $at, ?string $note = null): void {
     DB::delete('attendance_breaks', 'attendance_id=? AND end_at IS NULL AND start_at>=?', [$r['id'], $at]);
@@ -167,6 +187,20 @@ final class AttendanceService {
       if ($x > 0) { $out[$r['work_date']] = ['secs' => $x, 'clock_in' => $r['clock_in'], 'clock_out' => $r['clock_out'], 'status' => $r['status'], 'note' => $r['note'], 'editor' => $r['editor']]; } }
     return $out; }
 
+  /**
+   * Hours of fixed holidays from attendance records HR added or edited, beyond the tracked time: [uid => [Y-m-d => hours]]. Work on a fixed holiday always counts
+   * towards the hours of the month (pay, extra hours, missing hours), whoever recorded it; on other days only approved time entries do.
+   */
+  public static function holidayHours(array $uids, string $from, string $to): array {
+    $hol = $uids ? array_keys(self::holidays($from, $to)) : [];
+    if (!$hol) { return []; }
+    $p = [...$hol, ...$uids]; $out = [];
+    $rows = DB::all('SELECT user_id, work_date, worked_seconds FROM attendance WHERE work_date IN '.DB::in($hol).' AND user_id IN '.DB::in($uids).' AND edited_by IS NOT NULL AND worked_seconds>0', $p);
+    if (!$rows) { return []; }
+    $tracked = DB::pairs('SELECT CONCAT(user_id, \'|\', DATE(started_at)), SUM('.TimeService::secondsSql().') FROM time_entries WHERE status<>\'pending\' AND started_at>=? AND started_at<? AND DATE(started_at) IN '.DB::in($hol).' AND user_id IN '.DB::in($uids).' GROUP BY user_id, DATE(started_at)', [$from.' 00:00:00', date('Y-m-d', strtotime($to.' +1 day')).' 00:00:00', ...$p]);
+    foreach ($rows as $r) { $x = (int) $r['worked_seconds'] - (int) ($tracked[$r['user_id'].'|'.$r['work_date']] ?? 0); if ($x > 0) { $out[(int) $r['user_id']][$r['work_date']] = round($x / 3600, 4); } }
+    return $out; }
+
   /** HR/manager edit or create of a record (audit-logged, edited_by set). */
   public static function saveManual(array $d, int $editor): int {
     return DB::transaction(static function () use ($d, $editor): int {
@@ -182,6 +216,7 @@ final class AttendanceService {
       if ($in && $out && $break >= $out - $in) { throw new \DomainException('Breaks cannot be longer than the time between clock-in and clock-out.'); }
       $row = ['clock_in' => $in ? date('Y-m-d H:i:s', $in) : null, 'clock_out' => $out ? date('Y-m-d H:i:s', $out) : null, 'status' => $d['status'], 'note' => $d['note'] ?: null, 'edited_by' => $editor,
         'break_seconds' => $in ? $break : 0, 'worked_seconds' => $in && $out ? $out - $in - $break : 0];
+      if ($row['worked_seconds'] > 0 && $row['status'] === 'holiday') { $row['status'] = $row['worked_seconds'] < self::workSeconds($uid) / 2 ? 'half_day' : 'present'; } /* worked on a holiday: a working day */
       if ($r) { DB::update('attendance', $row, 'id=?', [$r['id']]); $id = (int) $r['id']; }
       else { $id = DB::insert('attendance', $row + ['user_id' => $uid, 'work_date' => $d['work_date']]); }
       DB::delete('attendance_breaks', 'attendance_id=?', [$id]);

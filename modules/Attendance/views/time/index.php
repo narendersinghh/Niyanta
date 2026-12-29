@@ -13,7 +13,7 @@ $osIc['deb'] = $osIc['linux'];
 $archLbl = ['arm64' => 'Apple silicon', 'x64' => 'Intel', 'universal' => 'Universal'];
 $me = (int) user()['id'];
 $target = AttendanceService::workSeconds($me);
-$workday = AttendanceService::dayWeight($me, date('Y-m-d')) > 0;
+$workday = AttendanceService::dayWeight($me, date('Y-m-d')) > 0 && !AttendanceService::isHoliday(date('Y-m-d'));
 $pct = $workday ? min(100, (int) round(100 * $tot['tracked'] / $target)) : 0;
 $ws = TimeService::weekStart(); $wk = Timesheets::summary($me, $ws);
 $wpct = $wk['expected'] ? min(100, (int) round(100 * $wk['total'] / $wk['expected'])) : 0;
@@ -107,15 +107,15 @@ ob_start(); ?>
       <div class="tt-goal">
         <?php if ($workday): ?><div class="tt-goal-bar" role="progressbar" aria-label="Tracked time against today's target" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= $pct ?>"><i data-ls-prog data-target="<?= $target ?>" style="width:<?= $pct ?>%"></i></div>
         <div class="tt-goal-t"><span><b data-ls-pct><?= $pct ?>%</b> of today's <?= e(hours($target)) ?> target</span><span class="xs" data-ls-updated></span></div>
-        <?php else: ?><div class="tt-goal-t"><span>Day off: no target today</span><span class="xs" data-ls-updated></span></div><?php endif ?>
+        <?php else: ?><div class="tt-goal-t"><span><?= AttendanceService::isHoliday(date('Y-m-d')) ? 'Holiday: no target today, time you work still counts' : 'Day off: no target today' ?></span><span class="xs" data-ls-updated></span></div><?php endif ?>
       </div>
     </section>
     <section class="card wk-card" aria-labelledby="wk-h">
       <div class="card-head"><h3 id="wk-h">This week</h3><a class="btn sm ghost" href="<?= e(url('/timesheets')) ?>">Open timesheet <?= icon('chevron-right', 'sm') ?></a></div>
       <div class="wk-sum"><b><?= e(hours($wk['total'])) ?></b><span class="muted small"><?= $wk['expected'] ? 'of '.e(hours($wk['expected'])).' expected · '.$wpct.'%' : 'tracked' ?></span></div>
       <?php if ($wk['expected']): ?><div class="ta-meter" aria-hidden="true"><i style="width:<?= $wpct ?>%"></i></div><?php endif ?>
-      <ol class="wk-days"><?php foreach ($wk['days'] as $d => $v): $off = $wk['off'][$d]; $isT = $d === date('Y-m-d'); ?>
-        <li class="<?= $isT ? 'today' : '' ?><?= $off ? ' off' : '' ?><?= $d > date('Y-m-d') ? ' fut' : '' ?>"><a href="<?= e(url('/time/daily?date='.$d)) ?>"<?= $d > date('Y-m-d') ? ' tabindex="-1" aria-disabled="true"' : '' ?> aria-label="<?= e(date('l', strtotime($d)).': '.($v ? hours((int) $v) : 'nothing tracked').($off ? ', day off' : '')) ?>">
+      <ol class="wk-days"><?php foreach ($wk['days'] as $d => $v): $wh = $wk['worked_hol'][$d] ?? null; $off = $wh ? null : $wk['off'][$d]; $isT = $d === date('Y-m-d'); ?>
+        <li class="<?= $isT ? 'today' : '' ?><?= $off ? ' off' : '' ?><?= $d > date('Y-m-d') ? ' fut' : '' ?>"><a href="<?= e(url('/time/daily?date='.$d)) ?>"<?= $d > date('Y-m-d') ? ' tabindex="-1" aria-disabled="true"' : '' ?> aria-label="<?= e(date('l', strtotime($d)).': '.($v ? hours((int) $v) : 'nothing tracked').($off ? ', day off' : ($wh ? ', worked on a holiday' : ''))) ?>">
           <span class="wd-v"><?= $v ? e(hours((int) $v)) : '-' ?></span><span class="wd-bar" aria-hidden="true"><i style="height:<?= $v ? max(6, (int) round(100 * $v / $wmax)) : 0 ?>%"></i></span><span class="wd-d"><?= e(date('D', strtotime($d))) ?></span></a></li>
       <?php endforeach ?></ol>
     </section>

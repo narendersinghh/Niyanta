@@ -93,7 +93,7 @@
 .att-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 .att-cal .dow{font-size:.72rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em;text-align:center;padding-bottom:2px}
 .att-day{border-radius:16px;min-height:74px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;background:var(--surface-2);border:1px solid var(--border);position:relative;min-width:0}
-.att-day .n{font-weight:700;font-size:.9rem}
+.att-day .n{font-weight:700;font-size:.9rem;display:flex;align-items:center;justify-content:space-between;gap:4px}.att-hol{display:inline-flex;color:var(--peach-d)}
 .att-day .h{font-size:.74rem;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .att-day.blank{background:none;border-color:transparent}
 .att-day.st-present{background:var(--mint-s);color:var(--mint-d);border-color:transparent;box-shadow:inset 3px 0 0 var(--mint)}
@@ -691,3 +691,6 @@ a.ta-stat:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,t
 .rvw-table td.actions form{display:inline-flex;margin:0}
 @media (max-width:640px){.day-head{flex-wrap:wrap;gap:6px}.day-head .dh-r{width:100%;justify-content:flex-start}.hub-actions .dr-acts{width:100%}.hub-actions .dr-acts .btn,.hub-actions .dr-acts form{flex:1}.hub-actions .dr-acts form .btn{width:100%}.rv-acts .btn,.rv-acts form{flex:1 1 auto}.rv-acts form .btn{width:100%}.rvw-d{width:100%}.rvw-d input{flex:1}.tld-name .tld-rej{padding:0 5px}}
 .mt-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mt-form input{flex:1 1 160px;min-width:0}.mt-dec{min-width:260px}@media (max-width:640px){.mt-form input{flex-basis:100%}.mt-form .btn{flex:1}.rvw-table .rvw-r,.rvw-table td.actions{grid-column:1/-1!important}}
+@media (max-width:640px){.ts-sum .ta-stat:last-child:nth-child(odd){grid-column:auto}}
+@media (max-width:560px){.att-hol{position:absolute;right:6px;bottom:6px}.att-hol .ic{width:14px;height:14px}.ts-grid tfoot tr.sum td:not(.rh):not(.tot),.ts-grid tfoot tr.sub td:not(.rh):not(.tot){font-size:.64rem;letter-spacing:-.02em}}
+.ta-legend .att-hol{position:static}
