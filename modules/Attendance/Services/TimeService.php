@@ -264,7 +264,7 @@ final class TimeService {
       AttendanceService::lock($uid);
       $now = time(); $kept = 0;
       foreach (array_slice($spans, 0, 50) as $sp) {
-        $f = is_array($sp) ? strtotime((string) ($sp['from'] ?? '')) : false; $t = is_array($sp) ? strtotime((string) ($sp['to'] ?? '')) : false;
+        [$f, $t] = array_map(static fn ($k) => is_array($sp) && is_string($sp[$k] ?? null) ? strtotime($sp[$k]) : false, ['from', 'to']);
         if (!$f || !$t) { continue; }
         $t = min($t, $now);
         if ($t <= $f || $f < $now - 7 * 86400 || $t - $f > 86400) { continue; }

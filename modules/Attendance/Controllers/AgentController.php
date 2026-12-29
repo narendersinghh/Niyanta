@@ -43,9 +43,10 @@ final class AgentController extends Controller {
     return $this->json(['ok' => false, 'error' => 'Something went wrong on the server (ref '.$ref.'). It has been logged.', 'ref' => $ref], 500); }
 
   private ?array $json = null;
+  /** JSON body or form fields; a list where one value belongs counts as not sent. */
   private function input(): array {
     $this->json ??= str_contains((string) ($this->request->header('Content-Type') ?? $_SERVER['CONTENT_TYPE'] ?? ''), 'json') ? $this->request->json() : [];
-    return $this->json + $this->request->all(); }
+    return array_filter($this->json + $this->request->all(), static fn ($v, $k) => !is_array($v) || in_array($k, ['slots', 'spans', 'idle_spans', 'context'], true), ARRAY_FILTER_USE_BOTH); }
 
   /** project/task/description from input (only keys that were sent). */
   private function target(): array {
