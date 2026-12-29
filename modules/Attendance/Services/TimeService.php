@@ -229,6 +229,7 @@ final class TimeService {
       if ($tokenId !== null && $e['agent_token_id'] === null) { DB::update('time_entries', ['agent_token_id' => $tokenId], 'id=?', [$e['id']]); }
       $hb = strtotime($e['last_heartbeat_at'] ?: $e['started_at']);
       $end = max($hb, $at ? (int) strtotime($at) : time());
+      if ($at && $e['last_heartbeat_at'] && strtotime($at) <= $hb) { $idle = 0; } /* sent again after a lost answer: its idle time is already in */
       /* the beat does not follow on from the last one: the app was not running in between (switched off, killed, asleep) */
       if ($end - max(0, $active) - max(0, $idle) - $hb > self::STALE_SECONDS) { self::stop($uid, null, 'gap', true); Tracker::settle($uid); return null; }
       /* offline allowance: the seconds after the last beat that arrived live count up to offlineCap(); a longer stretch is

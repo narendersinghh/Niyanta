@@ -28,7 +28,7 @@ $balClass = match (true) { $st === 'cancelled' => 'is-muted', $st === 'paid' || 
 <?php if ($st === 'overdue'): ?><div class="alert error"><?= icon('alert') ?><div>This invoice is <b><?= $days ?> day<?= $days === 1 ? '' : 's' ?> overdue</b> with <?= e(money($bal)) ?> outstanding.<?php if ($m): ?> Send a reminder or record a payment.<?php endif ?></div></div>
 <?php elseif ($st === 'draft'): ?><div class="alert info"><?= icon('info') ?><div>This is a <b>draft</b>, it does not count as outstanding until it is sent.</div></div>
 <?php elseif ($st === 'cancelled'): ?><div class="alert warn"><?= icon('info') ?><div>This invoice was cancelled and is excluded from all totals.</div></div><?php endif ?>
-<div class="grid g-side">
+<div class="grid g-side" data-fill="no">
   <div><?= partial('crm::partials/doc_paper', ['kind' => 'invoice', 'doc' => $doc, 'items' => $items, 'client' => $client]) ?></div>
   <div class="stack">
     <div class="card crm-bal <?= $balClass ?>">

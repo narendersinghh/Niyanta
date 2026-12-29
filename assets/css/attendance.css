@@ -93,7 +93,7 @@
 .att-cal .dow{font-size:.79rem;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.08em;text-align:center;padding-bottom:2px}
 .att-day{border-radius:16px;min-height:74px;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;background:var(--surface-2);border:1px solid var(--border);position:relative;min-width:0}
 .att-day .n{font-weight:700;font-size:.9rem;display:flex;align-items:center;justify-content:space-between;gap:4px}.att-hol{display:inline-flex;color:var(--peach-d)}
-.att-day .h{font-size:.79rem;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att-day .h{font-size:.79rem;font-weight:650;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
 .att-day.blank{background:none;border-color:transparent}
 .att-day.st-present{background:var(--mint-s);color:var(--mint-d);border-color:transparent}
 .att-day.st-half_day{background:linear-gradient(135deg,var(--mint-s) 50%,var(--peach-s) 50%);color:var(--lemon-d);border-color:transparent}

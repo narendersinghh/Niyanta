@@ -12,6 +12,13 @@ function ot_row(int $id): array { return DB::first('SELECT * FROM time_entries W
 function ot_last(int $uid): array { return DB::first('SELECT * FROM time_entries WHERE user_id=? ORDER BY started_at DESC, id DESC LIMIT 1', [$uid]); }
 
 return [
+  'a beat sent again after a lost answer does not add its idle time twice' => function () {
+    $u = make_user('employee', 'twice@otunit.test'); $id = ot_entry($u, 1800, 400); $at = date('c', time() - 100);
+    T::heartbeat($u, 180, 120, $at); T::heartbeat($u, 180, 120, $at);
+    assert_eq(120, (int) ot_row($id)['idle_seconds'], 'counted once');
+    T::heartbeat($u, 40, 20, date('c', time() - 40));
+    assert_eq(140, (int) ot_row($id)['idle_seconds'], 'the next beat counts');
+    T::stop($u); },
   'offline tracking: within the allowance the offline time is added back once the app reconnects' => function () {
     $u = make_user('employee', 'off1@otunit.test');
     Settings::set('attendance.offline_minutes', '120');
