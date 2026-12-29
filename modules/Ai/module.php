@@ -19,6 +19,8 @@ return [
     $r->get('/ai/conversations', [ChatController::class, 'conversations'], 'ai.use');
     $r->get('/ai/conversations/{id}', [ChatController::class, 'show'], 'ai.use');
     $r->post('/ai/conversations/{id}/delete', [ChatController::class, 'destroy'], 'ai.use');
+    $r->post('/ai/actions/{id}/confirm', [ChatController::class, 'confirm'], ['perm' => 'ai.use', 'feature' => 'ai', 'throttle' => [60, 60]]);
+    $r->post('/ai/actions/{id}/cancel', [ChatController::class, 'cancel'], ['perm' => 'ai.use', 'feature' => 'ai', 'throttle' => [60, 60]]);
     $r->get('/ai/usage', [UsageController::class, 'index'], 'ai.usage.view');
     $r->get('/ai/settings', [SettingsController::class, 'index'], $sa);
     $r->post('/ai/settings', [SettingsController::class, 'save'], $sa);
@@ -29,7 +31,7 @@ return [
     $r->post('/ai/models/{id}/delete', [SettingsController::class, 'destroy'], $sa);
     $r->post('/ai/models/{id}/test', [SettingsController::class, 'test'], $sa + ['throttle' => [10, 60]]);
   },
-  'global_scripts' => ['js/ai.js' => ['perm' => 'ai.use', 'feature' => 'ai'], 'js/write.js' => ['perm' => 'ai.use', 'feature' => 'ai']],
+  'global_scripts' => ['js/dictate.js' => ['perm' => 'ai.use', 'feature' => 'ai'], 'js/ai.js' => ['perm' => 'ai.use', 'feature' => 'ai'], 'js/write.js' => ['perm' => 'ai.use', 'feature' => 'ai']],
   'global_styles' => ['css/ai.css' => ['perm' => 'ai.use', 'feature' => 'ai'], 'css/write.css' => ['perm' => 'ai.use', 'feature' => 'ai']],
   'topbar' => static fn (array $user): string => Modules\Ai\Services\Usage::enabled() && Core\Gate::allows('ai.use', $user) ? Core\View::partial('ai::topbar', ['u' => $user]) : '',
   'body_end' => static fn (array $user): string => Modules\Ai\Services\Usage::enabled() && Core\Gate::allows('ai.use', $user) ? Core\View::partial('ai::drawer', ['u' => $user]) : '',

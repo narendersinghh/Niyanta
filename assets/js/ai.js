@@ -26,6 +26,7 @@ N.md=md;
 const dr=$("[data-ai]");
 if(dr){const msgs=$("[data-ai-msgs]",dr),scroll=$("[data-ai-scroll]",dr),welcome=$("[data-ai-welcome]",dr),typing=$("[data-ai-typing]",dr),form=$("[data-ai-form]",dr),input=$("[data-ai-input]",dr),send=$("[data-ai-send]",dr),scrim=$("[data-ai-scrim]"),menu=$("[data-ai-hist-menu]",dr),histBtn=$("[data-ai-hist]",dr),ready=dr.dataset.ready==="1";
 let conv=+ss.get("ny-ai-conv")||null,loaded=null,busy=false,opener=null,tt;
+const say=ready&&N.dictate?N.dictate(input,$(".ai-input",dr)):null;
 const launchers=()=>$$("[data-ai-open]");
 const chips=$("[data-ai-chips]",dr);if(chips){try{JSON.parse(dr.dataset.suggest||"[]").forEach(s=>{const b=d.createElement("button");b.type="button";b.className="ai-chip";b.textContent=s;b.addEventListener("click",()=>ask(s));chips.append(b)})}catch(e){}}
 const bottom=()=>{scroll.scrollTop=scroll.scrollHeight};
@@ -40,14 +41,14 @@ const reset=()=>{msgs.innerHTML="";loaded=null;empty()};
 const setConv=id=>{conv=id||null;ss.set("ny-ai-conv",conv)};
 const load=async id=>{if(!id||loaded===id)return;try{const j=await N.req("ai/conversations/"+id);msgs.innerHTML="";j.messages.forEach(bubble);loaded=id;empty();bottom()}catch(e){if(e.status===404){setConv(null);reset()}}};
 const busyOn=on=>{busy=on;typing.hidden=!on;send.disabled=on||!ready;dr.classList.toggle("is-busy",on);clearTimeout(tt);if(on){const t=$("[data-ai-typing-text]",dr);t.textContent="Looking it up…";tt=setTimeout(()=>t.textContent="Still working on it…",9000)}if(on)bottom()};
-const ask=async text=>{text=String(text||"").trim();if(!text||busy||!ready)return;bubble({role:"user",content:text});input.value="";grow();busyOn(true);
+const ask=async text=>{text=String(text||"").trim();if(!text||busy||!ready)return;if(say)say.stop(true);bubble({role:"user",content:text});input.value="";grow();busyOn(true);
 try{const j=await N.req("ai/chat",{body:{message:text,conversation_id:conv||""}});setConv(j.conversation.id);loaded=j.conversation.id;bubble(j.message)}
 catch(e){bubble({role:"error",content:e.message||"Something went wrong. Please try again."});if(!input.value){input.value=text;grow()}}
 finally{busyOn(false);bottom();input.focus()}};
 const grow=()=>{input.style.height="36px";input.style.height=Math.min(input.scrollHeight,160)+"px"};
 const open=()=>{if(!dr.hidden&&dr.classList.contains("open"))return;opener=d.activeElement;dr.hidden=false;scrim&&(scrim.hidden=false);requestAnimationFrame(()=>{dr.classList.add("open");scrim&&scrim.classList.add("open")});d.documentElement.classList.add("ai-on");
 launchers().forEach(b=>b.setAttribute("aria-expanded","true"));ss.set("ny-ai-open","1");if(conv)load(conv);setTimeout(()=>(ready?input:$("[data-ai-close]",dr)).focus(),60);bottom()};
-const close=()=>{dr.classList.remove("open");scrim&&scrim.classList.remove("open");d.documentElement.classList.remove("ai-on");launchers().forEach(b=>b.setAttribute("aria-expanded","false"));ss.set("ny-ai-open",null);hideMenu();
+const close=()=>{if(say)say.stop(true);dr.classList.remove("open");scrim&&scrim.classList.remove("open");d.documentElement.classList.remove("ai-on");launchers().forEach(b=>b.setAttribute("aria-expanded","false"));ss.set("ny-ai-open",null);hideMenu();
 setTimeout(()=>{if(!dr.classList.contains("open")){dr.hidden=true;scrim&&(scrim.hidden=true)}},260);(opener&&opener!==d.body&&d.contains(opener)?opener:launchers()[0])?.focus()};
 const hideMenu=()=>{menu.hidden=true;histBtn.setAttribute("aria-expanded","false")};
 const showMenu=async()=>{menu.hidden=false;histBtn.setAttribute("aria-expanded","true");const l=$("[data-ai-hist-list]",menu);l.innerHTML='<div class="ai-hist-empty">Loading…</div>';

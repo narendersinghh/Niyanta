@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Ai\Controllers;
 use Core\{Audit, Controller, DB, Response};
-use Modules\Ai\Services\{AiException, Assistant, Tools, Writer};
+use Modules\Ai\Services\{Actions, AiException, Assistant, Tools, Writer};
 
 /** JSON endpoints behind the chat drawer and the Goraiya button of text fields. Users only ever see their own conversations. */
 final class ChatController extends Controller {
@@ -16,10 +16,10 @@ final class ChatController extends Controller {
 
   public function show(int $id): Response {
     $c = Assistant::conversation($this->user(), $id);
-    $msgs = []; $tools = [];
+    $msgs = []; $tools = []; $cards = Actions::forMessages($this->uid(), $id);
     foreach (DB::all('SELECT id, role, content, tool_name, created_at FROM ai_messages WHERE conversation_id=? ORDER BY id LIMIT 400', [$id]) as $m) {
-      if ($m['role'] === 'tool') { $tools[] = $m['tool_name']; continue; }
-      $msgs[] = ['id' => (int) $m['id'], 'role' => $m['role'], 'content' => (string) $m['content'], 'tools' => $m['role'] === 'assistant' ? self::labels($tools) : [], 'at' => fdatetime($m['created_at'])];
+      if ($m['role'] === 'tool') { if (!Actions::exists((string) $m['tool_name'])) { $tools[] = $m['tool_name']; } continue; }
+      $msgs[] = ['id' => (int) $m['id'], 'role' => $m['role'], 'content' => (string) $m['content'], 'tools' => $m['role'] === 'assistant' ? self::labels($tools) : [], 'actions' => $cards[(int) $m['id']] ?? [], 'at' => fdatetime($m['created_at'])];
       if ($m['role'] === 'assistant') { $tools = []; } }
     return $this->json(['id' => (int) $c['id'], 'title' => $c['title'], 'messages' => array_slice($msgs, -80)]); }
 
@@ -29,7 +29,11 @@ final class ChatController extends Controller {
     \Core\Session::release(); /* the answer can take a minute: the person's other tabs and polls must not wait on the session lock */
     try { $r = Assistant::send($this->user(), $this->request->int('conversation_id') ?: null, $text); }
     catch (AiException $e) { return $this->failed($e); }
-    return $this->json(['conversation' => ['id' => (int) $r['conversation']['id'], 'title' => $r['conversation']['title']], 'message' => ['id' => (int) $r['message']['id'], 'role' => 'assistant', 'content' => $r['message']['content'], 'tools' => self::labels($r['tools']), 'at' => fdatetime($r['message']['created_at'])]]); }
+    return $this->json(['conversation' => ['id' => (int) $r['conversation']['id'], 'title' => $r['conversation']['title']], 'message' => ['id' => (int) $r['message']['id'], 'role' => 'assistant', 'content' => $r['message']['content'], 'tools' => self::labels($r['tools']), 'actions' => $r['actions'], 'at' => fdatetime($r['message']['created_at'])]]); }
+
+  /** The button of a card: do the prepared change, or leave it. */
+  public function confirm(int $id): Response { return $this->json(['action' => Actions::confirm($this->user(), $id)]); }
+  public function cancel(int $id): Response { return $this->json(['action' => Actions::cancel($this->user(), $id)]); }
 
   /** Write, improve, shorten or correct a text of an editor. The answer is only shown, nothing is saved. */
   public function write(): Response {

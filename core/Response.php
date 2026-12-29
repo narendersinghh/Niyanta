@@ -82,7 +82,7 @@ final class Response {
     $nonce = View::nonce();
     $secure = $req->isSecure();
     $h = ['X-Content-Type-Options' => 'nosniff', 'X-Frame-Options' => 'SAMEORIGIN', 'Referrer-Policy' => 'strict-origin-when-cross-origin', 'Cross-Origin-Opener-Policy' => 'same-origin', 'Cross-Origin-Resource-Policy' => 'same-origin', 'X-Permitted-Cross-Domain-Policies' => 'none',
-      'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), display-capture=(self)',
+      'Permissions-Policy' => 'camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=(), display-capture=(self)',
       'Content-Security-Policy' => "default-src 'self'; script-src 'self' 'nonce-$nonce'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-src 'none'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none'".($secure ? '; upgrade-insecure-requests' : ''),
       'Cache-Control' => 'no-store, max-age=0'];
     if ($secure) { $h['Strict-Transport-Security'] = 'max-age=31536000'; }

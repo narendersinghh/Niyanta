@@ -70,6 +70,11 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
   </div>
 </section>
 <section class="card set-card">
+  <header class="set-card-head"><h3>Changes</h3><p>Goraiya can prepare tasks, projects, clients, invoices, meetings, time entries and leave. Nothing is saved until the person confirms it.</p></header>
+  <div class="form-grid"><div class="field full"><label class="switch-row" for="ai-actions"><span class="switch"><input type="checkbox" id="ai-actions" name="actions" value="1"<?= checked(\Core\Settings::bool('ai.actions', true)) ?>><span></span></span><span class="t">Let people create and change things through the chat</span></label>
+  <div class="hint">Everyone can only do what their own role allows. Nothing can be deleted this way.</div></div></div>
+</section>
+<section class="card set-card">
   <header class="set-card-head"><h3>Privacy</h3><p>Goraiya never sees passwords, API keys, salaries, bank or tax details, ID documents or HR notes, and only reads what the person asking may open.</p></header>
   <div class="form-grid"><div class="field full"><label class="switch-row" for="ai-redact"><span class="switch"><input type="checkbox" id="ai-redact" name="redact_pii" value="1"<?= checked(Usage::redact()) ?>><span></span></span><span class="t">Mask emails, phone numbers and account numbers before sending to cloud providers</span></label>
   <div class="hint">Local models (Ollama, LM Studio on your network) always receive unmasked text.</div></div></div>

@@ -23,9 +23,9 @@ final class SettingsController extends Controller {
 
   /** Budgets, limits and privacy. */
   public function save(): Response {
-    $d = $this->validate(['monthly_token_budget' => 'required|integer|min:0|max:1000000000', 'user_daily_requests' => 'required|integer|min:0|max:100000', 'max_output_tokens' => 'required|integer|min:256|max:16000', 'redact_pii' => 'nullable'],
+    $d = $this->validate(['monthly_token_budget' => 'required|integer|min:0|max:1000000000', 'user_daily_requests' => 'required|integer|min:0|max:100000', 'max_output_tokens' => 'required|integer|min:256|max:16000', 'redact_pii' => 'nullable', 'actions' => 'nullable'],
       ['monthly_token_budget' => 'Monthly token budget', 'user_daily_requests' => 'Daily questions per user', 'max_output_tokens' => 'Max answer length']);
-    $save = ['ai.monthly_token_budget' => (string) $d['monthly_token_budget'], 'ai.user_daily_requests' => (string) $d['user_daily_requests'], 'ai.max_output_tokens' => (string) $d['max_output_tokens'], 'ai.redact_pii' => $this->request->input('redact_pii') ? '1' : '0'];
+    $save = ['ai.monthly_token_budget' => (string) $d['monthly_token_budget'], 'ai.user_daily_requests' => (string) $d['user_daily_requests'], 'ai.max_output_tokens' => (string) $d['max_output_tokens'], 'ai.redact_pii' => $this->request->input('redact_pii') ? '1' : '0', 'ai.actions' => $this->request->input('actions') ? '1' : '0'];
     $changed = array_keys(array_filter($save, static fn ($v, $k) => (string) Settings::get($k, '') !== $v, ARRAY_FILTER_USE_BOTH));
     Settings::setMany($save);
     if ($changed) { Audit::log('ai.settings.update', 'settings', null, ['changed' => $changed]); }

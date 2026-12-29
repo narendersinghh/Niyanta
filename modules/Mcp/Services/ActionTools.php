@@ -54,7 +54,7 @@ final class ActionTools {
       'send_quotation' => ['Send quotation', 'Mark a draft quotation as sent, as the web app\'s "Mark as sent". Step 1 (confirm=false) previews; step 2 (confirm=true) does it.', ['quotation' => $str('Quotation id or number.'), 'confirm' => $confirm], ['quotation'], $quote, true],
       'create_invoice' => ['Create invoice', 'Create a DRAFT invoice for a client the user can see. Nothing is sent: use send_invoice.', $doc('invoice'), ['client', 'items'], $inv, false],
       'update_invoice' => ['Update invoice', 'Change a DRAFT invoice (id or number). Only the fields given change; items, when given, replace all lines.', ['invoice' => $str('Invoice id or number.')] + $doc('invoice'), ['invoice'], $inv, true],
-      'send_invoice' => ['Send invoice', 'Send an invoice as the web app does: without email_to it marks a draft as sent ("Mark as sent"); with email_to it e-mails the client a secure PDF link ("E-mail invoice", a draft becomes sent). Step 1 (confirm=false) previews; step 2 (confirm=true) does it.', ['invoice' => $str('Invoice id or number.'), 'email_to' => $str('Optional recipient e-mail.'), 'message' => $str('Optional message in the e-mail.', 2000), 'confirm' => $confirm], ['invoice'], $inv, true],
+      'send_invoice' => ['Send invoice', 'Send an invoice as the web app does: without email_to it marks a draft as sent ("Mark as sent"); with email_to it e-mails the client a secure PDF link ("E-mail invoice", a draft becomes sent). Step 1 (confirm=false) previews; step 2 (confirm=true) does it.', ['invoice' => $str('Invoice id or number.'), 'email_to' => $str('Optional recipient e-mail, or "client" for the client\'s own address.'), 'message' => $str('Optional message in the e-mail.', 2000), 'confirm' => $confirm], ['invoice'], $inv, true],
       'create_todo' => ['Create to-do', 'Create a one-time task (Tasks & routines, no project) for the user or someone they may assign tasks to (direct reports, or anyone for HR).', ['title' => $str('Title.', 255), 'description' => $str('Description.', 5000), 'assignee' => $str('"me" (default), or a name or email.'), 'due_date' => $date('Due date'), 'start_date' => $date('Start date'), 'priority' => ['type' => 'string', 'enum' => array_keys(Todos::PRIORITIES)], 'estimated_hours' => ['type' => 'number', 'minimum' => 0]], ['title'], $todo, false],
       'complete_todo' => ['Complete to-do', 'Tick off a to-do the user can see (their own, or one they assigned).', ['todo' => $str('To-do id or exact title.', 255)], ['todo'], $todo, false],
       'add_meeting' => ['Add meeting', 'Log a meeting. With notes (transcript or notes text) it goes through the meeting pipeline: logged on the client / project (AI summary when on), or kept in To sort when none is given or recognised. Without notes it plans / logs the meeting on the client or project (needs permission to write client logs).', ['title' => $str('Title.'), 'date' => ['type' => 'string', 'description' => 'YYYY-MM-DD HH:MM (24 h).'], 'duration_min' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 1440, 'description' => 'Minutes (planned meetings: 15, 30, 45, 60, 90, 120 or 180).'], 'client' => $client, 'project' => $project, 'notes' => ['type' => 'string', 'maxLength' => MeetingService::MAX_TEXT, 'description' => 'Transcript or notes text.']], ['title'], static fn (array $u) => feature_on('meetings') && Scope::can('meetings.use', $u), false],
@@ -79,18 +79,23 @@ final class ActionTools {
     $preview = in_array($name, self::CONFIRM, true) && !self::confirmed($args);
     if (!$d || !$d[4]($u)) { $r = ['error' => 'Not permitted: your role cannot use '.$name.'.']; }
     elseif (!$preview && !RateLimiter::hit('mcp-write:'.$u['id'], Mcp::perHour(), 3600)) { $r = ['error' => 'Limit reached: AI apps may make '.Mcp::perHour().' changes per hour for you. Try again later.']; }
-    else {
-      $m = 'a_'.$name;
-      try { $r = self::$m($u, array_intersect_key($args, $d[2])); }
-      catch (ValidationException $e) { $r = ['error' => implode(' ', array_map('strval', $e->errors))]; }
-      catch (HttpException $e) { $r = ['error' => $e->getMessage() ?: 'The request was refused.']; }
-      catch (\Core\AlreadyDone $e) { $r = ['ok' => true, 'already_done' => $e->getMessage()]; }
-      catch (\DomainException|\InvalidArgumentException $e) { $r = ['error' => $e->getMessage()]; }
-      catch (\Throwable $e) { $ref = substr(bin2hex(random_bytes(4)), 0, 8); error_log("[$ref] MCP $name: ".$e->getMessage().' @ '.$e->getFile().':'.$e->getLine()); $r = ['error' => 'The change could not be completed (reference '.$ref.'). Check it in Niyanta before trying again.']; } }
+    else { $r = self::exec($u, $name, $args); }
     $ok = !isset($r['error']);
     [$type, $id] = $r['_entity'] ?? [null, null]; unset($r['_entity']);
     if (!$preview) { Audit::log('mcp.write', $type, $id, ['tool' => $name, 'source' => 'mcp', 'client' => mb_substr((string) ($u['mcp_client'] ?? ''), 0, 100), 'ok' => $ok] + ($ok ? [] : ['error' => mb_substr((string) $r['error'], 0, 300)]), (int) $u['id']); }
     return [(string) json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION), !$ok]; }
+
+  /** The change itself with its permission check, without limit and audit (see WriteTools::exec). */
+  public static function exec(array $u, string $name, array $args): array {
+    $d = self::defs()[$name] ?? null;
+    if (!$d || !$d[4]($u)) { return ['error' => 'Not permitted: your role cannot use '.$name.'.']; }
+    $m = 'a_'.$name;
+    try { return self::$m($u, array_intersect_key($args, $d[2])); }
+    catch (ValidationException $e) { return ['error' => implode(' ', array_map('strval', $e->errors))]; }
+    catch (HttpException $e) { return ['error' => $e->getMessage() ?: 'The request was refused.']; }
+    catch (\Core\AlreadyDone $e) { return ['ok' => true, 'already_done' => $e->getMessage()]; }
+    catch (\DomainException|\InvalidArgumentException $e) { return ['error' => $e->getMessage()]; }
+    catch (\Throwable $e) { $ref = substr(bin2hex(random_bytes(4)), 0, 8); error_log("[$ref] MCP $name: ".$e->getMessage().' @ '.$e->getFile().':'.$e->getLine()); return ['error' => 'The change could not be completed (reference '.$ref.'). Check it in Niyanta before trying again.']; } }
 
   /* ---------- projects ---------- */
 
@@ -206,7 +211,7 @@ final class ActionTools {
     $inv = $kind === 'invoice'; $end = $inv ? 'due_date' : 'valid_until';
     $doc = self::doc($u, $kind, $a[$kind] ?? '');
     $id = (int) $doc['id'];
-    if ($doc['status'] !== 'draft' || (!$inv && $doc['invoice_id'])) { throw new \DomainException(ucfirst($kind).' '.$doc['number'].' is '.(!$inv && $doc['invoice_id'] ? 'converted to an invoice' : $doc['status']).': AI apps may only change drafts.'); }
+    if ($doc['status'] !== 'draft' || (!$inv && $doc['invoice_id'])) { throw new \DomainException(ucfirst($kind).' '.$doc['number'].' is '.(!$inv && $doc['invoice_id'] ? 'converted to an invoice' : $doc['status']).': here you can only change drafts.'); }
     $fields = array_keys(array_diff_key($a, [$kind => 1]));
     if (!$fields) { throw new \DomainException('Nothing to change: give client, project, title, items, issue_date, '.$end.', currency, discount, notes or terms.'); }
     $c = ['id' => (int) $doc['client_id'], 'name' => $doc['client_company'] ?: $doc['client_name']];
@@ -234,6 +239,7 @@ final class ActionTools {
     $d = self::doc($u, 'invoice', $a['invoice'] ?? '');
     $id = (int) $d['id'];
     $to = strtolower(self::s($a, 'email_to', 190));
+    if ($to === 'client' && !($to = strtolower((string) Documents::contactEmail((int) $d['client_id'])))) { throw new \DomainException('No e-mail address is saved for this client. Give email_to.'); }
     if ($d['status'] === 'cancelled') { throw new \DomainException('Invoice '.$d['number'].' is cancelled and cannot be sent.'); }
     if ($to !== '' && !filter_var($to, FILTER_VALIDATE_EMAIL)) { throw new \DomainException('email_to must be a valid e-mail.'); }
     if ($to === '' && $d['status'] !== 'draft') { throw new \DomainException('Invoice '.$d['number'].' is already '.$d['status'].'. To e-mail it to the client, give email_to.'); }
@@ -469,7 +475,7 @@ final class ActionTools {
     $rows = DB::all("SELECT u.id, u.name, u.email, u.role_id, r.slug AS role_slug FROM users u JOIN roles r ON r.id=u.role_id WHERE u.status='active' AND (u.id=? OR u.email=? OR u.name LIKE ?) ORDER BY u.name LIMIT 8", [ctype_digit($q) ? (int) $q : 0, $q, DB::like($q)]);
     $exact = array_values(array_filter($rows, static fn ($r) => (string) $r['id'] === $q || strcasecmp($r['email'], $q) === 0 || strcasecmp($r['name'], $q) === 0));
     if (count($exact) === 1 || (!$exact && count($rows) === 1)) { return $exact[0] ?? $rows[0]; }
-    throw new \DomainException($rows ? 'More than one person matches "'.$q.'": '.implode('; ', array_map(static fn ($r) => $r['name'].' <'.$r['email'].'>', $rows)).'. Use the email.' : 'No active user "'.$q.'".'); }
+    throw new \DomainException($rows ? 'More than one person matches "'.$q.'": '.implode('; ', array_map(static fn ($r) => $r['name'].' (#'.$r['id'].')', $rows)).'. Use the id or email.' : 'No active user "'.$q.'".'); }
 
   /** An active service of the catalogue by id or name. */
   private static function service(string $q): array {
