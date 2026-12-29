@@ -264,3 +264,4 @@ button.hr-tick:hover{border-color:var(--primary)}
 @media (max-width:720px){.hr-task-desc,.hr-task-body{margin-left:0}.hr-up-act{margin-left:0;width:100%}.hr-pop-body{left:0;right:auto}.hr-proc-hero{flex-direction:column;align-items:flex-start}}
 .hr-legend .dotc.hr-dot-peach{background:#FE8A29}
 .hero .hr-optbox{background:rgba(17,17,20,.28)}
+@media (max-width:560px){.hr-tpl-task{flex-wrap:wrap}.hr-tpl-task>.grow{flex:1 1 calc(100% - 60px)}.hr-tpl-task>.grow+form{margin-left:auto}.hr-day .hr-ev{display:none}.hr-dnum{flex-direction:column;align-items:flex-start}.hr-dnum small{letter-spacing:-.03em;white-space:nowrap}}

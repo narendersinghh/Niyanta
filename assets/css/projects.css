@@ -381,3 +381,4 @@ span.tick{cursor:default}
 .pj-st .dd-menu.dd-float{z-index:80}
 .svc-pill{text-decoration:none}.svc-pill .ic{width:12px;height:12px}.svc-name{display:flex;align-items:flex-start;gap:.6rem}.svc-name .svc-dot{margin-top:6px}.svc-table td{vertical-align:middle}
 .ms-n{min-width:4.6em;text-align:right;font-variant-numeric:tabular-nums}.sec-head h3+.muted{margin-top:2px}
+@media (max-width:560px){.phead .head-actions{flex-wrap:nowrap}.phead .head-actions .btn:not(.icon){padding-left:10px;padding-right:10px;white-space:nowrap}}

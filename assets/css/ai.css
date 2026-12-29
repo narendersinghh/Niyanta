@@ -113,7 +113,7 @@
 .ai-model{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:16px;background:var(--surface-2)}
 .ai-model.is-off{opacity:.65}
 .ai-model-act{display:flex;align-items:center;gap:6px;flex:none}
-.ai-model .mono{font-size:.85em}
+.ai-model .mono{font-size:.79rem}
 .ai-test:empty{display:none}
 .ai-test{margin-top:4px}
 .ai-test.ok{color:var(--mint-d)}.ai-test.bad{color:var(--red-d)}

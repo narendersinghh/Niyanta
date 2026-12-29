@@ -37,7 +37,7 @@ $more = Ui::more([can('crm.finance.view') ? Ui::link('/invoices', 'receipt', 'In
     <?php endif ?>
   </div>
   <div class="card">
-    <div class="card-head"><div><h3>Invoiced vs collected</h3><p class="xs muted mb0">By issue month vs payment month</p></div><div class="crm-legend"><span><i style="background:var(--lav)"></i>Invoiced</span><span><i style="background:var(--mint)"></i>Collected</span></div></div>
+    <div class="card-head"><div><h3>Invoiced vs collected</h3><p class="xs muted mb0">By issue month vs payment month</p></div><div class="crm-legend"><span><i style="background:var(--lav)"></i>Invoiced</span><span><i style="background:var(--peach)"></i>Collected</span></div></div>
     <?php if (!$tot['invoiced'] && !$tot['collected']): ?><?= empty_state('Nothing invoiced yet', 'Sent invoices in this period will appear here.', 'invoice-paper') ?><?php else: ?>
     <div class="crm-pairs"><?php foreach ($months as $mo): ?><div class="crm-pair" title="<?= e($mo['label'].', invoiced '.money($mo['invoiced']).', collected '.money($mo['collected'])) ?>"><div class="crm-pair-bars"><i class="pi" style="height:<?= round($mo['invoiced'] / $maxPair * 100, 1) ?>%"></i><i class="pc" style="height:<?= round($mo['collected'] / $maxPair * 100, 1) ?>%"></i></div><small><?= e($mo['label']) ?></small></div><?php endforeach ?></div>
     <?php endif ?>

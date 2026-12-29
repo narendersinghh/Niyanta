@@ -335,3 +335,7 @@ button.crm-go{border:0;background:none;cursor:pointer;font:inherit;padding:0}
 
 /* client numbers fill every row: no empty grey cell */
 .crm-metrics{display:flex;flex-wrap:wrap}.crm-metric{flex:1 1 150px}@media (min-width:1001px){.crm-metric{flex:1 1 0;padding:14px 18px}}
+/* month names under the bars never run into each other */
+@media (max-width:1300px){:is(.crm-bars,.crm-pairs):has(>:nth-child(8))>:nth-last-child(even) small{visibility:hidden}}
+@media (max-width:560px){.crm-paper-table{font-size:.8rem}.crm-paper-table th{letter-spacing:0}.crm-paper-table th,.crm-paper-table td{padding:9px 5px}}
+@media (max-width:560px){.list-item:has(>.crm-row-actions){flex-wrap:wrap}.list-item:has(>.crm-row-actions)>.grow{flex:1 1 calc(100% - 60px)}.list-item>.crm-row-actions{margin-left:auto}}

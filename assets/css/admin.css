@@ -151,7 +151,7 @@ input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:.8
 .codebox code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
 .codebox .btn{background:#2d2d30;color:#fff;flex:none}
 .steps-list{margin:0;padding-left:1.2rem;display:flex;flex-direction:column;gap:6px;font-size:.92rem}
-.steps-list code,.prose code{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0 5px;font-size:.85em}
+.steps-list code,.prose code{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0 5px;font-size:max(.85em,.79rem)}
 .log-view{background:#19191C;color:#dadadd;border-radius:18px;padding:16px 18px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.82rem;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;max-height:560px;overflow:auto;margin:0}
 .log-view .err{color:#ff9a9a}
 .log-view .ok{color:#8fe8c2}

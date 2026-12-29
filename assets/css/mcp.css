@@ -3,7 +3,7 @@
 .mx-code code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
 .mx-code .btn{background:#2d2d30;color:#fff;flex:none}
 .mx-steps{margin:14px 0 0;padding-left:1.2rem;display:flex;flex-direction:column;gap:10px;font-size:.9rem}
-.mx-steps code{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0 5px;font-size:.85em}
+.mx-steps code{background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:0 5px;font-size:max(.85em,.79rem)}
 .mx-fresh{border:1px dashed var(--primary)}
 .mx-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .mx-list li{display:flex;gap:.6rem;align-items:center;padding:10px 0;border-top:1px solid var(--border)}

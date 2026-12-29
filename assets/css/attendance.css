@@ -2,8 +2,8 @@
 .dot-in{background:var(--mint)}.dot-break{background:var(--lemon)}.dot-out{background:var(--muted)}.dot-leave{background:var(--sky)}.dot-absent{background:var(--red)}.dot-done{background:var(--lav)}
 /* Time tracker card: brand blue; teal to sky while tracking */
 .tt-card{--g1:color-mix(in srgb,var(--primary) 88%,#000);background:var(--g-blue);color:#fff;border-radius:var(--r);padding:24px;position:relative;overflow:hidden;isolation:isolate;box-shadow:0 20px 40px -24px rgba(9,102,244,.8)}
-.tt-card::before{content:"";position:absolute;right:-80px;bottom:-120px;width:280px;height:280px;border-radius:50%;background:rgba(255,255,255,.09);z-index:-1}
-.tt-card::after{content:"";position:absolute;top:-110px;left:30%;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.07);z-index:-1}
+.tt-card::before{content:"";position:absolute;right:-80px;bottom:-120px;width:280px;height:280px;border-radius:50%;background:rgba(255,255,255,.04);z-index:-1}
+.tt-card::after{content:"";position:absolute;top:-110px;left:30%;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.04);z-index:-1}
 .tt-card.running{--g1:color-mix(in srgb,var(--mint) 52%,#000);background:linear-gradient(115deg,var(--g1) 0%,color-mix(in srgb,var(--mint) 66%,#000) 48%,color-mix(in srgb,var(--sky) 68%,#000) 125%);box-shadow:0 20px 40px -24px rgba(18,181,160,.85)}
 .tt-top{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:18px;flex-wrap:wrap}
 .tt-chip{display:inline-flex;align-items:center;gap:.4rem;background:rgba(17,17,20,.3);border-radius:99px;padding:5px 12px;font-size:.79rem;font-weight:650;color:#fff}
@@ -697,3 +697,4 @@ a.ta-stat:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,t
 /* five numbers: one row where they fit, otherwise three and two, never one alone */
 @media (min-width:1201px){.ta-stats:not(.ts-sum):has(>:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media (min-width:641px) and (max-width:1200px){.ta-stats:not(.ts-sum):has(>:nth-child(5):last-child){grid-template-columns:repeat(6,minmax(0,1fr))}.ta-stats:not(.ts-sum):has(>:nth-child(5):last-child)>*{grid-column:span 2}.ta-stats:not(.ts-sum):has(>:nth-child(5):last-child)>:nth-child(n+4){grid-column:span 3}}
+@media (max-width:560px){.ts-grid .cell,.ts-grid tfoot tr.sum td:not(.rh):not(.tot),.ts-grid tfoot tr.sub td:not(.rh):not(.tot){font-size:.72rem}}

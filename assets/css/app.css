@@ -186,7 +186,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--primary);box-shadow:0
 .field-error{color:var(--red-d);font-size:.8rem;margin-top:4px}
 .has-error input,.has-error select,.has-error textarea{border-color:var(--red)}
 .check{display:inline-flex;align-items:center;gap:.5rem;cursor:pointer;font-weight:550}
-.check input{width:18px;height:18px;accent-color:var(--primary)}
+.check input{flex:none;width:18px;height:18px;accent-color:var(--primary)}.field>label.check{display:flex;font-size:inherit;font-weight:550;margin-bottom:0}
 .switch{position:relative;display:inline-block;width:46px;height:26px;flex:none}
 .switch input{opacity:0;width:0;height:0}
 .switch span{position:absolute;inset:0;background:var(--surface-3);border-radius:99px;transition:.2s;cursor:pointer}
@@ -272,7 +272,7 @@ dialog.modal{border:0;border-radius:26px;padding:0;width:min(640px,calc(100vw - 
 dialog.modal.wide{width:min(900px,calc(100vw - 32px))}
 dialog.modal::backdrop{background:rgba(8,11,16,.45);backdrop-filter:blur(3px)}
 .modal-head{display:flex;justify-content:space-between;align-items:center;padding:20px 24px 0}
-.modal-head h3{margin:0}
+.modal-head h3{margin:0}.modal-head>.btn.icon{flex:none}
 .modal-body{padding:18px 24px 24px;max-height:75vh;overflow:auto}
 details.dd{position:relative}
 details.dd>summary{list-style:none;cursor:pointer}
@@ -477,7 +477,7 @@ html{scrollbar-color:color-mix(in srgb,var(--muted) 45%,transparent) transparent
 .ring::before{color:var(--text)}
 /* Spotlight: a few key cards inverted (dark in light theme, light in dark theme). Children adapt through the tokens. */
 /* bright gradient cards with dark text, the same in light and dark mode */
-.spotlight,.glow-cool{--surface:#fff;--surface-2:rgba(255,255,255,.5);--surface-3:rgba(20,20,28,.13);--surface-hi:#fff;--text:#14141C;--muted:#363639;--link:#14141C;--border:rgba(20,20,28,.16);--tint:rgba(255,255,255,.85);--tint-ok:rgba(255,255,255,.62);--tint-warm:rgba(255,255,255,.62);--lav-s:rgba(255,255,255,.85);--mint-s:rgba(255,255,255,.62);--lemon-s:rgba(255,255,255,.62);--peach-s:rgba(255,255,255,.62);--sky-s:rgba(255,255,255,.62);--pink-s:rgba(255,255,255,.62);--red-s:rgba(255,255,255,.62);--gray-s:rgba(255,255,255,.62);--lav-d:#0966F4;--mint-d:#06463C;--lemon-d:#7E3500;--peach-d:#7E3500;--sky-d:#0966F4;--pink-d:#A04500;--red-d:#8F1414;--gray-d:#363639;color-scheme:light;background:var(--g-warm);color:var(--text);border-color:transparent;box-shadow:0 18px 34px -28px rgba(254,138,41,.8)}.glow-cool{background:var(--g-cool);box-shadow:0 20px 38px -26px rgba(9,102,244,.7)}.spotlight .progress:not(.over)>span{background:#0966F4}.spotlight .split-bar .bg-mint{background:var(--mint)}.spotlight .split-bar .bg-gray{background:var(--surface-3)}[data-theme=dark]{--g-warm:linear-gradient(135deg,#FBD3B0,#FBE3CD);--g-cool:linear-gradient(135deg,#BBD5FF,#DCE9FF)}
+.spotlight,.glow-cool{--surface:#fff;--surface-2:rgba(255,255,255,.5);--surface-3:rgba(20,20,28,.13);--surface-hi:#fff;--text:#14141C;--muted:#363639;--link:#14141C;--border:rgba(20,20,28,.16);--tint:rgba(255,255,255,.85);--tint-ok:rgba(255,255,255,.62);--tint-warm:rgba(255,255,255,.62);--lav-s:rgba(255,255,255,.85);--mint-s:rgba(255,255,255,.62);--lemon-s:rgba(255,255,255,.62);--peach-s:rgba(255,255,255,.62);--sky-s:rgba(255,255,255,.62);--pink-s:rgba(255,255,255,.62);--red-s:rgba(255,255,255,.62);--gray-s:rgba(255,255,255,.62);--lav-d:#0757D2;--mint-d:#06463C;--lemon-d:#7E3500;--peach-d:#7E3500;--sky-d:#0966F4;--pink-d:#A04500;--red-d:#8F1414;--gray-d:#363639;color-scheme:light;background:var(--g-warm);color:var(--text);border-color:transparent;box-shadow:0 18px 34px -28px rgba(254,138,41,.8)}.glow-cool{background:var(--g-cool);box-shadow:0 20px 38px -26px rgba(9,102,244,.7)}.spotlight .progress:not(.over)>span{background:#0966F4}.spotlight .split-bar .bg-mint{background:var(--mint)}.spotlight .split-bar .bg-gray{background:var(--surface-3)}[data-theme=dark]{--g-warm:linear-gradient(135deg,#FBD3B0,#FBE3CD);--g-cool:linear-gradient(135deg,#BBD5FF,#DCE9FF)}
 .spotlight h3,.spotlight h4,.spotlight b{color:var(--text)}
 .tt-live{display:inline-flex;align-items:center;gap:.5rem;height:42px;padding:0 14px 0 12px;border-radius:99px;background:var(--surface);border:1px solid var(--border);color:var(--text);font-size:.86rem;max-width:240px;white-space:nowrap;transition:box-shadow .15s}
 .tt-live:hover{color:var(--text);border-color:color-mix(in srgb,var(--primary) 40%,var(--border));box-shadow:0 8px 20px -12px color-mix(in srgb,var(--primary) 70%,transparent)}
@@ -605,3 +605,5 @@ details.dd[aria-busy=true]>summary{opacity:.55;cursor:progress;pointer-events:no
 @media (max-width:560px){.dash .dash-hero{padding:22px 20px;gap:.6rem}.dash .dash-hero h1{font-size:1.45rem}.icon-btn .bell-n{top:-8px}}
 /* small controls get a bigger tap area on touch screens */
 @media (max-width:900px),(pointer:coarse){:is(.tick,.td-tick,.link-btn,.rf-chip button){position:relative}:is(.tick,.td-tick,.link-btn,.rf-chip button)::after{content:"";position:absolute;inset:-9px}summary:not(.btn):not([class*=ic]){min-height:24px}}
+@media (max-width:560px){.filters>:is(input,select){flex:1 1 40%;min-width:0}.filters>input[type=search],.filters>input[type=text]{flex-basis:100%}}
+:where(code,small){font-size:max(.86em,.79rem)}
