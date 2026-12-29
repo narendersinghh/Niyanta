@@ -34,7 +34,7 @@ final class Pdf {
   /** Approximate Helvetica width (sufficient for right-alignment and wrapping). */
   public function textWidth(string $s): float {
     static $nw = [' ' => 278, '.' => 278, ',' => 278, ':' => 278, 'i' => 222, 'l' => 222, 'j' => 222, 'I' => 278, 'f' => 278, 't' => 278, 'r' => 333, '(' => 333, ')' => 333, '-' => 333, 'm' => 833, 'w' => 722, 'M' => 833, 'W' => 944];
-    $u = 0;
+    $u = 0; $s = str_replace(['₹', '€'], ['Rs.', 'EUR '], $s); /* as printed, see esc() */
     foreach (mb_str_split($s) as $ch) { $u += $nw[$ch] ?? (ctype_upper($ch) ? 667 : (ctype_digit($ch) ? 556 : 520)); }
     return $u * $this->size / 1000 * ($this->font === 'F2' ? 1.06 : 1); }
 

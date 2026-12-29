@@ -233,5 +233,7 @@ return [
       assert_eq(13.5, (float) lp_bal($b, $t, 2034)['allocated'], 'on top of an adjustment');
       assert_eq(5.0, (float) lp_bal($c, $t, 2034)['allocated'], 'set by hand: kept'); }
     assert_eq(10.0, lp_ledger_sum($a, $t, 2034), 'ledger matches');
+    $past = (int) date('Y') - 1; DB::query('INSERT INTO leave_balances (user_id, leave_type_id, year, allocated, used) VALUES (?,?,?,0,1)', [$a, $t, $past]); LeaveService::allocateYear($past);
+    assert_eq(0.0, (float) lp_bal($a, $t, $past)['allocated'], 'nothing is added to a balance after its January');
     DB::update('leave_types', ['active' => 0], 'id=?', [$t]); },
 ];
