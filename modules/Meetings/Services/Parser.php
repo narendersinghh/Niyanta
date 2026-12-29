@@ -136,7 +136,7 @@ final class Parser {
       if (isset($seen[$k])) { if ($name && !$out[$seen[$k]]['name']) { $out[$seen[$k]]['name'] = $name; } return; }
       if (count($out) >= 40) { return; }
       $seen[$k] = count($out); $out[] = ['name' => $name ?: null, 'email' => $email]; };
-    foreach ($given as $p) { is_array($p) ? $add($p['name'] ?? null, $p['email'] ?? null) : (str_contains((string) $p, '@') ? $add(null, (string) $p) : $add((string) $p, null)); }
+    foreach ($given as $p) { is_array($p) ? $add(self::str($p['name'] ?? null) ?: null, self::str($p['email'] ?? null) ?: null) : (str_contains((string) $p, '@') ? $add(null, (string) $p) : $add((string) $p, null)); }
     $scan = mb_substr($text, 0, 60000);
     if (preg_match_all('/(?:^|[\s,;:(])"?([^"<>\n,;:@()]{2,60}?)"?\s*<([A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,})>/im', $scan, $mm, PREG_SET_ORDER)) {
       foreach ($mm as $m) { $n = trim($m[1]); $add(!preg_match('/^(attendees|participants|invited|invitees|from|to|cc|organizer|email)$/i', $n) ? $n : null, $m[2]); } }
@@ -165,10 +165,12 @@ final class Parser {
 
   /** Timestamps from exports: epoch milliseconds / seconds or any date string. */
   public static function when(mixed $v): ?string {
-    if ($v === null || $v === '') { return null; }
-    if (is_numeric($v)) { $n = (float) $v; $ts = (int) ($n > 1e11 ? $n / 1000 : $n); return $ts > 946684800 ? date('Y-m-d H:i:s', $ts) : null; }
-    $ts = strtotime((string) $v);
-    return $ts && $ts > 946684800 ? date('Y-m-d H:i:s', $ts) : null; }
+    if (!is_scalar($v) || $v === '') { return null; }
+    $ts = is_numeric($v) ? (float) $v / ((float) $v > 1e11 ? 1000 : 1) : (float) strtotime((string) $v);
+    return $ts > 946684800 && $ts < 4102444800 ? date('Y-m-d H:i:s', (int) $ts) : null; }
+
+  /** Text of an export field; lists and objects where a text is expected count as missing. */
+  public static function str(mixed $v): string { return is_scalar($v) ? trim((string) $v) : ''; }
 
   private static function month(string $m): int { return (int) array_search(strtolower(substr($m, 0, 3)), ['', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], true); }
   private static function secs(string $t): int { $p = array_reverse(array_map('intval', explode(':', $t))); return ($p[0] ?? 0) + ($p[1] ?? 0) * 60 + ($p[2] ?? 0) * 3600; }

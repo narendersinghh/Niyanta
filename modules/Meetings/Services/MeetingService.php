@@ -26,6 +26,9 @@ final class MeetingService {
     if ($text === '' && $summary === '') { throw new \InvalidArgumentException('The transcript or notes are empty.'); }
     if ($text === '') { $text = $summary; }
     $doc['participants'] = Parser::people('', $doc['participants'] ?? []);
+    /* what an export says is not trusted to fit: up to a week of minutes, ids up to the size of the column */
+    $min = (int) ($doc['duration_min'] ?? 0); $doc['duration_min'] = $min > 0 && $min <= 10080 ? $min : null;
+    if (isset($doc['external_id'])) { $doc['external_id'] = mb_substr((string) $doc['external_id'], 0, 190); }
     foreach ($meta['emails'] ?? [] as $e) { $doc['participants'][] = ['name' => null, 'email' => strtolower($e)]; }
     $doc['participants'] = Parser::people('', $doc['participants']);
     $hash = Parser::hash($text);

@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Meetings\Services;
-use Core\{Audit, Crypto, DB, Notify, ValidationException};
+use Core\{Audit, Crypto, DB, ErrorLog, Notify, ValidationException};
 
 /**
  * Meeting note-taker connections (Fireflies, Fathom, tl;dv): every team member connects their own accounts under Meetings › Connections
@@ -120,9 +120,12 @@ final class Notetakers {
         if (isset($known[$it['id']])) { $dup++; continue; }
         if ($done >= $m['max']) { $more = true; $until = $it['at'] ?: $until; break; }
         $done++; $known[$it['id']] = true;
-        $doc = $cls::doc($key, $it);
-        if (!$doc || (trim((string) $doc['text']) === '' && trim((string) $doc['summary']) === '')) { continue; }
-        $r = MeetingService::ingest($doc, ['source' => $p, 'owner_id' => $owner, 'user' => $user, 'auto' => true]);
+        /* one recording that cannot be read must not hold up the later ones */
+        try {
+          $doc = $cls::doc($key, $it);
+          if (!$doc || (trim((string) $doc['text']) === '' && trim((string) $doc['summary']) === '')) { continue; }
+          $r = MeetingService::ingest($doc, ['source' => $p, 'owner_id' => $owner, 'user' => $user, 'auto' => true]); }
+        catch (\Throwable $e) { if ($e instanceof NotetakerError || DB::transient($e)) { throw $e; } ErrorLog::exception($e); continue; }
         $r['duplicate'] ? $dup++ : $new++; $logs += (int) $r['created_log']; }
       $status = 'OK, '.$new.' new'.($dup ? ", $dup already here" : '').($logs ? ", $logs logged" : '').($more ? ', more next run' : '');
       self::state($c, ['last_sync_at' => date('Y-m-d H:i:s'), 'synced_until' => $until, 'last_status' => $status, 'state' => 'ok', 'backoff_until' => null, 'fail_count' => 0]);

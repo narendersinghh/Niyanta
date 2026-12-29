@@ -1,6 +1,6 @@
 <?php
 namespace Modules\Meetings\Services;
-use Core\{DB, Settings};
+use Core\{DB, ErrorLog, Settings};
 use Modules\Crm\Services\ClientAccess;
 use Modules\Projects\Services\ProjectAccess;
 
@@ -59,7 +59,12 @@ final class Inbox {
       foreach (array_slice($c->unseen(), 0, self::MAX_PER_RUN) as $uid) {
         if (time() - $start > 90) { break; }
         $raw = $c->fetch($uid);
-        $r = self::process($raw, 'imap');
+        /* one message that cannot be read must not hold up every later one: it is logged and set aside (a database hiccup is retried) */
+        try { $r = self::process($raw, 'imap'); }
+        catch (\Throwable $e) {
+          if (DB::transient($e)) { throw $e; }
+          ErrorLog::exception($e); $r = ['outcome' => 'error'];
+          DB::insert('meeting_mail_log', ['channel' => 'imap', 'outcome' => 'error', 'reason' => 'could not be read, see the error log', 'created_at' => date('Y-m-d H:i:s')]); }
         $c->seen($uid);
         $n++; $acc += (int) in_array($r['outcome'], ['accepted', 'duplicate'], true); }
       $c->logout();

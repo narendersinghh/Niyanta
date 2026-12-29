@@ -596,4 +596,14 @@ return [
     $st = static fn () => DB::value('SELECT summary_status FROM meeting_transcripts WHERE id=?', [$r['id']]);
     Summarizer::runQueue(); assert_eq('failed', $st()); Summarizer::runQueue(); assert_eq('failed', $st(), 'still no budget');
     Settings::set('ai.monthly_token_budget', '0'); Summarizer::runQueue(); assert_eq('done', $st()); },
+
+  'odd exports and unreadable mail: fields of the wrong kind count as missing, one bad message does not block the inbox' => function () {
+    $f = mt_fx(); mt_ai(false); act_as($f['mgr']);
+    $d = Parser::parse(json_encode(['title' => ['a'], 'id' => ['x'], 'date' => ['y'], 'meeting_attendees' => 'Ann', 'participants' => [['k' => 1]], 'organizer_email' => ['z'], 'sentences' => [['speaker_name' => ['q'], 'text' => 'The odd export says hello.'], ['text' => ['no']]]]), 'x.json');
+    assert_eq(['The odd export says hello.', null, null], [$d['text'], $d['external_id'], $d['meeting_at']]);
+    foreach ([-5, 1e30] as $n) { $r = MeetingService::ingest(['title' => 'Odd '.$n, 'text' => 'Odd length '.$n.' of a meeting', 'duration_min' => (int) $n, 'external_id' => str_repeat('e', 300).$n, 'meeting_at' => Parser::when($n)], ['source' => 'upload', 'owner_id' => $f['mgr']]); assert_eq(null, DB::value('SELECT duration_min FROM meeting_transcripts WHERE id=?', [$r['id']])); }
+    [$a, $b] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP); $msg = mt_mail('gemini-notes@google.com', ['notes@niyanta.example'], 'Notes: broken', "Notes by Gemini\nThis one fails while it is stored.", ['id' => 'imap-bad']);
+    fwrite($b, "* OK ready\r\nA0001 OK done\r\n* SEARCH 7\r\nA0002 OK done\r\n* 1 FETCH (UID 7 BODY[] {".strlen($msg)."}\r\n".$msg.")\r\nA0003 OK done\r\nA0004 OK done\r\n* BYE\r\nA0005 OK done\r\n");
+    DB::pdo()->exec('RENAME TABLE meeting_hashes TO meeting_hashes_x'); try { assert_eq('checked 1 message, 0 accepted', Inbox::run(Imap::fromStream($a, 5))); } finally { DB::pdo()->exec('RENAME TABLE meeting_hashes_x TO meeting_hashes'); }
+    stream_set_blocking($b, false); assert_true(str_contains((string) stream_get_contents($b), 'UID STORE 7 +FLAGS.SILENT'), 'set aside'); assert_eq('error', DB::value('SELECT outcome FROM meeting_mail_log ORDER BY id DESC LIMIT 1')); },
 ];

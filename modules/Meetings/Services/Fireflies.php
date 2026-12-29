@@ -47,23 +47,23 @@ final class Fireflies implements Notetaker {
   /** Fireflies transcript object (API or JSON export) to a parsed document. */
   public static function toDoc(array $t): array {
     $lines = [];
-    foreach ($t['sentences'] ?? [] as $s) {
-      $who = trim((string) ($s['speaker_name'] ?? '')) ?: null; $text = trim((string) ($s['text'] ?? $s['raw_text'] ?? ''));
+    foreach ((array) ($t['sentences'] ?? []) as $s) {
+      $who = Parser::str($s['speaker_name'] ?? null) ?: null; $text = Parser::str($s['text'] ?? $s['raw_text'] ?? null);
       if ($text === '') { continue; }
       $n = count($lines);
       if ($n && $lines[$n - 1][0] === $who) { $lines[$n - 1][1] .= ' '.$text; } else { $lines[] = [$who, $text]; } }
     $people = [];
-    foreach ($t['meeting_attendees'] ?? [] as $a) { $people[] = ['name' => $a['displayName'] ?? $a['name'] ?? null, 'email' => $a['email'] ?? null]; }
-    foreach ((array) ($t['participants'] ?? []) as $p) { foreach (preg_split('/\s*,\s*/', (string) $p) ?: [] as $e) { if ($e !== '') { $people[] = str_contains($e, '@') ? ['name' => null, 'email' => $e] : ['name' => $e, 'email' => null]; } } }
+    foreach ((array) ($t['meeting_attendees'] ?? []) as $a) { $people[] = ['name' => $a['displayName'] ?? $a['name'] ?? null, 'email' => $a['email'] ?? null]; }
+    foreach ((array) ($t['participants'] ?? []) as $p) { foreach (preg_split('/\s*,\s*/', Parser::str($p)) ?: [] as $e) { if ($e !== '') { $people[] = str_contains($e, '@') ? ['name' => null, 'email' => $e] : ['name' => $e, 'email' => null]; } } }
     if (!empty($t['organizer_email'])) { $people[] = ['name' => null, 'email' => $t['organizer_email']]; }
     $sum = $t['summary'] ?? [];
     $parts = [];
     if (!empty($sum['overview'])) { $parts[] = trim((string) $sum['overview']); }
     if (!empty($sum['action_items'])) { $parts[] = "Action items:\n".trim(is_array($sum['action_items']) ? implode("\n", $sum['action_items']) : (string) $sum['action_items']); }
     if (!empty($sum['keywords'])) { $parts[] = 'Keywords: '.(is_array($sum['keywords']) ? implode(', ', $sum['keywords']) : (string) $sum['keywords']); }
-    return ['title' => mb_substr(trim((string) ($t['title'] ?? '')) ?: 'Fireflies meeting', 0, 190), 'meeting_at' => Parser::when($t['date'] ?? $t['dateString'] ?? null), 'duration_min' => isset($t['duration']) && is_numeric($t['duration']) ? (int) round((float) $t['duration']) : null,
+    return ['title' => mb_substr(Parser::str($t['title'] ?? null) ?: 'Fireflies meeting', 0, 190), 'meeting_at' => Parser::when($t['date'] ?? $t['dateString'] ?? null), 'duration_min' => isset($t['duration']) && is_numeric($t['duration']) ? (int) round((float) $t['duration']) : null,
       'participants' => Parser::people('', $people), 'text' => implode("\n", array_map(static fn ($l) => ($l[0] !== null ? $l[0].': ' : '').$l[1], $lines)), 'summary' => $parts ? implode("\n\n", $parts) : null,
-      'external_id' => !empty($t['id']) ? 'fireflies:'.$t['id'] : null, 'tool' => 'fireflies', 'format' => 'fireflies', 'file_name' => null]; }
+      'external_id' => Parser::str($t['id'] ?? null) !== '' ? 'fireflies:'.Parser::str($t['id']) : null, 'tool' => 'fireflies', 'format' => 'fireflies', 'file_name' => null]; }
 
   /* ---------- Notetaker ---------- */
 
