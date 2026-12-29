@@ -29,4 +29,9 @@ return [
   'a role in use as an extra role cannot be deleted' => function () {
     act_as((int) $GLOBALS['ADMIN_ID']); $r = DB::insert('roles', ['slug' => 'ur_lead', 'name' => 'Team lead', 'is_system' => 0, 'created_at' => date('Y-m-d H:i:s')]); $id = make_user('employee', 'lead@roles.test'); Gate::setExtraRoles($id, ur_role('employee'), [$r]);
     assert_eq(422, http('POST', "/admin/roles/$r/delete")->status()); Gate::setExtraRoles($id, ur_role('employee'), []); http('POST', "/admin/roles/$r/delete"); assert_eq(null, DB::value('SELECT id FROM roles WHERE id=?', [$r])); },
+  'many roles with the same name, long names and names without Latin letters can be added' => function () {
+    act_as((int) $GLOBALS['ADMIN_ID']); $n = (int) DB::value('SELECT COUNT(*) FROM roles');
+    for ($i = 0; $i < 40; $i++) { assert_eq(302, http('POST', '/admin/roles', ['name' => 'भूमिका'])->status()); }
+    foreach ([1, 2] as $i) { assert_eq(302, http('POST', '/admin/roles', ['name' => str_repeat('Long name ', 10)])->status()); }
+    assert_eq($n + 42, (int) DB::value('SELECT COUNT(*) FROM roles')); DB::delete('roles', "slug LIKE 'role%' OR slug LIKE 'long_name%'"); },
 ];

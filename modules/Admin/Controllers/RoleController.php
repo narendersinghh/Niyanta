@@ -16,8 +16,8 @@ final class RoleController extends Controller {
 
   public function store(): Response {
     $d = $this->validate(['name' => 'required|max:100', 'description' => 'nullable|max:255']);
-    $slug = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower($d['name'])), '_') ?: 'role';
-    if (DB::value('SELECT 1 FROM roles WHERE slug=?', [$slug])) { $slug .= '_'.random_int(10, 99); }
+    $slug = $base = trim(substr(preg_replace('/[^a-z0-9]+/', '_', strtolower($d['name'])), 0, 40), '_') ?: 'role';
+    while (DB::value('SELECT 1 FROM roles WHERE slug=?', [$slug])) { $slug = $base.'_'.bin2hex(random_bytes(3)); }
     $id = DB::insert('roles', ['slug' => $slug, 'name' => $d['name'], 'description' => $d['description'], 'is_system' => 0, 'created_at' => date('Y-m-d H:i:s')]);
     if ($copy = $this->request->int('copy_from')) { DB::query('INSERT INTO role_permissions (role_id, permission) SELECT ?, permission FROM role_permissions WHERE role_id=?', [$id, $copy]); }
     Gate::flush();
