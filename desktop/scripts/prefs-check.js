@@ -81,7 +81,8 @@ async function storeChecks() {
   eq([store.get('session').tracking, store.get('updatePrompted')], [true, '1.4.3'], 'update from 1.4.3: the session and update bookkeeping kept');
   const c = cfg();
   ok(!('session' in c) && !('bootCache' in c) && c.pomodoro.on === false && c.schema === 2, 'the busy keys moved to state.json, the preferences stay in config.json');
-  ok(JSON.parse(fs.readFileSync(path.join(tmp, 'state.json'), 'utf8')).session.tracking === true, 'state.json holds the session');
+  const onDisk = f => JSON.parse(fs.readFileSync(path.join(tmp, f), 'utf8'));
+  ok(onDisk('session.json').session.tracking === true && !('session' in onDisk('state.json')) && onDisk('state.json').bootCache.user.id === 7, 'session.json holds the session, state.json the cached start data');
   ({ store } = boot());
   eq(store.get('pomodoro'), legacy.pomodoro, 'restart after the migration: unchanged');
 
@@ -114,15 +115,22 @@ async function storeChecks() {
   fs.writeFileSync(path.join(tmp, 'config.json'), '');
   ({ store } = boot());
   eq(store.get('pomodoro'), { on: false, work: 45, brk: 5 }, 'empty config.json: recovered too');
-  /* a damaged state.json only costs the session */
-  fs.writeFileSync(path.join(tmp, 'state.json'), '{"session":');
+  /* the session saved every 15 s never rewrites the cached start data; an app that kept it in state.json finds it again */
+  const files = []; fs.writeFileSync = function (f, ...a) { files.push(path.basename(String(f))); return realWrite.call(this, f, ...a); };
+  store.set('session', { user: 7, tracking: true, aliveAt: 5 }); fs.writeFileSync = realWrite;
+  eq(files, ['session.json.tmp'], 'a session save writes session.json only');
+  fs.rmSync(path.join(tmp, 'session.json')); fs.writeFileSync(path.join(tmp, 'state.json'), JSON.stringify({ session: { user: 7, tracking: true, aliveAt: 9 }, updatePrompted: '1.4.3' }));
   ({ store } = boot());
-  eq([store.get('session', null), store.get('pomodoro').work], [null, 45], 'damaged state.json: the session is gone, preferences are not'); }
+  eq([store.get('session').aliveAt, store.get('updatePrompted')], [9, '1.4.3'], 'update from 1.4.19: the open session is kept');
+  /* damaged state.json and session.json only cost the session */
+  fs.writeFileSync(path.join(tmp, 'state.json'), '{"bootCache":'); fs.writeFileSync(path.join(tmp, 'session.json'), '{"session":');
+  ({ store } = boot());
+  eq([store.get('session', null), store.get('pomodoro').work], [null, 45], 'damaged state.json and session.json: the session is gone, preferences are not'); }
 
 /* ---------- the tracker: nothing resets a preference ---------- */
 async function trackerChecks() {
   global.Date = FakeDate;
-  for (const f of ['config.json', 'config.json.bak', 'state.json', 'queue.json']) fs.rmSync(path.join(tmp, f), { force: true });
+  for (const f of ['config.json', 'config.json.bak', 'state.json', 'session.json', 'queue.json']) fs.rmSync(path.join(tmp, f), { force: true });
   let { store, T } = boot();
   store.set('workspaceUrl', 'https://ws.test/'); store.setToken('nyt_abcdefghijklmnop');
   let t = new T.Tracker(() => {});
@@ -226,6 +234,11 @@ async function noticeChecks() {
   const main = { x: 2400, y: 200, width: 384, height: 700 }, primary = { x: 0, y: 0, width: 1920, height: 1040 };
   eq(sc.fitWindow(main, [primary], primary), { x: 768, y: 170, width: 384, height: 700 }, 'window on an unplugged monitor: centred on the remaining one');
   eq(sc.fitWindow({ x: 1800, y: 900, width: 384, height: 700 }, [primary], primary), null, 'window partly visible: left where it is');
+  const size = { width: 384, height: 700, minWidth: 360, minHeight: 600, maxWidth: 460, maxHeight: 900 }, small = { x: 0, y: 0, width: 911, height: 464 };
+  eq(sc.sizeFor(size, small), Object.assign({}, size, { height: 464, minHeight: 464 }), '1366x768 at 150%: the window opens as tall as the work area');
+  eq(sc.sizeFor(size, { x: 0, y: 0, width: 1920, height: 1040 }), size, 'normal display: the usual size');
+  eq(sc.fitWindow({ x: 263, y: -118, width: 384, height: 700 }, [small], small), { x: 263, y: 0, width: 384, height: 464 }, 'scaling raised: the window shrinks to the screen, title bar visible');
+  eq(sc.fitWindow({ x: 263, y: -118, width: 384, height: 400 }, [small], small), { x: 263, y: 0, width: 384, height: 400 }, 'title bar above the screen: moved down');
   eq(sc.fitWindow({ x: 3000, y: 0, width: 460, height: 900 }, [{ x: 0, y: 0, width: 1280, height: 680 }], { x: 0, y: 0, width: 1280, height: 680 }), { x: 410, y: 0, width: 460, height: 680 }, 'window taller than a small (scaled) display: fitted inside');
   const tr = strip(read('src/main/tracker.js'));
   ok(/toast\(\)\.hideNow\(\)[^]*captureAll/.test(tr), 'a notice still visible is removed before the next capture');
@@ -241,7 +254,7 @@ async function dismissChecks() {
   ok(/aria-label="Dismiss"/.test(app) && (app.match(/, '(notice|pomodoro|idle|offline|permission|consent)'\)\)?\]?;?/g) || []).length >= 8 && /closeX\('update'\)/.test(app), 'every banner (notice, break reminder, break, break over, idle pause, offline, permission, consent) and the update card have the x');
   ok(/\.x-btn:focus-visible\{[^}]*outline:2px solid var\(--primary\)/.test(read('src/renderer/styles.css')), 'the x has a visible focus ring in the brand colour');
   global.Date = FakeDate;
-  for (const f of ['config.json', 'config.json.bak', 'state.json', 'queue.json']) fs.rmSync(path.join(tmp, f), { force: true });
+  for (const f of ['config.json', 'config.json.bak', 'state.json', 'session.json', 'queue.json']) fs.rmSync(path.join(tmp, f), { force: true });
   let { store, T } = boot();
   store.set('workspaceUrl', 'https://ws.test/'); store.setToken('nyt_abcdefghijklmnop');
   let t = new T.Tracker(() => {}); await t.restore(); await settle();
@@ -328,7 +341,7 @@ async function resourceChecks() {
   ok(/setSpellCheckerEnabled\(false\); if \(process\.platform !== 'darwin'\) ses\.setSpellCheckerLanguages\(\[\]\)/.test(main), 'no spell checker and no dictionary download from Google at start');
   /* a long simulated day: memory and the lists the tracker keeps stay bounded */
   global.Date = FakeDate;
-  for (const f of ['config.json', 'config.json.bak', 'state.json', 'queue.json']) fs.rmSync(path.join(tmp, f), { force: true });
+  for (const f of ['config.json', 'config.json.bak', 'state.json', 'session.json', 'queue.json']) fs.rmSync(path.join(tmp, f), { force: true });
   const { store, T } = boot();
   store.set('workspaceUrl', 'https://ws.test/'); store.setToken('nyt_abcdefghijklmnop');
   const t = new T.Tracker(() => {}); await t.restore(); await settle();

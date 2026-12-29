@@ -20,6 +20,9 @@
   const I = (title, detail, steps) => ({ kind: 'info', title, detail, steps });
   const E = (title, detail, steps) => ({ kind: 'error', title, detail, steps });
 
+  /* refused while the app was tracking (tracker.js denied()) */
+  const HALT = t => /Tracking has stopped/.test(t) ? ' Tracking on this computer has stopped.' : '';
+
   /* [pattern, (match, opts) => message]; the first match wins */
   const RULES = [
     [/^Could not check for updates: (.*)$/s, m => W('Could not check for updates', [dot(split(m[1]).text), 'The app keeps working and checks again by itself.'])],
@@ -51,8 +54,8 @@
     [/^This sign-in link is not valid/, () => E('This sign-in link is not valid', ['The link is not complete or was changed.'], AGAIN)],
     [/^This sign-in was started on another computer/, () => W('This sign-in belongs to another computer', ['It was started on another computer or in another app.'], ['Choose Try again to sign in from here.'])],
     [/^Could not open your browser/, () => E('Could not open your browser', ['The app could not open the sign-in page.'], ['Check that a default browser is set on this computer.', 'Or choose Use email and password instead.'])],
-    [/^Time tracking is turned off for this workspace/, () => E('Time tracking is turned off', ['It is turned off for your whole workspace.'], ['Ask your administrator to turn it on in Settings.'])],
-    [/^Your role is not allowed to track time/, () => E('Your role cannot track time', ['Your account may sign in, but its role has no time tracking.'], ['Ask your administrator to allow it for your role.'])],
+    [/^Time tracking is turned off for this workspace/, (m, o, t) => E('Time tracking is turned off', ['It is turned off for your whole workspace.' + HALT(t)], ['Ask your administrator to turn it on in Settings.'])],
+    [/^Your role is not allowed to track time/, (m, o, t) => E('Your role cannot track time', ['Your account may sign in, but its role has no time tracking.' + HALT(t)], ['Ask your administrator to allow it for your role.'])],
     [/^Too many sign-in attempts/, () => W('Too many attempts, wait 15 minutes', ['Sign-in is locked for a short time to protect your account.'], ['Wait 15 minutes and try again.', 'Forgot your password? Reset it on your workspace page.'])],
     [/^Your workspace did not allow the download/, () => W('The download was not allowed', ['Your workspace did not accept this sign-in for the download.'], ['Sign out in Settings and sign in again.', 'Then try the update again.'])],
     [/^macOS refused the automatic update/, () => W('macOS refused the automatic update', ['macOS did not accept the new version by itself. Your current version keeps working.'], ['Choose Download.', 'Drag it onto Applications and choose Replace.'])]];

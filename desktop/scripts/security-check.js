@@ -19,7 +19,7 @@ const Module = require('module');
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n'); /* Windows checkouts may use CRLF */
 const src = {};
-for (const f of ['src/main/main.js', 'src/main/toast.js', 'src/main/api.js', 'src/main/connect.js', 'src/main/guard.js', 'build/installer.nsh', 'src/main/store.js', 'src/main/queue.js', 'src/main/updater.js', 'src/main/tracker.js', 'src/main/capture.js', 'src/main/errors.js', 'src/main/uninstall.js',
+for (const f of ['src/main/main.js', 'src/main/toast.js', 'src/main/api.js', 'src/main/connect.js', 'src/main/guard.js', 'build/installer.nsh', 'src/main/store.js', 'src/main/files.js', 'src/main/queue.js', 'src/main/updater.js', 'src/main/tracker.js', 'src/main/capture.js', 'src/main/errors.js', 'src/main/uninstall.js',
   'src/preload/preload.js', 'src/preload/toast-preload.js', 'src/renderer/index.html', 'src/renderer/toast.html', 'src/renderer/app.js', 'src/renderer/toast.js', 'src/shared/status.js', 'package.json']) src[f] = read(f);
 const code = Object.entries(src).filter(([f]) => f.endsWith('.js') && f !== 'src/main/guard.js').map(([, s]) => s).join('\n');
 /* source without comments and strings, for "this must not appear" checks */
@@ -138,13 +138,13 @@ ok((src['src/main/updater.js'].match(/shell\.openPath\(/g) || []).length === 2, 
 
 /* ---------- data at rest ---------- */
 has('src/main/store.js', /safeStorage\.encryptString\(secret\)/, 'secrets sealed with safeStorage');
-has('src/main/store.js', /mode: 0o600/, 'config.json mode 600');
+has('src/main/files.js', /mode: 0o600/, 'config.json and queue.json mode 600');
 has('src/main/store.js', /function getQueueKey\(\)/, 'screenshot key management');
 has('src/main/queue.js', /fs\.writeFileSync\(filePath, guard\.encrypt\(key, buffer\), \{ mode: 0o600 \}\)/, 'screenshots encrypted on disk, mode 600');
 has('src/main/queue.js', /\.enc'/, 'screenshot files are .enc');
 has('src/main/queue.js', /MAX_SHOT_BYTES/, 'screenshot queue bounded in bytes');
 has('src/main/queue.js', /sweep\(\)/, 'orphan files swept');
-has('src/main/queue.js', /writeFileSync\(this\.file \+ '\.tmp', JSON\.stringify\(this\.jobs\), \{ mode: 0o600 \}\)/, 'queue.json mode 600');
+has('src/main/queue.js', /writeFile\(this\.file, JSON\.stringify\(this\.jobs\)\)/, 'queue.json written like the store files (mode 600, retried on Windows)');
 has('src/main/tracker.js', /store\.resetQueueKey\(\)/, 'sign-out drops the screenshot key');
 has('src/main/tracker.js', /this\.queue\.clear\(\);\n    store\.resetQueueKey\(\);/, 'sign-out clears the queue');
 has('src/main/tracker.js', /\|\| this\.away \|\| this\.locked\) return false;/, 'no screenshots while locked or asleep');
@@ -265,6 +265,11 @@ async function queueChecks() {
   if (process.platform !== 'win32') eq(fs.statSync(job.filePath).mode & 0o777, 0o600, 'screenshot file mode 600');
   if (process.platform !== 'win32') eq(fs.statSync(path.join(tmp, 'queue.json')).mode & 0o777, 0o600, 'queue.json mode 600');
   ok(!JSON.stringify(JSON.parse(fs.readFileSync(path.join(tmp, 'queue.json'), 'utf8'))).includes('jpeg bytes'), 'queue.json holds no image data');
+  /* Windows: an antivirus scanner has queue.json open, the rename fails: the queued pause still lands on disk */
+  const rename = fs.renameSync; fs.renameSync = () => { throw Object.assign(new Error('busy'), { code: 'EPERM' }); };
+  q.add({ type: 'action', path: 'pause', json: { at: 'x' } }); fs.renameSync = rename;
+  ok(JSON.parse(fs.readFileSync(path.join(tmp, 'queue.json'), 'utf8')).some(j => j.path === 'pause'), 'queue.json written although the rename keeps failing');
+  q.jobs = q.jobs.filter(j => j.path !== 'pause');
   const r = await q.flush(5000);
   ok(r.done && got.length === 1 && got[0].file.data.equals(plain) && got[0].file.type === 'image/jpeg' && /\.jpg$/.test(got[0].file.name), 'upload sends the decrypted JPEG');
   ok(!fs.existsSync(job.filePath), 'file deleted after the upload');

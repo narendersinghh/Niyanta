@@ -32,6 +32,7 @@
   let wsOpen = false;
   let pwOpen = false;
   let uninstallAsk = false;
+  let signoutAsk = false;  /* signing out offline would delete what was not sent yet: ask first */
   /* tracking runs on another computer: {kind: 'takeover' (Start here) | 'pause', device} while the window asks first */
   let remoteAsk = null;
   const hostOf = u => { try { return u ? new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u).host : ''; } catch (e) { return ''; } };
@@ -42,6 +43,7 @@
   /* ---------- rendering ---------- */
 
   function render(next) {
+    if (!next || !next.screen) return;
     /* the project list comes only when it changed (main.js send()); otherwise the one we have stays */
     if (next && next.projects === undefined) {
       if (ui && ui.projects && ui.projectsRev === next.projectsRev) next.projects = ui.projects;
@@ -52,6 +54,7 @@
     if (ui.screen === 'signin') renderSignin(); else renderTracker();
     renderSheet();
     renderModal();
+    cover();
     tick(); }
 
   /* Sign in: the big "Sign in with your browser" button; the workspace field only when no workspace is known yet or after
@@ -66,7 +69,7 @@
     show('si-intro', !host && !cn.phase);
     show('si-ws-field', field && cn.phase !== 'waiting');
     show('si-ws-line', !field || cn.phase === 'waiting');
-    $('si-host').textContent = (cn.phase && cn.host) || host;
+    $('si-host').textContent = $('si-host').title = (cn.phase && cn.host) || host;
     show('si-change-wrap', cn.phase !== 'waiting');
     $('si-change').setAttribute('aria-expanded', String(field));
     show('si-browser', cn.phase !== 'waiting');
@@ -96,7 +99,7 @@
   function renderTracker() {
     const st = ui.state || { state: 'not_started', totals: {}, day: {} };
     const acc = ui.account;
-    $('ws-name').textContent = acc ? acc.workspace.name : '';
+    $('ws-name').textContent = $('ws-name').title = acc ? acc.workspace.name : '';
     $('ws-user').textContent = acc ? acc.name : '';
     $('ws-user').title = acc ? acc.email : '';
     $('avatar').textContent = acc ? (acc.initials || (acc.name || '?').slice(0, 1)).toUpperCase() : '';
@@ -206,7 +209,7 @@
     const mins = Math.round(S.MEETING_MS / 60000);
     /* "Auto off in 30 min." never breaks inside (no lone "min." on a line of its own) */
     const off = `Auto\u00a0off\u00a0in\u00a0${mins}\u00a0min.`;
-    setText('meet-hint', on ? `Turn it off when the meeting ends. ${off}` : (st.state === 'tracking' ? `Activity not counted. ${off}` : `Starts tracking, activity not counted. ${off}`)); }
+    setText('meet-hint', on ? 'Turn it off when the meeting ends.' : (st.state === 'tracking' ? `Activity not counted. ${off}` : `Starts tracking, activity not counted. ${off}`)); }
 
   /** The x that closes a notice (main.js tracker:dismiss, ids in guard.DISMISS_IDS). */
   const closeX = id => `<button class="x-btn" type="button" data-close="${id}" aria-label="Dismiss" title="Dismiss">${icon('x', 'sm')}</button>`;
@@ -301,7 +304,7 @@
     const a = last && ui.state && ui.state.state === 'tracking' && !ui.remote ? (last.meeting ? `Last ${esc(every(last.seconds))}: meeting` : `Activity ${+last.pct}% (last ${esc(every(last.seconds))})`) : '';
     const mon = !ui.settings.screenshots_enabled ? '' : (m.on ? `Screenshots every ${esc(every(m.interval))}${a ? '' : ' while tracking'}` : 'Screen monitoring is on: please review the notice');
     const line = [mon, a].filter(Boolean).join(' · ');
-    setHtml('mon-info', line ? `${icon(mon ? 'camera' : 'check', 'sm')} <span>${line}</span>` : ''); }
+    setHtml('mon-info', line ? `${icon(mon ? 'camera' : 'check', 'sm')} <span title="${line}">${line}</span>` : ''); }
 
   function renderSheet() {
     if (!ui || ui.screen !== 'tracker') { $('sheet').classList.add('hide'); return; }
@@ -368,12 +371,19 @@
 
   function pomoFlash(text) { pomoMsg = text; pomoState(); clearTimeout(pomoMsgTimer); pomoMsgTimer = setTimeout(() => { pomoMsg = ''; if (ui) pomoState(); }, 4000); }
 
+  /** What lies behind Settings or a message is out of reach for the keyboard and screen readers. */
+  function cover() {
+    const m = !!modalKind, s = !$('sheet').classList.contains('hide');
+    $('signin').inert = m; $('tracker').inert = m || s; $('sheet').inert = m; }
+
   /* ---------- modals: sync before quitting > consent notice > update prompt (once per version) ---------- */
 
   function wantedModal() {
     if (ui.uninstall && (ui.uninstall.step || ui.uninstall.error)) return 'uninstall';
     if (ui.quitSync) return 'sync';
     if (uninstallAsk) return 'uninstall-ask';
+    if (signoutAsk && ui.screen === 'tracker' && ui.offline && ui.pending) return 'signout';
+    signoutAsk = false;
     if (ui.connect && ui.connect.phase === 'confirm') return 'connect';
     if (noteOpen) return 'note';
     if (ui.screen !== 'tracker') return null;
@@ -387,9 +397,10 @@
     const was = modalKind;
     modalKind = kind;
     $('modal').classList.toggle('hide', !kind);
+    cover();
     if (!kind) { modalKey = ''; if (was && modalReturn && document.contains(modalReturn)) modalReturn.focus(); modalReturn = null; return; }
     if (!was) modalReturn = document.activeElement;
-    const key = kind + '|' + (kind === 'note' ? noteOpen.title : kind === 'remote' ? remoteAsk.kind + '|' + remoteAsk.device : kind === 'update' ? ui.update.latest : kind === 'connect' ? ui.connect.host + '|' + ui.connect.switching : kind === 'uninstall' ? (ui.uninstall.step || '') + '|' + (ui.uninstall.error || '') : '');
+    const key = kind + '|' + (kind === 'note' ? noteOpen.title : kind === 'remote' ? remoteAsk.kind + '|' + remoteAsk.device : kind === 'update' ? ui.update.latest : kind === 'signout' ? ui.pending : kind === 'connect' ? ui.connect.host + '|' + ui.connect.switching : kind === 'uninstall' ? (ui.uninstall.step || '') + '|' + (ui.uninstall.error || '') : '');
     const fresh = key !== modalKey;
     modalKey = key;
     if (kind === 'sync') { renderSync(fresh); return; }
@@ -402,6 +413,12 @@
       $('m-actions').innerHTML = '<button class="btn ghost" data-uninstall="cancel">Cancel</button><button class="btn danger" data-uninstall="confirm">Uninstall</button>';
       setTimeout(() => { const b = $('m-actions').querySelector('.ghost'); if (b) b.focus(); }, 0);
       return; }
+    if (kind === 'signout') {
+      $('m-art').innerHTML = `<div class="bubble warn">${icon('warn')}</div>`;
+      $('m-title').textContent = 'Sign out while offline?';
+      $('m-body').className = 'm-body center';
+      $('m-body').innerHTML = `<p>${+ui.pending} ${+ui.pending === 1 ? 'item was' : 'items were'} not sent to your workspace yet. Signing out now deletes ${+ui.pending === 1 ? 'it' : 'them'}, and that time may not be counted.</p>`;
+      $('m-actions').innerHTML = '<button class="btn primary" data-signout="cancel">Stay signed in</button><button class="btn danger" data-signout="ok">Sign out</button>'; }
     if (kind === 'uninstall') {
       const u = ui.uninstall;
       $('m-art').innerHTML = u.error ? `<div class="bubble danger">${icon('x')}</div>` : `<div class="bubble spin">${icon('sync')}</div>`;
@@ -473,7 +490,7 @@
     $('sync-bar').style.width = Math.max(4, pc) + '%';
     $('sync-bar').parentElement.setAttribute('aria-valuenow', String(pc));
     const left = Math.max(0, Math.ceil((+q.until - Date.now()) / 1000));
-    $('sync-line').textContent = `${sent} of ${total} sent` + (q.offline ? '. No connection right now, retrying...' : '') + ` · closes in ${left} s at the latest`; }
+    $('sync-line').textContent = `${sent} of ${total} sent` + (q.offline ? '. No connection, trying again.' : '.') + ` Closes in ${left} s at the latest.`; }
 
   /* ---------- live clock ---------- */
 
@@ -499,7 +516,7 @@
     setText('day-total', hms(cur.total));
     const r = ui.remote ? null : st.running;
     const proj = r && ui.projectsEnabled ? (r.project || 'No project') + (r.task ? ' · ' + r.task : '') : '';
-    setText('hero-proj', proj);
+    setText('hero-proj', proj); if ($('hero-proj').title !== proj) $('hero-proj').title = proj;
     /* nothing under the divider (tracker off, no project): no empty strip */
     const foot = cur.ticking || proj ? '1' : '0';
     if (shown.get('hero-foot') !== foot) { shown.set('hero-foot', foot); document.querySelector('.hero-foot').classList.toggle('hide', foot === '0'); }
@@ -587,12 +604,12 @@
     const first = f[0], last = f[f.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); } }
-  function openSheet() { sheetReturn = document.activeElement; pomoDirty = false; pomoMsg = ''; $('sheet').classList.remove('hide'); renderSheet(); renderPomodoroForm(true); $('sheet').querySelector('.sheet-card').focus(); }
+  function openSheet() { sheetReturn = document.activeElement; pomoDirty = false; pomoMsg = ''; $('sheet').classList.remove('hide'); cover(); renderSheet(); renderPomodoroForm(true); $('sheet').querySelector('.sheet-card').focus(); }
   function closeSheet() {
     if ($('sheet').classList.contains('hide')) return;
     /* minutes typed but not saved yet (the short pause after typing had not passed): saved now, when valid */
     if (pomoDirty && pomoState()) savePomodoro();
-    $('sheet').classList.add('hide'); pomoDirty = false;
+    $('sheet').classList.add('hide'); cover(); pomoDirty = false;
     if (sheetReturn && document.contains(sheetReturn)) sheetReturn.focus(); else $('open-settings').focus(); }
   $('open-settings').addEventListener('click', openSheet);
   $('close-settings').addEventListener('click', closeSheet);
@@ -612,7 +629,7 @@
   $('p-perm').addEventListener('click', () => T.open('permissions'));
   $('p-shots').addEventListener('click', () => T.open('screenshots'));
   $('p-logs').addEventListener('click', () => T.open('logs'));
-  $('p-signout').addEventListener('click', () => { closeSheet(); T.signOut(); });
+  $('p-signout').addEventListener('click', () => { closeSheet(); if (ui.offline && ui.pending) { signoutAsk = true; renderModal(); } else T.signOut(); });
   $('p-uninstall').addEventListener('click', () => { closeSheet(); uninstallAsk = true; renderModal(); });
   $('open-web').addEventListener('click', () => T.open('time'));
   document.addEventListener('keydown', e => {
@@ -621,8 +638,15 @@
     if (modalKind === 'update') { laterPrompt(); return; }
     if (modalKind === 'connect') { T.connect('decline'); return; }
     if (modalKind === 'uninstall-ask') { uninstallAsk = false; renderModal(); return; }
+    if (modalKind === 'signout') { signoutAsk = false; renderModal(); return; }
     if (modalKind === 'remote') { remoteAsk = null; renderModal(); return; }
     closeSheet(); });
+
+  /** The answer to the monitoring notice did not reach the workspace: said in the window that is open. */
+  function consentFailed(text) {
+    if (modalKind !== 'consent') return;
+    let el = $('m-err'); if (!el) { el = document.createElement('div'); el.id = 'm-err'; el.className = 'alert error'; el.setAttribute('role', 'alert'); $('m-body').append(el); }
+    el.innerHTML = `${icon('error', 'sm')}<span class="grow">${esc(N.describe(text, 'error').title)}. Not saved, please try again.</span>`; el.scrollIntoView({ block: 'nearest' }); }
 
   function laterPrompt() { const v = ui.update && ui.update.latest; promptLater = v || ''; T.updatePrompted(v); renderModal(); }
 
@@ -648,7 +672,8 @@
     if (t.dataset.pomo === 'dismiss') T.dismissBreakOver();
     if ('consent' in t.dataset) { consentLater = false; modalKind = 'consent'; modalKey = ''; renderModal(); }
     if ('consentLater' in t.dataset) { consentLater = true; modalKind = null; renderModal(); renderBanners(ui.state || {}); }
-    if ('consentAccept' in t.dataset) { t.disabled = true; T.acceptConsent().then(() => { modalKind = null; }); }
+    if ('consentAccept' in t.dataset) { t.disabled = true; T.acceptConsent().then(r => { if (r && r.ok) return; t.disabled = false; consentFailed((r && r.error) || 'It could not be saved. Please try again.'); }); }
+    if (t.dataset.signout) { signoutAsk = false; renderModal(); if (t.dataset.signout === 'ok') T.signOut(); }
     if ('promptLater' in t.dataset) laterPrompt();
     if ('promptUpdate' in t.dataset) { const up = ui.update; promptLater = up.latest; T.updatePrompted(up.latest); if (up.auto) T.installUpdate(); else T.downloadInstaller(); renderModal(); }
     if (t.dataset.cn) { t.disabled = true; T.connect(t.dataset.cn); }

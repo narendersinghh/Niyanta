@@ -122,8 +122,19 @@ function readBody(r, max, timeout = 20000) {
     r.res.on('error', e => finish(new ApiError(`The connection was interrupted. (Error: ${netError(e).code})`, 0, { detail: String(e && e.message || e).slice(0, 200) })));
     r.res.on('aborted', () => finish(new ApiError('The connection was interrupted.', 0, { code: 'aborted' }))); }); }
 
+/**
+ * The server's clock minus this computer's (ms) after an answer whose `server` time (ms, whole seconds) was taken between
+ * `sentAt` and `gotAt` on this computer's clock. The known offset stays while it explains the answer (2 s of tolerance), so
+ * a slow answer never moves it back and forth; a clock that is right gives 0. Whole seconds; null = nothing known yet.
+ */
+function clockSkew(known, server, sentAt, gotAt) {
+  if (!Number.isFinite(server) || gotAt < sentAt) return known;
+  const fits = off => server - off >= sentAt - 2000 && server - off <= gotAt + 2000;
+  if (known && fits(known)) return known;
+  return fits(0) ? 0 : Math.round((server > gotAt ? server - gotAt : server - sentAt) / 1000) * 1000; }
+
 class Api {
-  constructor() { this.base = null; this.token = null; }
+  constructor() { this.base = null; this.token = null; this.skew = null; /* ms the server's clock is ahead of this computer's (clockSkew) */ }
   configure(base, token) { this.base = base ? normaliseUrl(base) : null; this.token = token || null; }
 
   headers(auth = true) {
@@ -138,7 +149,9 @@ class Api {
     if (file || form) { const m = multipart(form, file); body = m.body; headers['Content-Type'] = m.type; }
     else if (json !== undefined) { body = JSON.stringify(json); headers['Content-Type'] = 'application/json'; }
     const url = this.base + 'api/agent/' + String(path).replace(/^\/+/, '');
+    const sentAt = Date.now();
     const r = await rawRequest(url, { method, headers, body, timeout });
+    const gotAt = Date.now();
     const text = (await readBody(r, MAX_JSON, timeout)).toString('utf8');
     let data = null;
     try { data = text ? JSON.parse(text) : {}; } catch (e) { data = null; }
@@ -155,9 +168,10 @@ class Api {
       throw new ApiError(msg, 0, { code: 'not_json', foreign: true, http: r.status, detail: text.slice(0, 200) }); }
     if (!data || typeof data !== 'object' || Array.isArray(data)) data = {};
     if (bad || data.ok === false) throw new ApiError(typeof data.error === 'string' ? data.error.slice(0, 300) : `Request failed (HTTP ${r.status}).`, r.status, data);
+    this.skew = clockSkew(this.skew, Date.parse(data.server_time || (data.state && data.state.server_time) || ''), sentAt, gotAt);
     return data; }
 
   get(path, opts) { return this.request('GET', path, opts); }
   post(path, json, opts) { return this.request('POST', path, Object.assign({ json }, opts)); } }
 
-module.exports = { Api, ApiError, netError, netMessage, lastNetText, takeNetFailures, normaliseUrl, rawRequest, readBody, userAgent, MAX_REDIRECTS };
+module.exports = { Api, ApiError, netError, netMessage, lastNetText, takeNetFailures, normaliseUrl, clockSkew, rawRequest, readBody, userAgent, MAX_REDIRECTS };

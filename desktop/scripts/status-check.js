@@ -40,6 +40,11 @@ const NET = 'Cannot reach your workspace: a firewall or security app on this com
   const n = N.describe(text, kind, opts), at = `message "${text.slice(0, 50)}"`;
   eq(n.kind, want, at + ' colour'); ok(n.title.length <= N.MAX, `${at}: too long (${n.title.length}): ${n.title}`); ok(N.more(n) || text.length <= N.MAX, at + ': the rest is in the popup'); ok(!/undefined|net::/.test(n.title + n.detail.join(' ')), at + ': plain words'); });
 eq(N.describe(NET, 'error').code, 'net::ERR_NETWORK_ACCESS_DENIED', 'message: the error code stays available');
+eq([N.describe('Your role is not allowed to track time. Tracking has stopped.', 'error').detail[0], N.describe('Your role is not allowed to track time.', 'error').detail[0]], ['Your account may sign in, but its role has no time tracking. Tracking on this computer has stopped.', 'Your account may sign in, but its role has no time tracking.'], 'message: refused while tracking says that tracking stopped');
+/* the smallest text is 11 px and no text is faded with opacity (contrast) */
+const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'renderer', 'styles.css'), 'utf8');
+eq([...css.matchAll(/font-size:(\.\d+)rem/g)].filter(m => +m[1] * 16 < 11).map(m => m[0]), [], 'styles: no text under 11 px');
+ok(!/\.(?:clock|btn:disabled|combo:disabled|pomo-fields)\{opacity/.test(css), 'styles: the frozen counter and disabled fields are not faded');
 ok(!N.more(N.describe('Break skipped.', 'info')), 'message: a short one has no Details link');
 eq(N.describe('Wrong email or password.', 'error', { signin: true }), { kind: 'error', title: 'Wrong email or password.', detail: [], steps: [], code: '' }, 'message: short ones stay as they are');
 
