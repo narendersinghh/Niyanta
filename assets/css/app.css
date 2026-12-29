@@ -164,11 +164,12 @@ table.table.t-stack td:empty{display:none}
 .form-grid .full{grid-column:1/-1}
 .form-grid.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
 label.lbl,.field>label{display:block;font-size:.82rem;font-weight:650;margin-bottom:6px;color:var(--text)}
-.field .hint{font-size:.78rem;color:var(--muted);margin-top:4px}
+.hint,.field .hint{font-size:.78rem;color:var(--muted);margin-top:4px}
 .input,input:not([type]),input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],input[type=datetime-local],input[type=time],input[type=url],input[type=tel],input[type=search],input[type=month],input[type=color],select,textarea{width:100%;font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 14px;outline:0;transition:border .15s,box-shadow .15s}
 select option,select optgroup{background:var(--surface);color:var(--text)}
 .btn.primary .muted,.btn.mint .muted,.btn.danger .muted{color:inherit;opacity:.78;font-weight:500}
 input[type=color]{padding:4px;height:42px}
+.field input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=color]):not([type=hidden]),.field select:not([multiple]){min-height:45px}
 /* searchable dropdown list (clients, projects, tasks): opened by app.js on top of a normal select */
 .sf-pop{position:fixed;inset:auto;margin:0;padding:0;z-index:90;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.2);font-size:.9rem;font-weight:400;text-align:left}
 .sf-pop input[type=search],.sf-pop input[type=search]:focus{flex:none;width:auto;margin:8px 8px 4px;padding:8px 12px;border-radius:10px;box-shadow:none}
