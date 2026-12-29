@@ -19,6 +19,7 @@ final class Validator {
         elseif (in_array('boolean', $rs, true)) { $out[$field] = 0; }
         else { $out[$field] = in_array('array', $rs, true) ? [] : null; }
         continue; }
+      if (is_array($v) && !in_array('array', $rs, true)) { $err[$field] = "$label is invalid."; continue; } /* name[]=x sent for a single field */
       $numeric = in_array('numeric', $rs, true) || in_array('integer', $rs, true);
       foreach ($rs as $r) {
         [$name, $arg] = array_pad(explode(':', $r, 2), 2, null);
@@ -27,7 +28,7 @@ final class Validator {
           'array' => is_array($v) ? null : "$label is invalid.",
           'email' => filter_var($v, FILTER_VALIDATE_EMAIL) ? null : "$label must be a valid email.",
           'url' => filter_var($v, FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $v) ? null : "$label must be a valid URL.",
-          'numeric' => is_numeric($v) ? null : "$label must be a number.",
+          'numeric' => is_numeric($v) && is_finite((float) $v) ? null : "$label must be a number.",
           'integer' => filter_var($v, FILTER_VALIDATE_INT) !== false ? null : "$label must be a whole number.",
           'boolean' => null,
           'date' => self::isDate($v, 'Y-m-d') ? null : "$label must be a valid date.",
@@ -52,7 +53,7 @@ final class Validator {
     if ($err) { throw new ValidationException($err); }
     return $out; }
 
-  private static function isDate(string $v, string $f): bool { $d = \DateTime::createFromFormat($f, $v); return $d && $d->format($f) === $v; }
+  public static function isDate(string $v, string $f = 'Y-m-d'): bool { $d = \DateTime::createFromFormat($f, $v); return $d && $d->format($f) === $v; }
   private static function exists(string $arg, mixed $v): bool { [$t, $c] = explode(',', $arg) + [1 => 'id']; return (bool) DB::value('SELECT 1 FROM '.DB::id($t).' WHERE '.DB::id($c).'=? LIMIT 1', [$v]); }
   private static function unique(string $arg, mixed $v): bool {
     $p = explode(',', $arg);

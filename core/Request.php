@@ -5,7 +5,9 @@ final class Request {
   private static ?Request $current = null;
   private function __construct(private array $get, private array $post, private array $files, private array $server) {}
 
-  public static function capture(): self { return self::$current = new self($_GET, $_POST, $_FILES, $_SERVER); }
+  public static function capture(): self { return self::$current = new self(self::clean($_GET), self::clean($_POST), $_FILES, $_SERVER); }
+  /** Broken UTF-8 (cut-off emoji, text pasted in another encoding) is replaced: strict MySQL refuses the whole row otherwise. */
+  private static function clean(array $a): array { array_walk_recursive($a, static function (&$v): void { if (is_string($v) && !mb_check_encoding($v, 'UTF-8')) { $v = mb_scrub($v, 'UTF-8'); } }); return $a; }
   public static function current(): self { return self::$current ??= self::capture(); }
 
   public function method(): string { return strtoupper($this->server['REQUEST_METHOD'] ?? 'GET'); }

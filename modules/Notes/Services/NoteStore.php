@@ -180,6 +180,7 @@ final class NoteStore {
     $message = mb_substr(trim($message), 0, 300);
     $have = array_map('intval', DB::column('SELECT user_id FROM note_shares WHERE note_id=?', [$id]));
     DB::transaction(static function () use ($id, $ids, $have, $edit, $message, $now, &$added): void {
+      $added = [];
       foreach ($ids as $x) {
         if (in_array($x, $have, true)) { DB::update('note_shares', ['can_edit' => (int) $edit], 'note_id=? AND user_id=?', [$id, $x]); continue; }
         DB::insert('note_shares', ['note_id' => $id, 'user_id' => $x, 'can_edit' => (int) $edit, 'message' => $message, 'created_at' => $now]); $added[] = $x; } });

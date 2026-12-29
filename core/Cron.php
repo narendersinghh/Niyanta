@@ -23,6 +23,8 @@ final class Cron {
     foreach (self::jobs() as $name => $j) {
       if ($only && $only !== $name) { continue; }
       if (!$force && !self::due($j, isset($last[$name]) ? strtotime($last[$name]) : 0, $now)) { continue; }
+      /* noted before it starts: a daily job the server kills (time or memory limit) waits for its next day instead of starting again every minute */
+      if (!isset($j['every'])) { DB::query("INSERT INTO cron_jobs (name, last_run_at, last_status, last_output) VALUES (?,?,'running','') ON DUPLICATE KEY UPDATE last_run_at=VALUES(last_run_at), last_status='running', last_output=''", [$name, date('Y-m-d H:i:s', $now)]); }
       $t = microtime(true);
       try { $out = (string) (is_callable($j['run']) ? call_user_func($j['run']) : ''); $status = 'success'; }
       catch (\Throwable $e) { $out = $e->getMessage(); $status = 'failed'; error_log("Cron $name failed: ".$e); ErrorLog::record('server', 'cron', "Scheduled job $name failed: ".$e->getMessage(), $e->getFile(), $e->getLine(), ['job' => $name, 'trace' => mb_substr($e->getTraceAsString(), 0, 6000)]); }

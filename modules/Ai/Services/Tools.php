@@ -256,7 +256,7 @@ final class Tools {
     $self = self::self($u, $p);
     if (!($self ? Scope::can('attendance.track', $u) : (Scope::can('attendance.timesheets.approve', $u) || Scope::can('attendance.view_all', $u)) && self::inTeam($u, (int) $p['id']))) { return self::deny('you cannot view the timesheet of '.$p['name']); }
     $wk = self::str($a, 'week', 20);
-    $day = in_array($wk, ['this_week', 'last_week'], true) ? self::period($wk, null, 'this_week')[0] : (preg_match('/^\d{4}-\d{2}-\d{2}$/', $wk) ? $wk : date('Y-m-d'));
+    $day = in_array($wk, ['this_week', 'last_week'], true) ? self::period($wk, null, 'this_week')[0] : (\Core\Validator::isDate($wk) ? $wk : date('Y-m-d'));
     $ws = date('Y-m-d', strtotime('-'.(date('N', strtotime($day)) - 1).' days', strtotime($day)));
     $we = date('Y-m-d', strtotime($ws.' +6 days'));
     $rows = DB::all('SELECT COALESCE(pr.name, \'No project\') AS project, t.title AS task, DATE(te.started_at) AS d, SUM(te.duration_seconds) AS secs, MAX(te.billable) AS bill FROM time_entries te LEFT JOIN projects pr ON pr.id=te.project_id LEFT JOIN tasks t ON t.id=te.task_id WHERE te.user_id=? AND te.started_at>=? AND te.started_at<? GROUP BY pr.name, t.title, d ORDER BY pr.name, t.title', [$p['id'], $ws.' 00:00:00', date('Y-m-d', strtotime($we.' +1 day')).' 00:00:00']);
@@ -304,7 +304,7 @@ final class Tools {
 
   private static function t_team_on_leave(array $u, array $a): array {
     $d = self::str($a, 'date', 20);
-    $date = $d === 'tomorrow' ? date('Y-m-d', strtotime('+1 day')) : (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : date('Y-m-d'));
+    $date = $d === 'tomorrow' ? date('Y-m-d', strtotime('+1 day')) : (\Core\Validator::isDate($d) ? $d : date('Y-m-d'));
     if (!class_exists('Modules\\Hr\\Services\\LeaveService')) { return ['error' => 'Leave is not available.']; }
     $rows = \Modules\Hr\Services\LeaveService::onLeaveOn($date, 100);
     $hr = People::isHr($u) || Scope::can('hr.leave.manage', $u);
@@ -461,7 +461,7 @@ final class Tools {
   /** Team attendance board of a day, scoped exactly like /attendance/team (Team::where). */
   private static function t_team_attendance(array $u, array $a): array {
     $d = self::str($a, 'date', 20);
-    $date = match ($d) { 'yesterday' => date('Y-m-d', strtotime('-1 day')), '', 'today' => date('Y-m-d'), default => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && strtotime($d) ? $d : date('Y-m-d') };
+    $date = match ($d) { 'yesterday' => date('Y-m-d', strtotime('-1 day')), '', 'today' => date('Y-m-d'), default => \Core\Validator::isDate($d) ? $d : date('Y-m-d') };
     $date = min($date, date('Y-m-d'));
     [$w, $p] = \Modules\Attendance\Services\Team::where($u, 'u.id');
     $rows = DB::all("SELECT u.id, u.name, u.designation, a.clock_in, a.clock_out, a.worked_seconds, a.status FROM users u LEFT JOIN attendance a ON a.user_id=u.id AND a.work_date=? WHERE u.status='active' AND u.id<>? AND $w ORDER BY u.name LIMIT 300", [$date, (int) $u['id'], ...$p]);

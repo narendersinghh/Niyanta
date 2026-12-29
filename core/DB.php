@@ -34,10 +34,10 @@ final class DB {
   public static function syncTimezone(): void { if (self::$pdo) { self::$pdo->exec("SET time_zone='".(new \DateTime())->format('P')."'"); } }
 
   public static function query(string $sql, array $p = []): \PDOStatement {
-    self::$queries++; $t = microtime(true);
-    $st = self::pdo()->prepare($sql);
+    self::$queries++; $t = microtime(true); $pdo = self::pdo();
+    $st = $pdo->prepare($sql);
     foreach (array_values($p) as $i => $v) { $st->bindValue($i + 1, is_bool($v) ? (int) $v : $v, is_int($v) || is_bool($v) ? PDO::PARAM_INT : ($v === null ? PDO::PARAM_NULL : PDO::PARAM_STR)); }
-    $st->execute();
+    for ($try = 0; ; $try++) { try { $st->execute(); break; } catch (\PDOException $e) { if ($try >= 2 || $pdo->inTransaction() || !self::deadlock($e)) { throw $e; } usleep(random_int(10000, 60000)); } }
     self::$time += microtime(true) - $t;
     return $st; }
 
@@ -82,12 +82,20 @@ final class DB {
 
   public static function delete(string $table, string $where, array $p = []): int { return self::query('DELETE FROM '.self::id($table).' WHERE '.$where, $p)->rowCount(); }
 
+  /** $fn in one transaction (joins an open one). After a deadlock it runs again, so $fn must not keep results of an undone try in by-reference variables. */
   public static function transaction(callable $fn): mixed {
     $pdo = self::pdo();
     if ($pdo->inTransaction()) { return $fn(); }
-    $pdo->beginTransaction();
-    try { $r = $fn(); $pdo->commit(); return $r; }
-    catch (\Throwable $e) { $pdo->rollBack(); throw $e; } }
+    for ($try = 0; ; $try++) {
+      $pdo->beginTransaction();
+      try { $r = $fn(); $pdo->commit(); return $r; }
+      catch (\Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); } /* else already ended by the server (lost connection, DDL): keep the real error */
+        if ($try >= 2 || !self::deadlock($e)) { throw $e; }
+        usleep(random_int(10000, 60000)); } } }
+
+  /** Two requests waited for each other's rows and the server undid this one: safe to run again. */
+  private static function deadlock(\Throwable $e): bool { return $e instanceof \PDOException && (int) ($e->errorInfo[1] ?? 0) === 1213; }
 
   /** Server-side pagination. Returns items, total, page, pages, per. */
   public static function paginate(string $sql, array $p = [], int $per = 20, ?int $page = null): array {
