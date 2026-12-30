@@ -35,13 +35,13 @@ final class ClientPortalController extends Controller {
   private function closed(): Response { return $this->note(404, 'This page is not available', 'The link may be old or switched off. Please ask your contact at '.company_name().' for a new one.'); }
 
   /** The page itself; $errors: shown again after a form without JavaScript was refused, with the text kept. */
-  private function page(#[\SensitiveParameter] string $secret, array $c, array $errors = []): Response {
+  private function page(#[\SensitiveParameter] string $secret, array $c, array $errors = [], bool $keep = true): Response {
     $id = (int) $c['id']; $r = $this->request; $projects = Portal::projects($id); $folders = Portal::folders($id);
     $folder = $r->int('folder_id') ?: $r->int('folder'); $f = $folder ? (array_column($folders, null, 'id')[$folder] ?? null) : null;
     $project = $f && isset($projects[$f['project_id']]) ? (int) $f['project_id'] : ($r->has('project_id') ? $r->int('project_id') : (count($projects) === 1 ? (int) array_key_first($projects) : null));
     $all = $r->query('all') === '1'; $requests = Portal::requests($id, $all ? 300 : 11);
     return new Response(View::render('crm::portal/page', ['title' => 'Hello, '.$c['name'], 'c' => $c, 'base' => '/c/'.$secret, 'projects' => $projects, 'folders' => $folders, 'project' => $project, 'folder' => $f && !$f['is_inbox'] ? (int) $f['id'] : 0,
-      'requests' => $all ? $requests : array_slice($requests, 0, 10), 'more' => !$all && count($requests) > 10, 'text' => mb_substr($r->str('text'), 0, Portal::TEXT), 'errors' => $errors, 'sent' => $r->query('sent') === '1', 'max' => Storage::mediaMax(), 'scripts' => ['js/files.js', 'js/portal.js']], 'crm::portal/layout'), $errors ? 422 : 200); }
+      'requests' => $all ? $requests : array_slice($requests, 0, 10), 'more' => !$all && count($requests) > 10, 'text' => $keep ? mb_substr($r->str('text'), 0, Portal::TEXT) : '', 'errors' => $errors, 'sent' => $r->query('sent') === '1', 'max' => Storage::mediaMax(), 'scripts' => ['js/files.js', 'js/portal.js']], 'crm::portal/layout'), $errors ? 422 : 200); }
 
   public function show(#[\SensitiveParameter] string $secret): Response { return $this->guard($secret, 'page', fn (array $c) => $this->page($secret, $c)); }
 
@@ -68,9 +68,10 @@ final class ClientPortalController extends Controller {
       $id = Portal::create($c, $text, $r->int('project_id'), $r->int('folder_id'), (bool) $files);
       if ($once !== '') { RateLimiter::hit('portal-once:'.$c['id'].':'.$once, 1, 3600); }
       $bad = []; $ok = 0;
-      foreach ($files as $f) { try { Portal::addFile($c, $id, $f); $ok++; } catch (ValidationException $e) { $bad[] = str_limit($f['name'], 60).': '.implode(' ', $e->errors); } }
-      if ($ok || trim($text) !== '') { Portal::send($c, $id); }
-      if ($bad) { throw new ValidationException(['file' => ($ok || trim($text) !== '' ? 'Your request was sent, but not everything arrived. ' : '').implode(' ', $bad)]); }
+      foreach ($files as $f) { try { Portal::addFile($c, $id, $f); $ok++; } catch (ValidationException $e) { $bad['f'.count($bad)] = str_limit($f['name'], 60).': '.preg_replace('/ Allowed: .*/', '', implode(' ', $e->errors)); } }
+      $sent = $ok || trim($text) !== '';
+      if ($sent) { Portal::send($c, $id); }
+      if ($bad) { return $this->page($secret, $c, ($sent ? ['file' => 'Your request was sent, but these files did not arrive:'] : []) + $bad, !$sent); }
       return Response::redirect(url('/c/'.$secret).'?sent=1', 303); }); }
 
   /* With JavaScript: start the request, send the files one after the other, then hand it over. */

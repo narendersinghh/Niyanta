@@ -26,16 +26,21 @@ final class ClientRequests {
     [$w, $p] = self::scope($u);
     return $id > 0 ? DB::first('SELECT r.*, c.name AS client, c.company, c.status AS client_status, p.id AS pid, p.name AS project, p.client_id AS project_client, '.self::STATE.' AS state'.self::FROM." WHERE r.id=? AND $w", [$id, ...$p]) : null; }
 
-  /** One page of requests with their files. $f: state, client, project. */
+  /** One page of requests with their files. $f: state, client, project; recent: open ones first and, of the others, only the last two weeks (cards on client and project pages). */
   public static function page(array $u, array $f, int $per = 20): array {
     [$w, $p] = self::scope($u);
     [$fw, $fp] = self::filter($f);
-    $st = isset(self::STATES[$f['state'] ?? '']) ? ' AND '.self::STATE."='".$f['state']."'" : '';
-    $page = DB::paginate('SELECT r.id, r.client_id, r.project_id, r.body, r.task_id, r.decline_note, r.decided_at, r.sent_at, c.name AS client, c.company, c.logo, p.name AS project, t.title AS task, t.status AS task_status, d.name AS decided, '.self::STATE.' AS state'.self::FROM." LEFT JOIN users d ON d.id=r.decided_by WHERE $w$fw$st ORDER BY r.sent_at DESC, r.id DESC", [...$p, ...$fp], $per);
+    $st = isset(self::STATES[$f['state'] ?? '']) ? ' AND '.self::STATE."='".$f['state']."'" : (empty($f['recent']) ? '' : " AND (r.sent_at>'".date('Y-m-d H:i:s', time() - 14 * 86400)."' OR ".self::STATE." IN ('new','accepted'))");
+    $page = DB::paginate('SELECT r.id, r.client_id, r.project_id, r.body, r.task_id, r.decline_note, r.decided_at, r.sent_at, c.name AS client, c.company, c.logo, p.name AS project, t.title AS task, t.status AS task_status, d.name AS decided, '.self::STATE.' AS state'.self::FROM." LEFT JOIN users d ON d.id=r.decided_by WHERE $w$fw$st ORDER BY ".(empty($f['recent']) ? '' : 'FIELD('.self::STATE.",'accepted','new') DESC, ").'r.sent_at DESC, r.id DESC', [...$p, ...$fp], $per);
     $files = self::files(array_column($page['items'], 'id'));
     foreach ($page['items'] as &$r) { $r['files'] = $files[$r['id']] ?? []; }
     unset($r);
     return $page; }
+
+  /** Requests for AI apps, without files: [total, rows]. */
+  public static function slice(array $u, string $state, int $limit, int $offset): array {
+    [$w, $p] = self::scope($u); $st = isset(self::STATES[$state]) ? ' AND '.self::STATE."='".$state."'" : '';
+    return [(int) DB::value('SELECT COUNT(*)'.self::FROM." WHERE $w$st", $p), DB::all('SELECT r.id, r.body, r.task_id, r.sent_at, c.name AS client, p.name AS project, t.title AS task, (SELECT COUNT(*) FROM client_request_files x WHERE x.request_id=r.id) AS files, '.self::STATE.' AS state'.self::FROM." WHERE $w$st ORDER BY r.sent_at DESC, r.id DESC LIMIT $limit OFFSET $offset", $p)]; }
 
   private static function filter(array $f): array {
     $w = ''; $p = [];
@@ -45,13 +50,27 @@ final class ClientRequests {
   /** Requests per state for the tabs. */
   public static function counts(array $u, array $f = []): array {
     [$w, $p] = self::scope($u); [$fw, $fp] = self::filter($f);
-    return array_map('intval', DB::pairs('SELECT '.self::STATE.' AS state, COUNT(*)'.self::FROM." WHERE $w$fw GROUP BY state", [...$p, ...$fp])) + array_fill_keys(array_keys(self::STATES), 0); }
+    return array_map('intval', DB::pairs('SELECT '.self::STATE.' AS rq_state, COUNT(*)'.self::FROM." WHERE $w$fw GROUP BY rq_state", [...$p, ...$fp])) + array_fill_keys(array_keys(self::STATES), 0); }
 
   /** New requests this person sees (menu badge, dashboard). */
   public static function waiting(array $u): int {
     if (!ClientLink::on()) { return 0; }
     [$w, $p] = self::scope($u);
     return $w === '1=0' ? 0 : (int) DB::value('SELECT COUNT(*) FROM client_requests r LEFT JOIN tasks t ON t.id=r.task_id'." WHERE r.status IN ('new','accepted') AND ".self::STATE."='new' AND $w", $p); }
+
+  /** All new requests with the managers of their clients, to count for many people without a query each (openFor). */
+  public static function allOpen(): array {
+    if (!ClientLink::on()) { return []; }
+    $rows = DB::all('SELECT r.id, r.client_id, r.project_id FROM client_requests r LEFT JOIN tasks t ON t.id=r.task_id'." WHERE r.status IN ('new','accepted') AND r.sent_at IS NOT NULL AND ".self::STATE."='new'"); $m = [];
+    $ids = array_values(array_unique(array_column($rows, 'client_id')));
+    foreach ($ids ? DB::all('SELECT client_id, user_id FROM client_managers WHERE client_id IN '.DB::in($ids), $ids) : [] as $x) { $m[(int) $x['client_id']][(int) $x['user_id']] = true; }
+    return array_map(static fn ($r) => ['project' => (int) $r['project_id'], 'managers' => $m[(int) $r['client_id']] ?? []], $rows); }
+
+  /** How many of allOpen() this person sees (the rule of scope()). $projects: null = all projects, else [id => true]. */
+  public static function openFor(array $u, array $open, ?array $projects): int {
+    if (!$open) { return 0; }
+    $crm = feature_on('clients') && Gate::allows('crm.clients.view', $u); $all = $crm && ClientAccess::unrestricted($u); $tasks = feature_on('projects') && Gate::allows('projects.tasks.manage', $u);
+    return count(array_filter($open, static fn ($r) => $all || ($crm && isset($r['managers'][(int) $u['id']])) || ($tasks && $r['project'] && ($projects === null || isset($projects[$r['project']]))))); }
 
   /** Files of requests: [request id => rows]. */
   public static function files(array $ids): array {
@@ -129,4 +148,4 @@ final class ClientRequests {
     $r = DB::first('SELECT r.id, r.client_id, r.project_id, r.body, c.name AS client, p.name AS project, (SELECT COUNT(*) FROM client_request_files x WHERE x.request_id=r.id) AS files FROM client_requests r JOIN clients c ON c.id=r.client_id LEFT JOIN projects p ON p.id=r.project_id WHERE r.id=?', [$id]);
     if (!$r) { return; }
     $body = implode(' · ', array_filter([$r['body'] ? '“'.str_limit(preg_replace('/\s+/u', ' ', $r['body']), 120).'”' : '', $r['files'] ? plural((int) $r['files'], 'file') : '', (string) $r['project']]));
-    foreach (self::recipients($r) as $uid) { Notify::user($uid, $r['client'].' sent a request', $body, '/client-requests#r'.$id, false, 'message'); } } }
+    foreach (self::recipients($r) as $uid) { Notify::user($uid, $r['client'].' sent a request', $body, '/client-requests?r='.$id.'#r'.$id, false, 'message'); } } }

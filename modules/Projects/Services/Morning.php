@@ -1,6 +1,7 @@
 <?php
 namespace Modules\Projects\Services;
 use Core\{DB, Gate, Modules, Notify, Settings, View, WorkWeek};
+use Modules\Crm\Services\ClientRequests;
 use Modules\Hr\Services\LeaveService;
 
 /**
@@ -78,7 +79,7 @@ final class Morning {
     $all = (bool) array_filter($V, static fn ($v) => $v['all']); $see = []; $who = [];
     foreach ($V as $v) { $see += $v['see']; $who += $v['people'] + $v['team']; }
     $pids = $all ? array_keys($b['projects']) : array_keys($see); $open = array_values(array_filter($pids, static fn ($p) => !empty($b['projects'][$p]['active'])));
-    $f = ['done' => [], 'open' => [], 'waits' => [], 'idle' => [], 'todos' => [], 'milestones' => [], 'reports' => [], 'time' => [], 'leave' => []];
+    $f = ['done' => [], 'open' => [], 'waits' => [], 'idle' => [], 'todos' => [], 'milestones' => [], 'reports' => [], 'time' => [], 'leave' => [], 'requests' => $cur && Modules::enabled('crm') ? ClientRequests::allOpen() : []];
     if ($pids) { $f['done'] = DB::all("SELECT id, title, project_id, assignee_id, completed_at FROM tasks WHERE status='done' AND completed_at>=? AND completed_at<? AND project_id IN ".DB::in($pids).' ORDER BY completed_at, id', [$from, $to, ...$pids]); }
     if ($cur && $open) {
       $f['open'] = DB::all("SELECT t.id, t.title, t.status, t.due_date, t.project_id, t.assignee_id, t.updated_at FROM tasks t WHERE t.project_id IN ".DB::in($open)." AND t.status IN ('todo','in_progress','review') AND (t.due_date<=? OR t.status<>'todo' OR EXISTS (SELECT 1 FROM task_dependencies td JOIN tasks d ON d.id=td.depends_on_id WHERE td.task_id=t.id AND d.status<>'done' AND d.due_date<?)) ORDER BY t.due_date IS NULL, t.due_date, t.id", [...$open, $today, $today]);
@@ -146,10 +147,12 @@ final class Morning {
       $r['blockers'][] = ['kind' => 'blocker', 'title' => str_limit(trim((string) preg_replace('/\s+/u', ' ', (string) $w['blockers'])), 200), 'url' => '/work-reports/'.$w['id'], 'uid' => (int) $u['id'], 'who' => $u['name'], 'avatar' => $u['avatar'], 'gone' => false, 'pid' => 0, 'project' => '', 'note' => 'From the '.$w['type'].' report', 'id' => 0, 'edit' => false]; }
     $r['stuck'] = [...$r['blockers'], ...$r['stuck']];
     $r['n'] = ['done' => count($r['done']), 'late' => count($r['late']) + count($r['projects']), 'stuck' => count($r['stuck']), 'today' => count($r['today'])];
-    return $r + ['sent' => $sent, 'weekly' => array_diff_key($weekly, $dailies), 'extra' => self::extra($v)]; }
+    return $r + ['sent' => $sent, 'weekly' => array_diff_key($weekly, $dailies), 'extra' => self::extra($v, $f)]; }
 
-  /** More lines at the top of the page, e.g. new client requests: list of [icon, text, url]. Called for each manager in the cron too, so load shared data once. */
-  private static function extra(array $viewer): array { return []; }
+  /** More lines at the top of the page, e.g. new client requests: list of [icon, text, url]. Called for each manager in the cron too, so shared data comes from load(). */
+  private static function extra(array $v, array $f): array {
+    $n = ClientRequests::openFor($v['user'], $f['requests'], $v['all'] ? null : $v['see']);
+    return $n ? [['message', plural($n, 'new client request'), '/client-requests']] : []; }
 
   /** One row per person: hours and projects of the day, tasks finished, update sent (whoever writes only weekly reports misses none), away. */
   private static function people(array $v, array $b, array $f, array $d, array $r): array {

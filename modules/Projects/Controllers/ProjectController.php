@@ -187,7 +187,7 @@ final class ProjectController extends Controller {
     $estTasks = (float) DB::value('SELECT IFNULL(SUM(estimated_hours),0) FROM tasks WHERE project_id=? AND parent_id IS NULL', [$id]);
     $upcoming = DB::all("SELECT t.id, t.title, t.due_date, t.status, t.priority, u.name AS assignee, u.avatar FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id WHERE t.project_id=? AND t.status<>'done' AND t.due_date IS NOT NULL ORDER BY t.due_date LIMIT 6", [$id]);
     $brief = DB::first('SELECT b.body_html, b.updated_at, u.name AS updated_name FROM project_briefs b LEFT JOIN users u ON u.id=b.updated_by WHERE b.project_id=?', [$id]);
-    $rq = feature_on('client_links') && class_exists(\Modules\Crm\Services\ClientRequests::class) ? \Modules\Crm\Services\ClientRequests::page($this->user(), ['project' => $id], 3) : null;
+    $rq = feature_on('client_links') && class_exists(\Modules\Crm\Services\ClientRequests::class) ? \Modules\Crm\Services\ClientRequests::page($this->user(), ['project' => $id, 'recent' => true], 3) : null;
     return ['requests' => $rq, 'brief' => $brief, 'milestones' => $this->milestones($id), 'sec' => $sec, 'load' => $load, 'estTasks' => $estTasks, 'upcoming' => $upcoming]; }
 
   private function board(int $id): array {

@@ -4,7 +4,7 @@ const fd=o=>{const x=new FormData();Object.entries(o).forEach(([k,v])=>x.append(
 const lost=()=>U.items.filter(i=>i.st==="bad"&&i.again),dead=()=>U.items.filter(i=>i.st==="bad"&&!i.again),ok=()=>U.items.some(i=>i.st==="ok");
 const label=()=>{t.textContent=lost().length?"Try again":skip&&dead().length?"Send without them":"Send"};
 const folders=()=>{if(!d)return;const w=f.querySelector("[data-folder-field]");let n=0;d.querySelectorAll("optgroup").forEach(g=>{const on=!!p&&g.dataset.project===p.value;g.hidden=g.disabled=!on;if(on)n++});w.hidden=!n;const o=d.selectedOptions[0];if(!o||o.parentNode.disabled)d.value="0"};
-if(p)p.addEventListener("change",folders);folders();U.onchange=()=>{if(!dead().length)skip=false;if(!b.disabled){label();if(!U.items.some(i=>i.st==="bad"))say("")}};
+if(p)p.addEventListener("change",folders);folders();U.onchange=()=>{if(!dead().length)skip=false;if(!b.disabled){label();if(!U.items.some(i=>i.st==="bad"))say("")}};f.elements.text.addEventListener("input",()=>{if(!U.items.some(i=>i.st==="bad"))say("")});
 /* what stops the request from going out now, or "" */
 const stop=()=>{const l=lost().length,x=dead().length;if(l)return(l===1?"One file did not arrive.":l+" files did not arrive.")+" Try again, or remove "+(l===1?"it.":"them.");
 if(!text()&&!U.wait().length&&!ok())return x?"These files cannot be sent. Remove them or choose others.":"Write what you need or add a file.";

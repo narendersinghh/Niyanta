@@ -22,7 +22,8 @@ final class ClientRequestController extends CrmController {
   public function index(): Response {
     $u = $this->user(); $r = $this->request;
     $f = ['client' => $r->int('client'), 'project' => $r->int('project')];
-    $f['state'] = isset(CR::STATES[$s = $r->str('state')]) ? $s : 'new';
+    $one = ($x = $r->int('r')) ? CR::find($u, $x) : null; /* from a notification: the tab the request is in now */
+    $f['state'] = isset(CR::STATES[$s = $r->str('state')]) ? $s : ($one['state'] ?? 'new');
     $page = CR::page($u, $f);
     $make = ($id = $r->int('make')) ? CR::find($u, $id) : null; $mk = null;
     if ($make && $make['state'] === 'new') {

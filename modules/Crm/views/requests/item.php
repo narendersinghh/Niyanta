@@ -1,13 +1,13 @@
 <?php
 use Modules\Crm\Services\{ClientAccess, ClientRequests as CR};
-/* One client request for the team ($r from ClientRequests::page(), $who: show the client). */
-$who ??= true; $me = user(); $tone = ['new' => 'sky', 'accepted' => 'peach', 'done' => 'mint', 'declined' => 'gray'][$r['state']];
+/* One client request for the team ($r from ClientRequests::page(), $who: what the row is called by: 'client', 'project' or 'date'). */
+$who ??= 'client'; $me = user(); $tone = ['new' => 'sky', 'accepted' => 'peach', 'done' => 'mint', 'declined' => 'gray'][$r['state']];
 $id = (int) $r['id']; $open = $r['state'] === 'new'; $answer = $open && CR::canAnswer($me, $r); $task = $open && can('projects.tasks.manage');
 $client = ClientAccess::linked($me, (int) $r['client_id']) ? '<a href="'.e(url('/clients/'.$r['client_id'])).'">'.e($r['client']).'</a>' : e($r['client']);
 ?>
 <article class="rq" id="r<?= $id ?>">
-  <div class="rq-h"><?php if ($who): ?><?= avatar($r['client'], $r['logo'] ?? null) ?><?php endif ?>
-    <div class="grow"><b><?= $who ? $client : e($r['project'] ?? 'Something new') ?></b><div class="xs muted"><?= e(implode(' · ', array_filter([$who ? ($r['project'] ?? 'Something new') : '', fdatetime($r['sent_at'])]))) ?></div></div>
+  <div class="rq-h"><?php if ($who === 'client'): ?><?= avatar($r['client'], $r['logo'] ?? null) ?><?php endif ?>
+    <div class="grow"><b><?= $who === 'client' ? $client : e($who === 'date' ? fdatetime($r['sent_at']) : ($r['project'] ?? 'Something new')) ?></b><?php if ($who !== 'date'): ?><div class="xs muted"><?= e(($who === 'client' ? ($r['project'] ?? 'Something new').' · ' : '').fdatetime($r['sent_at'])) ?></div><?php endif ?></div>
     <span class="pill pill-<?= $tone ?>"><?= CR::STATES[$r['state']] ?></span></div>
   <?php if ((string) $r['body'] !== ''): ?><div class="rq-t"><?= nl2br(e($r['body'])) ?></div><?php endif ?>
   <?= $r['files'] ? partial('crm::requests/files', ['files' => $r['files']]) : '' ?>

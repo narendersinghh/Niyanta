@@ -13,7 +13,7 @@ final class FolderController extends Controller {
 
   private function folder(int $id, int $folder): array { return Folders::find($id, $folder) ?? $this->abort(404, 'Folder not found.'); }
 
-  private function back(int $id, ?int $folder = null): Response { return $this->redirect('/projects/'.$id.'?tab=files'.($folder ? '&folder='.$folder : '')); }
+  private function toTab(int $id, ?int $folder = null): Response { return $this->redirect('/projects/'.$id.'?tab=files'.($folder ? '&folder='.$folder : '')); }
 
   public function store(int $id): Response {
     $this->check($id, false);
@@ -21,7 +21,7 @@ final class FolderController extends Controller {
     $fid = Folders::create($id, $this->request->str('name'), $show, $this->uid());
     Audit::log('projects.folder.create', 'project', $id, ['folder_id' => $fid, 'client_visible' => $show]);
     $this->flash('Folder created.');
-    return $this->back($id, $fid); }
+    return $this->toTab($id, $fid); }
 
   public function save(int $id, int $folder_id): Response {
     $this->check($id);
@@ -30,7 +30,7 @@ final class FolderController extends Controller {
     Folders::save($f, $this->request->str('name'), $show);
     Audit::log('projects.folder.update', 'project', $id, ['folder_id' => $folder_id, 'client_visible' => ['before' => (bool) $f['client_visible'], 'after' => $show]]);
     $this->flash($show && !$f['client_visible'] ? 'The client can now see this folder.' : 'Folder saved.');
-    return $this->back($id, $folder_id); }
+    return $this->toTab($id, $folder_id); }
 
   public function destroy(int $id, int $folder_id): Response {
     $this->check($id);
@@ -38,7 +38,7 @@ final class FolderController extends Controller {
     $n = Folders::delete($f);
     Audit::log('projects.folder.delete', 'project', $id, ['folder_id' => $folder_id, 'name' => $f['name'], 'files_kept' => $n]);
     $this->flash('Folder deleted.'.($n ? ' '.plural($n, 'file').' moved to Files.' : ''));
-    return $this->back($id); }
+    return $this->toTab($id); }
 
   /** Selected files into another folder; people who do not manage the project move only what they uploaded. */
   public function move(int $id): Response {
@@ -47,4 +47,4 @@ final class FolderController extends Controller {
     $n = Folders::move($id, $this->request->arr('ids'), $to, $this->manager($id) ? null : $this->uid());
     if ($n) { Audit::log('projects.files.move', 'project', $id, ['folder_id' => $to ? (int) $to['id'] : null, 'files' => $n]); }
     $this->flash($n ? plural($n, 'file').' moved to '.($to ? '“'.$to['name'].'”' : 'Files').'.' : 'No file was moved. You can only move files you uploaded.', $n ? 'success' : 'error');
-    return $this->back($id, $to ? (int) $to['id'] : null); } }
+    return $this->toTab($id, $to ? (int) $to['id'] : null); } }

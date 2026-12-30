@@ -4,25 +4,24 @@ use Modules\Crm\Services\Portal;
 $pickFolders = array_filter($folders, static fn ($d) => !$d['is_inbox'] && isset($projects[$d['project_id']]));
 $groups = []; foreach ($pickFolders as $d) { $groups[$d['project_id']][] = $d; }
 $tones = ['new' => ['Received', 'sky'], 'accepted' => ['In progress', 'peach'], 'done' => ['Done', 'mint'], 'declined' => ['Declined', 'gray']];
-$err = static fn (string $k) => isset($errors[$k]) ? '<div class="field-error" role="alert">'.e($errors[$k]).'</div>' : '';
 $rows = array_filter($folders, static fn ($d) => $d['n'] > 0 || !$d['is_inbox']);
 ?>
 <div class="cp-hello"><h1>Hello, <?= e($c['name']) ?></h1><p class="muted">Send us requests, photos, videos and files here. No account needed.</p></div>
 <?php if ($sent): ?><div class="alert ok" id="sent" role="status"><?= icon('check-circle') ?><div><b>Thank you, we have it.</b> You can follow it below.</div></div><?php endif ?>
-<?php if ($errors): ?><div class="alert error" role="alert"><?= icon('alert') ?><div><?php foreach ($errors as $m): ?><div><?= e($m) ?></div><?php endforeach ?></div></div><?php endif ?>
+<?php if ($errors): ?><div class="alert error" role="alert"><?= icon('alert') ?><div><?php foreach (array_unique($errors) as $m): ?><div><?= e($m) ?></div><?php endforeach ?></div></div><?php endif ?>
 <section class="card" id="send">
   <h2>New request</h2>
   <form class="form" method="post" action="<?= e(url($base)) ?>" enctype="multipart/form-data" data-portal="<?= e(url($base)) ?>" data-max="<?= (int) $max ?>" data-ext="<?= e(implode(',', \Core\Storage::PROJECT)) ?>">
     <input type="hidden" name="once" value="<?= e(bin2hex(random_bytes(8))) ?>">
     <?php if ($projects): ?>
-    <div class="field"><label for="cp-p">Project</label><select id="cp-p" name="project_id" required><?php if ($project === null): ?><option value="">Choose…</option><?php endif ?><?php foreach ($projects as $k => $l): ?><option value="<?= (int) $k ?>"<?= selected($k, $project ?? '') ?>><?= e($l) ?></option><?php endforeach ?><option value="0"<?= $project === 0 ? ' selected' : '' ?>>Something new</option></select><?= $err('project_id') ?></div>
+    <div class="field"><label for="cp-p">Project</label><select id="cp-p" name="project_id" required><?php if ($project === null): ?><option value="">Choose…</option><?php endif ?><?php foreach ($projects as $k => $l): ?><option value="<?= (int) $k ?>"<?= selected($k, $project ?? '') ?>><?= e($l) ?></option><?php endforeach ?><option value="0"<?= $project === 0 ? ' selected' : '' ?>>Something new</option></select></div>
     <?php endif ?>
-    <div class="field"><label for="cp-t">What do you need?</label><textarea id="cp-t" name="text" rows="5" maxlength="<?= Portal::TEXT ?>" placeholder="Tell us in your own words"><?= e($text) ?></textarea><?= $err('text') ?></div>
+    <div class="field"><label for="cp-t">What do you need?</label><textarea id="cp-t" name="text" rows="5" maxlength="<?= Portal::TEXT ?>" placeholder="Tell us in your own words"><?= e($text) ?></textarea></div>
     <div class="field"><span class="cp-lbl">Photos, videos or files</span>
       <label class="dropzone"><?= icon('camera', 'lg') ?><span class="b">Add photos, videos or files</span><span class="xs muted">Several at once is fine · up to <?= e(size_text($max)) ?> each</span><input type="file" name="files[]" multiple></label>
-      <div class="up-list" data-up-list hidden></div><?= $err('file') ?></div>
+      <div class="up-list" data-up-list hidden></div></div>
     <?php if ($groups): ?>
-    <div class="field" data-folder-field><label for="cp-f">Put the files in <span class="muted">(optional)</span></label><select id="cp-f" name="folder_id"><option value="0">No special folder</option><?php foreach ($groups as $pid => $list): ?><optgroup label="<?= e($projects[$pid]) ?>" data-project="<?= (int) $pid ?>"><?php foreach ($list as $d): ?><option value="<?= (int) $d['id'] ?>"<?= selected($d['id'], $folder) ?>><?= e($d['name']) ?></option><?php endforeach ?></optgroup><?php endforeach ?></select><?= $err('folder_id') ?></div>
+    <div class="field" data-folder-field><label for="cp-f">Put the files in <span class="muted">(optional)</span></label><select id="cp-f" name="folder_id"><option value="0">No special folder</option><?php foreach ($groups as $pid => $list): ?><optgroup label="<?= e($projects[$pid]) ?>" data-project="<?= (int) $pid ?>"><?php foreach ($list as $d): ?><option value="<?= (int) $d['id'] ?>"<?= selected($d['id'], $folder) ?>><?= e($d['name']) ?></option><?php endforeach ?></optgroup><?php endforeach ?></select></div>
     <?php endif ?>
     <p class="field-error" data-portal-error role="alert" hidden></p>
     <button class="btn primary cp-send"><?= icon('send', 'sm') ?> <span>Send</span></button>

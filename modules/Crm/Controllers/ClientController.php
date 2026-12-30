@@ -119,7 +119,7 @@ final class ClientController extends CrmController {
     $data['docs'] = DB::all("SELECT f.id, f.original_name, f.mime, f.size, f.created_at, u.name AS uploader FROM files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.module='crm' AND f.entity_type='client' AND f.entity_id=? ORDER BY f.id DESC", [$id]);
     if (ClientLink::on()) {
       $data['styles'][] = 'css/files.css'; $data['scripts'][] = 'js/files.js';
-      $data['requests'] = ClientRequests::page($this->user(), ['client' => $id], 5);
+      $data['requests'] = ClientRequests::page($this->user(), ['client' => $id, 'recent' => true], 3);
       if ($this->can('crm.clients.manage')) { try { $data['link'] = ClientLink::get($id, $this->uid()); } catch (\RuntimeException) { $data['link'] = ['url' => null, 'enabled' => false, 'created_at' => null]; } } } /* no sodium on the server: the card says so */
     $data['sum'] = ['invoiced' => 0, 'paid' => 0, 'outstanding' => 0, 'overdue' => 0];
     $data['quotes'] = $data['invoices'] = $data['payments'] = [];
