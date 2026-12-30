@@ -51,7 +51,7 @@ final class WorkReportController extends Controller {
       'mine' => DB::pairs('SELECT status, COUNT(*) FROM work_reports WHERE user_id=? GROUP BY status', [$uid]),
       'week' => PS::on('time') ? PS::userSeconds($uid, $mon, date('Y-m-d')) : 0, 'submittedToday' => (bool) DB::value("SELECT 1 FROM work_reports WHERE user_id=? AND type='daily' AND period_start=?", [$uid, date('Y-m-d')])];
     $people = $tab === 'team' ? DB::pairs("SELECT DISTINCT a.id, a.name FROM work_reports w JOIN users a ON a.id=w.user_id WHERE $rw ORDER BY a.name", $rp) : [];
-    return $this->view('projects::reports/index', ['title' => 'Work reports', 'p' => $page, 'tab' => $tab, 'canApprove' => $canApprove, 'canSubmit' => $canSubmit, 'stats' => $stats, 'people' => $people, 'styles' => ['css/projects.css']]); }
+    return $this->view('projects::reports/index', ['title' => 'Work reports', 'p' => $page, 'tab' => $tab, 'canApprove' => $canApprove, 'canSubmit' => $canSubmit, 'summary' => $canApprove && \Modules\Projects\Services\Morning::allowed($this->user()), 'stats' => $stats, 'people' => $people, 'styles' => ['css/projects.css']]); }
 
   /** Visible, open projects for the report's project picker. */
   private function projectOptions(): array {

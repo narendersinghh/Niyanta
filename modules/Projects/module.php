@@ -1,6 +1,6 @@
 <?php
-use Modules\Projects\Controllers\{BriefController, ProjectController, ServiceController, TaskController, MilestoneController, ChangeRequestController, WorkReportController};
-use Modules\Projects\Services\{ProjectAccess, ProjectService, Widgets};
+use Modules\Projects\Controllers\{BriefController, ProjectController, ServiceController, TaskController, MilestoneController, ChangeRequestController, SummaryController, WorkReportController};
+use Modules\Projects\Services\{Morning, ProjectAccess, ProjectService, Widgets};
 
 return [
   'key' => 'projects', 'name' => 'Project & Work Management', 'icon' => 'folder', 'order' => 20, 'version' => '1.0.0',
@@ -26,6 +26,7 @@ return [
     $edit = ['projects.tasks.manage', 'projects.tasks.update_own'];
     $wr = ['projects.reports.submit', 'projects.reports.approve'];
     $r->get('/projects', [ProjectController::class, 'index'], $view);
+    $r->get(Morning::URL, [SummaryController::class, 'index'], $view);
     $r->get('/projects/create', [ProjectController::class, 'create'], 'projects.manage');
     $r->post('/projects', [ProjectController::class, 'store'], 'projects.manage');
     /* Services catalogue; projects per service × client need Client Management */
@@ -54,6 +55,7 @@ return [
     $r->get('/tasks', [TaskController::class, 'mine'], $view);
     $r->get('/tasks/{id}', [TaskController::class, 'show'], $view);
     $r->post('/tasks/{id}', [TaskController::class, 'update'], 'projects.tasks.manage');
+    $r->post('/tasks/{id}/plan', [TaskController::class, 'plan'], 'projects.tasks.manage');
     $r->post('/tasks/{id}/status', [TaskController::class, 'status'], $edit);
     $r->post('/tasks/{id}/move', [TaskController::class, 'move'], $edit);
     $r->post('/tasks/{id}/delete', [TaskController::class, 'destroy'], 'projects.tasks.manage');
@@ -79,11 +81,13 @@ return [
     ['zone' => 'kpis', 'order' => 30, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'activeProjects']],
     ['zone' => 'main', 'order' => 20, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'myTasks']],
     ['zone' => 'main', 'order' => 50, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Widgets::class, 'projectProgress']],
+    ['zone' => 'main', 'order' => 12, 'perm' => ['projects.view', 'projects.view_all'], 'feature' => 'projects', 'render' => [Morning::class, 'widget']],
     ['order' => 24, 'perm' => ['projects.reports.approve', 'projects.reports.submit'], 'feature' => 'work_reports', 'render' => [Widgets::class, 'workReports']],
   ],
   'search' => [ProjectService::class, 'search'],
   'cron' => [
     'deadline_reminders' => ['feature' => 'projects', 'daily' => '09:00', 'run' => [ProjectService::class, 'deadlineReminders']],
+    'morning_summary' => ['feature' => 'projects', 'daily' => Morning::time(), 'run' => [Morning::class, 'send']],
   ],
   'file_access' => [
     'project' => static fn (array $user, int $id, array $file, string $mode = 'view'): bool => ProjectAccess::canSee($user, $id) && ($mode !== 'delete' || ProjectAccess::canManageProject($user, $id) || (int) $file['uploaded_by'] === (int) $user['id']),

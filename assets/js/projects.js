@@ -51,3 +51,14 @@ if(more)more.addEventListener("click",()=>{const u=new URL(more.href);[["client_
 if(!sv)return;let last=gen();if(f.dataset.pjForm==="quick"&&last&&!nm.value)nm.value=last;warn();
 f.addEventListener("change",e=>{if(e.target!==sv&&e.target!==cl)return;warn();const g=gen(),v=nm.value.trim();if(!v||(last&&(v===last||v.startsWith(last+" ("))))nm.value=g;last=g;const o=opt(sv);if(e.target!==sv||!o||!o.value)return;if(ds&&!ds.value.trim()&&o.dataset.desc)ds.value=o.dataset.desc;const r=q('[name=color][value="'+o.dataset.color+'"]',f);if(r&&f.dataset.pjForm==="new")r.checked=true});
 d.addEventListener("click",e=>{const b=e.target.closest("[data-modal=pj-new][data-service]");if(b&&sv.value!==b.dataset.service){sv.value=b.dataset.service;sv.dispatchEvent(new Event("change",{bubbles:true}))}},true)})();
+/* morning summary: ask the person of a task, or change its date or person, without leaving the page (links to the task without JavaScript) */
+(()=>{"use strict";const d=document,N=window.Niyanta,q=(s,c=d)=>c.querySelector(s);if(!q("#mo-plan"))return;let row=null,req=0;
+const open=(id,a,url)=>{const m=q(id),f=q("form",m);row=a.closest("[data-mo-row]");f.reset();f.action=url;q("[data-mo-err]",m).hidden=true;q("[data-mo-task]",m).textContent=q(".mo-t a",row).textContent;m.showModal();return f};
+d.addEventListener("click",async e=>{const a=e.target.closest("[data-mo-ask],[data-mo-plan]");if(!a||e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefault();const x=a.dataset;
+if(x.moAsk){const f=open("#mo-ask",a,N.url("tasks/"+x.moAsk+"/comments"));q("[data-mo-title]").textContent=a.title;q("textarea",f).focus();return}
+const f=open("#mo-plan",a,N.url("tasks/"+x.moPlan+"/plan")),s=q("select",f),b=q(".btn.primary",f),me=++req;f.elements.due_date.value=x.due;s.innerHTML='<option value="">Nobody</option>';s.disabled=b.disabled=true;
+try{const j=await N.req("projects/"+x.project+"/task-form");if(me!==req)return;let has=x.uid==="0";j.team.forEach(([i,n])=>{const o=new Option(n,i,false,String(i)===x.uid);if(o.selected)has=true;s.add(o)});if(!has){const o=new Option(x.who||"Same person",x.uid,false,true);s.add(o)}s.disabled=b.disabled=false}
+catch(err){if(me===req){N.toast(err.message,"error");q("#mo-plan").close()}}});
+d.addEventListener("submit",async e=>{const f=e.target.closest("[data-mo-form]");if(!f)return;e.preventDefault();const b=q(".btn.primary",f),r=row;b.disabled=true;
+try{const j=await N.req(f.action,{body:new FormData(f)});f.closest("dialog").close();N.toast(j.message||"Saved");if(j.text){const p=q("[data-mo-pill]",r),t=q("[data-mo-plan]",r);q("[data-mo-meta]",r).textContent=j.text;q(".mo-note",r)?.remove();r.classList.add("is-changed");if(p&&!j.late){p.className="pill pill-mint";p.textContent="Changed"}t.dataset.due=f.elements.due_date.value;t.dataset.uid=f.elements.assignee_id.value||"0"}}
+catch(err){const m=q("[data-mo-err]",f);m.textContent=err.message;m.hidden=false}finally{b.disabled=false}})})();

@@ -49,6 +49,16 @@ final class TaskController extends Controller {
     $this->flash('Task updated.');
     return $this->redirect('/tasks/'.$id); }
 
+  /** Only the due date and the person, from the morning summary (JSON). */
+  public function plan(int $id): Response {
+    $t = $this->managed($id); $in = array_intersect_key($this->request->all(), ['due_date' => 1, 'assignee_id' => 1]);
+    if ($err = TW::update($t, $in + TW::input($t), $this->uid())) { return $this->fail($err, '/tasks/'.$id); }
+    $n = DB::first('SELECT t.due_date, u.name FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id WHERE t.id=?', [$id]);
+    $text = ($n['due_date'] ? 'Now due '.fdate($n['due_date'], 'D, d M') : 'No due date').' · '.($n['name'] ?? 'Nobody assigned');
+    if ($this->request->wantsJson()) { return $this->json(['ok' => true, 'message' => 'Task changed', 'text' => $text, 'late' => $n['due_date'] && $n['due_date'] < date('Y-m-d')]); }
+    $this->flash('Task changed.');
+    return $this->redirect(PS::returnPath($this->request, '/tasks/'.$id)); }
+
   public function status(int $id): Response {
     $t = $this->task($id);
     $parent = $t['parent_id'] ? DB::first('SELECT id, project_id, assignee_id FROM tasks WHERE id=?', [(int) $t['parent_id']]) : null;
@@ -91,6 +101,7 @@ final class TaskController extends Controller {
 
   public function comment(int $id): Response {
     TW::comment($this->editable($id), $this->request->str('body'), $this->user());
+    if ($this->request->wantsJson()) { return $this->json(['ok' => true, 'message' => 'Sent']); }
     $this->flash('Comment added.');
     return $this->redirect('/tasks/'.$id.'#comments'); }
 
