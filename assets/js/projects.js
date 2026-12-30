@@ -43,6 +43,14 @@ h.addEventListener("input",()=>{touched=true});
 const sync=async()=>{const type=($("[name=type]:checked",rf)||{}).value||"daily";if(dl)dl.textContent=type==="weekly"?"Week of":"Date";if(!date.value)return;
 try{const j=await N.req("work-reports/hours?type="+encodeURIComponent(type)+"&start="+encodeURIComponent(date.value));if(pl)pl.textContent=j.label;if(time&&hint)hint.textContent=j.hours?j.hours+"h logged in time entries for this period.":"No time entries logged for this period.";if(time&&!touched&&j.hours)h.value=j.hours}catch(err){}};
 rf.addEventListener("change",e=>{if(e.target.name==="type"||e.target===date)sync()});sync()}
+/* day update: Goraiya words the prepared text once the page is open. What the person typed is never replaced without a click, and one button goes back and forth between both texts */
+const du=$("[data-day]"),bar=du&&$("[data-du-ai]",du);
+if(bar){const F=["did","stuck","next"],say=$("[data-du-say]",bar),un=$("[data-du-undo]",bar),re=$("[data-du-again]",bar),now=()=>F.map(n=>du.elements[n].value),put=v=>F.forEach((n,i)=>{du.elements[n].value=v[i]});let typed=false,other=null,ai=false;
+const swap=()=>{const v=now();put(other);other=v;ai=!ai;show()},show=()=>{say.textContent=ai?"Goraiya worded this from your day.":"Goraiya has a text for you.";un.textContent=ai?"Undo":"Use Goraiya's text";un.classList.remove("hide")},
+ask=async again=>{typed=false;say.textContent="Goraiya is wording it for you…";un.classList.add("hide");re.classList.add("hide");bar.classList.add("busy");
+try{const j=await N.req("work-reports/day/text",{body:{date:du.elements.date.value,again:again?"1":""}});if(!j.ok)throw 0;other=F.map(n=>j[n]||"");ai=false;if(typed)show();else swap();re.lastChild.textContent=" Write again"}
+catch(err){if(again)say.textContent="Goraiya cannot do this right now. Your text stays as it is.";else bar.classList.add("hide")}finally{re.classList.remove("hide");bar.classList.remove("busy")}};
+du.addEventListener("input",e=>{if(F.includes(e.target.name))typed=true});un.addEventListener("click",swap);re.addEventListener("click",()=>ask(true));if(bar.dataset.plain){other=JSON.parse(bar.dataset.plain);ai=true;show()}if(du.dataset.day==="auto")ask(false)}
 })();
 /* New project (dialog and full form): the name follows "<Client> – <Service>" until edited by hand; in the full form an empty description and a new project's colour come from the service, the ready tasks of the chosen services are counted; the dialog warns when the pair already has an open project and hands its values to "More options"; [data-modal=pj-new][data-service] preselects a service */
 (()=>{"use strict";const d=document,f=d.querySelector("[data-pj-form]"),q=(s,c=d)=>c.querySelector(s);if(!f)return;const nm=q("#p-name",f),cl=q("#p-client",f),sv=q("#p-service",f),ds=q("#p-desc",f),dup=q("[data-pj-dup]",f),more=q("[data-pj-more]",f),pairs=new Set(JSON.parse(f.dataset.pairs||"[]")),opt=s=>s?s.selectedOptions?s.selectedOptions[0]:s:null,

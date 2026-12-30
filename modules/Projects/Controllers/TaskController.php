@@ -70,7 +70,7 @@ final class TaskController extends Controller {
   public function status(int $id): Response {
     $t = $this->task($id);
     $parent = $t['parent_id'] ? DB::first('SELECT id, project_id, assignee_id FROM tasks WHERE id=?', [(int) $t['parent_id']]) : null;
-    if (!PA::canEditTask($this->user(), $t) && !($parent && PA::canEditTask($this->user(), $parent))) { $this->abort(403, 'You can only update tasks assigned to you.'); }
+    if (!PA::canSetStatus($this->user(), $t, $parent)) { $this->abort(403, 'You can only update tasks assigned to you.'); }
     $status = $this->request->str('status');
     if (!isset(PS::TASK_STATUSES[$status])) { return $this->fail('Invalid status.'); }
     if ($err = TW::status($t, $status, $this->uid())) { return $this->fail($err, '/tasks/'.$id); }

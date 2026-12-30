@@ -1,8 +1,9 @@
 <?php
-$lines = static fn (?string $s) => array_values(array_filter(array_map(static fn ($l) => ltrim(trim($l), "-*• \t"), preg_split('/\r?\n/', (string) $s))));
+use Modules\Projects\Services\{DayUpdate, WorkReports};
+$lines = static fn (?string $s) => WorkReports::lines($s); $did = $r['accomplishments'] ? [] : $lines($r['summary']); /* a day update: one text, shown as a list */
 $period = fdate($r['period_start']).($r['period_end'] !== $r['period_start'] ? ' – '.fdate($r['period_end']) : '');
 $labels = ['submitted' => 'In review', 'approved' => 'Approved', 'rejected' => 'Needs changes'];
-$actions = $mine && $r['status'] !== 'approved' ? '<a class="btn primary" href="'.e(url('/work-reports/'.$r['id'].'/edit')).'">'.icon('edit', 'sm').' '.($r['status'] === 'rejected' ? 'Edit &amp; resubmit' : 'Edit report').'</a><details class="dd"><summary class="btn ghost more-btn" aria-label="More report actions" title="More">'.icon('more').'</summary><div class="dd-menu"><form method="post" action="'.e(url('/work-reports/'.$r['id'].'/delete')).'" data-confirm="Delete this report?">'.csrf_field().'<button class="danger-text">'.icon('trash', 'sm').' Delete report</button></form></div></details>' : '';
+$actions = $mine && $r['status'] !== 'approved' ? '<a class="btn primary" href="'.e(url(DayUpdate::editUrl($r))).'">'.icon('edit', 'sm').' '.($r['status'] === 'rejected' ? 'Edit &amp; resubmit' : 'Change it').'</a><details class="dd"><summary class="btn ghost more-btn" aria-label="More report actions" title="More">'.icon('more').'</summary><div class="dd-menu"><form method="post" action="'.e(url('/work-reports/'.$r['id'].'/delete')).'" data-confirm="Delete this report?">'.csrf_field().'<button class="danger-text">'.icon('trash', 'sm').' Delete report</button></form></div></details>' : '';
 $block = static function (string $title, string $ic, string $color, array $items, string $cls, string $itemIcon, string $none): string {
   $h = '<section class="card ac-'.$color.'"><div class="sec-head"><span class="sec-ic">'.icon($ic).'</span><h3>'.e($title).'</h3>'.($items ? '<span class="pill pill-gray ml-a">'.count($items).'</span>' : '').'</div>';
   if (!$items) { return $h.'<p class="small muted mb0">'.e($none).'</p></section>'; }
@@ -12,21 +13,24 @@ $block = static function (string $title, string $ic, string $color, array $items
 ?>
 <div class="pj">
 <?= partial('partials/page_head', ['title' => ucfirst($r['type']).' report', 'subtitle' => $period.($r['project_name'] && feature_on('projects') ? ' · '.$r['project_name'] : ''), 'crumbs' => [['Work'], ['Work reports', '/work-reports'.($mine ? '' : '?tab=team')], [$period]], 'actions' => $actions]) ?>
+<?php if ($notes): ?><div class="alert warn"><?= icon('alert', 'sm') ?><div><b>Your update was sent, but <?= count($notes) === 1 ? 'one task was not changed' : count($notes).' tasks were not changed' ?>:</b><?php foreach ($notes as [$nt, $nm]): ?><div><?= e($nt) ?>: <?= e($nm) ?></div><?php endforeach ?></div></div><?php endif ?>
 <div class="grid g-side">
   <div class="stack">
     <section class="card">
       <div class="flex between wrap mb"><div class="author"><?= avatar($r['author'], $r['author_avatar']) ?><div><b><?= e($r['author']) ?></b><div class="xs muted"><?= e($r['designation'] ?: 'Team member') ?> · submitted <?= e(ago($r['created_at'])) ?></div></div></div><?= badge($r['status'], $labels[$r['status']] ?? null) ?></div>
-      <h4>Summary</h4>
-      <div class="prose"><?= nl2br(e($r['summary'])) ?></div>
+      <?php if (count($did) > 1): ?><h4>What I did</h4>
+      <ul class="checklist"><?php foreach ($did as $l): ?><li><?= icon('check', 'sm') ?> <span><?= e($l) ?></span></li><?php endforeach ?></ul>
+      <?php else: ?><h4><?= $r['accomplishments'] ? 'Summary' : 'What I did' ?></h4>
+      <div class="prose"><?= nl2br(e($r['accomplishments'] ? $r['summary'] : ($did[0] ?? $r['summary']))) ?></div><?php endif ?>
     </section>
-    <?= $block('Accomplishments', 'check-circle', 'mint', $lines($r['accomplishments']), '', 'check', 'Nothing listed.') ?>
+    <?= $r['accomplishments'] ? $block('Accomplishments', 'check-circle', 'mint', $lines($r['accomplishments']), '', 'check', 'Nothing listed.') : '' ?>
     <div class="grid g2">
       <?= $block('Blockers', 'alert', 'peach', $lines($r['blockers']), 'warn', 'alert', 'No blockers, smooth sailing.') ?>
       <?= $block('Next steps', 'arrow-right', 'sky', $lines($r['next_steps']), 'next', 'chevron-right', 'Nothing planned yet.') ?>
     </div>
     <?php if ($tasks): ?>
-    <section class="card ac-lav"><div class="card-head"><div class="sec-head mb0"><span class="sec-ic"><?= icon('check-square') ?></span><h3>Tasks completed in this period</h3></div><span class="pill pill-mint"><?= count($tasks) ?></span></div>
-      <div class="urows"><?php foreach ($tasks as $t): ?><a class="urow" href="<?= e(url('/tasks/'.$t['id'])) ?>"><span class="dotc bg-mint"></span><div class="grow"><b><?= e($t['title']) ?></b><div class="meta"><?= e($t['project']) ?></div></div><?= icon('chevron-right', 'sm') ?></a><?php endforeach ?></div></section>
+    <section class="card ac-lav"><div class="card-head"><div class="sec-head mb0"><span class="sec-ic"><?= icon('check-square') ?></span><h3><?= $r['type'] === 'daily' ? 'Tasks of the day' : 'Tasks of the week' ?></h3></div><span class="pill pill-gray"><?= count($tasks) ?></span></div>
+      <div class="urows"><?php foreach ($tasks as $t): ?><a class="urow" href="<?= e(url('/tasks/'.$t['id'])) ?>"><div class="grow"><b><?= e($t['title']) ?></b><div class="meta"><?= e($t['project']) ?></div></div><?php if ($t['done']): ?><span class="pill pill-mint">Finished</span><?php endif ?><?php if ($t['seconds'] >= 60): ?><span class="small nowrap"><?= e(hours($t['seconds'])) ?></span><?php endif ?><?= icon('chevron-right', 'sm') ?></a><?php endforeach ?></div></section>
     <?php endif ?>
   </div>
   <aside class="stack">

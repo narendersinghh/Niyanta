@@ -47,9 +47,10 @@ final class Widgets {
       foreach ($projects as $r) { if ($all || (int) $r['manager_id'] === (int) $u['id']) { $name = (string) $r['name']; break; } } }
     return ['html' => View::partial('projects::widgets/progress', ['projects' => $projects, 'css' => self::css()]), 'order' => $late ? 28 : ($projects ? 50 : 86), 'attention' => attention($late, 'Project past its deadline', 'Projects past their deadline', '/projects?due=overdue', 'folder', $late ? ($late === 1 ? '' : 'Oldest: ').str_limit($name, 40) : '', true)]; }
 
-  /** Work reports to review, and own reports that were sent back. */
+  /** Work reports to review, own reports that were sent back, and day updates that were not sent yet. */
   public static function workReports(array $u): array {
-    [$w, $p] = \Modules\Projects\Controllers\WorkReportController::scope($u);
+    [$w, $p] = WorkReports::scope($u);
     $n = $w === '0=1' ? 0 : (int) DB::value("SELECT COUNT(*) FROM work_reports w JOIN users a ON a.id=w.user_id WHERE $w AND w.status='submitted'", $p);
     $back = \Core\Gate::allows('projects.reports.submit', $u) ? (int) DB::value("SELECT COUNT(*) FROM work_reports WHERE user_id=? AND status='rejected' AND period_end>=?", [(int) $u['id'], date('Y-m-d', strtotime('-31 days'))]) : 0;
-    return ['attention' => [...attention($back, 'Work report sent back to you', 'Work reports sent back to you', '/work-reports?status=rejected', 'refresh', 'Correct and submit again', true), ...attention($n, 'Work report to review', 'Work reports to review', '/work-reports?tab=team&status=submitted', 'clipboard')]]; } }
+    $open = DayUpdate::open($u); $late = array_filter($open, static fn ($d) => $d < date('Y-m-d'));
+    return ['attention' => [...attention(count($open), $open ? DayUpdate::label($open[0]).($late ? ' was not sent' : ' is ready') : '', 'Day updates to send', '/work-reports/day'.(count($open) === 1 && $late ? '?date='.$open[0] : ''), 'edit', 'Check it and send it'), ...attention($back, 'Work report sent back to you', 'Work reports sent back to you', '/work-reports?status=rejected', 'refresh', 'Correct and submit again', true), ...attention($n, 'Work report to review', 'Work reports to review', '/work-reports?tab=team&status=submitted', 'clipboard')]]; } }

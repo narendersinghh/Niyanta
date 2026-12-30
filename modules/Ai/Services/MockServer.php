@@ -51,7 +51,7 @@ final class MockServer {
 
   private static function written(string $q): string {
     preg_match_all('~<(title|request|text)-(\w+)>\n(.*?)\n</\1-\2>~s', $q, $m); $d = array_combine($m[1], $m[3]);
-    return !str_starts_with($q, 'Write the text') && isset($d['text']) ? $d['text'] : 'Hello everyone, '.lcfirst($d['request'] ?? '').(str_ends_with($d['request'] ?? '', '.') ? '' : '.').' Thank you!'; }
+    return isset($d['text']) && (!str_starts_with($q, 'Write the text') || str_contains($d['request'] ?? '', 'daily work report')) ? $d['text'] : 'Hello everyone, '.lcfirst($d['request'] ?? '').(str_ends_with($d['request'] ?? '', '.') ? '' : '.').' Thank you!'; }
 
   /** Meeting summary JSON built only from the transcript lines (decisions, "will" action items, requests, questions), merged for map-reduce. */
   private static function meetingSummary(string $q): string {

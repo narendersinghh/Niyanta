@@ -1,6 +1,6 @@
 <?php
-use Modules\Projects\Controllers\{BriefController, ProjectController, ServiceController, TaskController, MilestoneController, ChangeRequestController, SummaryController, WorkReportController};
-use Modules\Projects\Services\{Morning, ProjectAccess, ProjectService, Widgets};
+use Modules\Projects\Controllers\{BriefController, ProjectController, ServiceController, TaskController, MilestoneController, ChangeRequestController, SummaryController, WorkReportController, DayUpdateController};
+use Modules\Projects\Services\{DayUpdate, Morning, ProjectAccess, ProjectService, Widgets};
 
 return [
   'key' => 'projects', 'name' => 'Project & Work Management', 'icon' => 'folder', 'order' => 20, 'version' => '1.0.0',
@@ -73,6 +73,9 @@ return [
     $r->get('/work-reports', [WorkReportController::class, 'index'], $wr);
     $r->get('/work-reports/create', [WorkReportController::class, 'create'], 'projects.reports.submit');
     $r->get('/work-reports/hours', [WorkReportController::class, 'hours'], 'projects.reports.submit');
+    $r->get('/work-reports/day', [DayUpdateController::class, 'show'], 'projects.reports.submit');
+    $r->post('/work-reports/day', [DayUpdateController::class, 'send'], 'projects.reports.submit');
+    $r->post('/work-reports/day/text', [DayUpdateController::class, 'text'], ['perm' => 'projects.reports.submit', 'feature' => 'ai', 'throttle' => [30, 60]]);
     $r->post('/work-reports', [WorkReportController::class, 'store'], 'projects.reports.submit');
     $r->get('/work-reports/{id}', [WorkReportController::class, 'show'], $wr);
     $r->get('/work-reports/{id}/edit', [WorkReportController::class, 'edit'], 'projects.reports.submit');
@@ -93,6 +96,7 @@ return [
   'cron' => [
     'deadline_reminders' => ['feature' => 'projects', 'daily' => '09:00', 'run' => [ProjectService::class, 'deadlineReminders']],
     'morning_summary' => ['feature' => 'projects', 'daily' => Morning::time(), 'run' => [Morning::class, 'send']],
+    'day_update' => ['feature' => 'work_reports', 'daily' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $dt = substr((string) Core\Settings::get('work_reports.day_reminder_time', '18:30'), 0, 5)) ? $dt : '18:30', 'run' => [DayUpdate::class, 'remind']],
   ],
   'file_access' => [
     'project' => static fn (array $user, int $id, array $file, string $mode = 'view'): bool => ProjectAccess::canSee($user, $id) && ($mode !== 'delete' || ProjectAccess::canManageProject($user, $id) || (int) $file['uploaded_by'] === (int) $user['id']),

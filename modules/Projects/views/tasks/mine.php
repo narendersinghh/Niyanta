@@ -65,7 +65,7 @@ $wp = $doneWeek + $dueWeek ? (int) round($doneWeek / ($doneWeek + $dueWeek) * 10
       <div class="metric"><div class="flex between"><span class="muted"><?= (int) $doneWeek ?> done · <?= (int) $dueWeek ?> still due</span><b><?= $wp ?>%</b></div><div class="progress"><span style="width:<?= $wp ?>%"></span></div></div>
     </section>
     <?php if (PS::on('report_submit') && !$team): ?>
-    <section class="card side-cta ac-pink"><span class="sec-ic"><?= icon('clipboard') ?></span><div class="grow"><b>Wrapping up?</b><p class="xs muted mb0">Share today's progress in a quick work report.</p></div><a class="btn sm soft" href="<?= e(url('/work-reports/create')) ?>">Write</a></section>
+    <section class="card side-cta ac-pink"><span class="sec-ic"><?= icon('clipboard') ?></span><div class="grow"><b>Wrapping up?</b><p class="xs muted mb0">Today's update is prepared. Check it and send it.</p></div><a class="btn sm soft" href="<?= e(url('/work-reports/day')) ?>">Open</a></section>
     <?php endif ?>
     <section class="card">
       <h4>Tips</h4>

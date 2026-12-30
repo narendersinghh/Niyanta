@@ -42,6 +42,9 @@ final class ProjectAccess {
     if (Gate::allows('projects.tasks.manage', $user)) { return true; }
     return Gate::allows('projects.tasks.update_own', $user) && (int) ($task['assignee_id'] ?? 0) === (int) $user['id']; }
 
+  /** Status changes: also subtasks of a task the person may edit ($parent: its parent's row, null without one). */
+  public static function canSetStatus(array $user, array $task, ?array $parent): bool { return self::canEditTask($user, $task) || $parent && self::canEditTask($user, $parent); }
+
   public static function canManageTasks(array $user, int $projectId): bool { return Gate::allows('projects.tasks.manage', self::norm($user)) && self::canSee($user, $projectId); }
   public static function canManageProject(array $user, int $projectId): bool { return Gate::allows('projects.manage', self::norm($user)) && self::canSee($user, $projectId); }
 
