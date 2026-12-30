@@ -11,11 +11,11 @@ final class Router {
   public function post(string $p, callable|array $h, array|string $o = []): self { return $this->add('POST', $p, $h, $o); }
   public function any(string $p, callable|array $h, array|string $o = []): self { $this->add('GET', $p, $h, $o); return $this->add('POST', $p, $h, $o); }
 
-  /** Options: perm (string|array any-of), feature (string|array any-of, on top of the features of perm), auth (bool, default true), csrf (bool, default true), module (string), throttle ([max, seconds]), session_write (bool: a JSON GET that writes the session; others release the session lock before the handler runs) */
+  /** {id} and {x_id} take only numbers PHP can hold as int: a longer one is an unknown page, not a type error (500 and a log entry per call, also for people without a login). Options: perm (string|array any-of), feature (string|array any-of, on top of the features of perm), auth (bool, default true), csrf (bool, default true), module (string), throttle ([max, seconds]), session_write (bool: a JSON GET that writes the session; others release the session lock before the handler runs) */
   public function add(string $m, string $p, callable|array $h, array|string $o = []): self {
     if (is_string($o) || ($o !== [] && array_is_list($o))) { $o = ['perm' => $o]; }
     $o += $this->groupOpts + ['auth' => true, 'csrf' => true, 'module' => $this->module];
-    $rx = '#^'.preg_replace_callback('#\{(\w+)(\?)?\}#', static fn ($x) => $x[1] === 'id' || str_ends_with($x[1], '_id') ? '(?P<'.$x[1].'>\d+)' : '(?P<'.$x[1].'>[^/]+)', rtrim($p, '/') ?: '/').'$#';
+    $rx = '#^'.preg_replace_callback('#\{(\w+)(\?)?\}#', static fn ($x) => $x[1] === 'id' || str_ends_with($x[1], '_id') ? '(?P<'.$x[1].'>\d{1,18})' : '(?P<'.$x[1].'>[^/]+)', rtrim($p, '/') ?: '/').'$#';
     $this->routes[$m][] = [$rx, $h, $o];
     return $this; }
 

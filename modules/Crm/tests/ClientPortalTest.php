@@ -67,6 +67,7 @@ return [
     $f = cpo_fx(); $u = cpo_url($f['a']);
     foreach (['/c/x', '/c/'.str_repeat('A', 43), substr($u, 0, -1), $u.'A', '/c/'.str_repeat('a', 4000), '/c/%27%20OR%201=1', strtoupper($u) === $u ? '/c/y' : '/c/'.strtoupper(substr($u, 3))] as $x) { cpo_closed(cpo_out('GET', $x), $x); }
     foreach (['/folders/'.$f['secret'], '/folders/'.$f['theirs'], '/folders/999999', '/folders/0', '/files/'.$f['fSecret'], '/files/'.$f['fLoose'], '/files/'.$f['fTheirs'], '/files/999999'] as $x) { cpo_closed(cpo_out('GET', $u.$x), $x); }
+    foreach (['/c/x', $u] as $x) { assert_eq(404, cpo_out('GET', $x.'/files/99999999999999999999')->status(), 'a number too long for an id is no server error'); }
     assert_eq(404, cpo_out('POST', '/c/'.str_repeat('B', 43).'/requests', ['text' => 'x'], [], true)->status()); },
 
   'link off, client inactive, feature off, new link: closed at once, also for files and posts' => function () {
