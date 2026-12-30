@@ -5,7 +5,7 @@ $empty = ['new' => ['No new requests', 'What clients send through their private 
 ?>
 <div class="crm">
 <?= partial('partials/page_head', ['title' => 'Client requests', 'subtitle' => 'What clients sent through their private link.', 'crumbs' => [['Clients'], ['Client requests']]]) ?>
-<nav class="tabs mb" aria-label="Status"><?php foreach (CR::STATES as $s => $l): ?><a href="<?= e($q($s)) ?>" class="<?= $f['state'] === $s ? 'active' : '' ?>"<?= $f['state'] === $s ? ' aria-current="page"' : '' ?>><?= $l ?><?php if ($counts[$s]): ?> <span class="tab-n<?= $s === 'new' ? ' hot' : '' ?>"><?= (int) $counts[$s] ?></span><?php endif ?></a><?php endforeach ?></nav>
+<nav class="tabs mb rq-tabs" aria-label="Status"><?php foreach (CR::STATES as $s => $l): ?><a href="<?= e($q($s)) ?>" class="<?= $f['state'] === $s ? 'active' : '' ?>"<?= $f['state'] === $s ? ' aria-current="page"' : '' ?>><?= $l ?><?php if ($counts[$s]): ?> <span class="tab-n<?= $s === 'new' ? ' hot' : '' ?>"><?= (int) $counts[$s] ?></span><?php endif ?></a><?php endforeach ?></nav>
 <?php if ($f['client'] || $f['project']): ?><p class="chips mb"><span class="chip on"><?= e($only ?? 'Filtered') ?></span><a class="chip" href="<?= e(url('/client-requests')) ?>"><?= icon('x', 'sm') ?> Show all</a></p><?php endif ?>
 <section class="card">
   <?php if (!$p['items']): ?><?= empty_state($empty[0], $empty[1]) ?><?php else: ?>

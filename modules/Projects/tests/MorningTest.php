@@ -33,7 +33,7 @@ function mo_fx(): array {
   $busy = mo_task($p, 'A busy', $ben, ['status' => 'in_progress']); mo_time($ben, $p, $busy, $y.' 10:00:00', 7200); mo_time($ben, $q, null, $y.' 14:00:00', 3600, 'rejected');
   mo_task($p, 'A no tracker', $lead, ['status' => 'in_progress']);
   mo_task($p, 'A due today', $ann, ['due_date' => date('Y-m-d')]); DB::insert('milestones', ['project_id' => $p, 'title' => 'A milestone', 'due_date' => date('Y-m-d'), 'status' => 'pending']);
-  $r1 = mo_report($ann, $y, 'Client did not answer'); $r2 = mo_report($ben, $y, 'No blockers'); mo_report($ben, mo_day(-3), 'Old blocker');
+  $r1 = mo_report($ann, $y, "- Client did not\n answer\n\n* No photos - yet"); $r2 = mo_report($ben, $y, 'No blockers'); mo_report($ben, mo_day(-3), 'Old blocker');
   return $f = compact('sa', 'lead', 'boss', 'none', 'ann', 'ben', 'p', 'q', 'late', 'wait', 'r1', 'r2'); }
 
 return [
@@ -41,14 +41,14 @@ return [
     $f = mo_fx(); $r = mo_of($f['lead']);
     assert_eq(['A done yesterday'], mo_titles($r['done'])); assert_eq(['A late'], mo_titles($r['late']), 'no paused project, no project of others'); assert_eq(4, $r['late'][0]['days']);
     assert_eq(['Morning A'], mo_titles($r['projects']), 'past the deadline, not the paused one');
-    assert_eq(['A idle', 'A review old', 'A waits', 'Client did not answer'], mo_titles($r['stuck']), 'not: on time, reviewed since yesterday, time tracked, somebody who never tracks, "No blockers", old reports');
+    assert_eq(['A idle', 'A review old', 'A waits', 'Client did not answer; No photos - yet'], mo_titles($r['stuck']), 'not: on time, reviewed since yesterday, time tracked, somebody who never tracks, "No blockers", old reports');
     assert_eq(['A due today', 'A milestone'], mo_titles($r['today'])); assert_eq(['done' => 1, 'late' => 2, 'stuck' => 4, 'today' => 2], $r['n']);
     assert_true(str_contains(array_column($r['stuck'], 'note', 'title')['A waits'], 'Waits for “A late” (Ben Busy), 4 days late')); },
 
   'reporting manager: the direct report\'s tasks in projects they are on, nothing of colleagues' => function () {
     $f = mo_fx(); $r = mo_of($f['boss']);
     assert_eq([], $r['done'], 'Ann finished work in a project the boss may not open'); assert_eq(['B late Ann'], mo_titles($r['late'])); assert_eq([], $r['projects']);
-    assert_eq(['Client did not answer'], mo_titles($r['stuck'])); assert_eq([], $r['today']); },
+    assert_eq(['Client did not answer; No photos - yet'], mo_titles($r['stuck'])); assert_eq([], $r['today']); },
 
   'nobody to manage: no page, no card; the page itself opens for managers' => function () {
     $f = mo_fx();

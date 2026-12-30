@@ -14,6 +14,8 @@ final class Morning {
   public const URL = '/projects/summary';
   /** Whoever tracked nothing at all for this many days does not use time tracking: their tasks are not called stuck for missing time. */
   private const TRACKS_DAYS = 30;
+  /** Text of a report field on one line: list signs go, the points of a list are joined with "; ". */
+  private static function plain(string $t): string { return trim((string) preg_replace(['/^\s*(?:[-*•]|\d+[.)])\s+/u', '/[.;,]?\s*\R\s*(?:[-*•]|\d+[.)])\s+/u', '/\s+/u'], ['', '; ', ' '], $t)); }
   /** Answers like "None" or "No blockers" in the blockers field of a report. */
   private const NO_BLOCKER = '~^\W*(none|no|nil|na|n\W?a|nope|nothing|not applicable|all (good|clear|fine)|no (blockers?|issues?|problems?))?( (for )?(now|today|yet|so far|at the moment|as of now))?\W*$~iu';
 
@@ -144,7 +146,7 @@ final class Morning {
       $made = substr((string) $w['created_at'], 0, 10);
       if (preg_match(self::NO_BLOCKER, trim((string) $w['blockers'])) || ($daily ? $w['period_start'] < $d['day'] : $made < $d['day'] || (!$d['current'] && $made >= $d['to']))) { continue; }
       $u = $b['users'][(int) $w['user_id']];
-      $r['blockers'][] = ['kind' => 'blocker', 'title' => str_limit(trim((string) preg_replace('/\s+/u', ' ', (string) $w['blockers'])), 200), 'url' => '/work-reports/'.$w['id'], 'uid' => (int) $u['id'], 'who' => $u['name'], 'avatar' => $u['avatar'], 'gone' => false, 'pid' => 0, 'project' => '', 'note' => 'From the '.$w['type'].' report', 'id' => 0, 'edit' => false]; }
+      $r['blockers'][] = ['kind' => 'blocker', 'title' => str_limit(self::plain((string) $w['blockers']), 200), 'url' => '/work-reports/'.$w['id'], 'uid' => (int) $u['id'], 'who' => $u['name'], 'avatar' => $u['avatar'], 'gone' => false, 'pid' => 0, 'project' => '', 'note' => 'From the '.$w['type'].' report', 'id' => 0, 'edit' => false]; }
     $r['stuck'] = [...$r['blockers'], ...$r['stuck']];
     $r['n'] = ['done' => count($r['done']), 'late' => count($r['late']) + count($r['projects']), 'stuck' => count($r['stuck']), 'today' => count($r['today'])];
     return $r + ['sent' => $sent, 'weekly' => array_diff_key($weekly, $dailies), 'extra' => self::extra($v, $f)]; }

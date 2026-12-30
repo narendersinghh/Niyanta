@@ -28,7 +28,7 @@ $nav = '<div class="mo-nav"><a class="btn icon ghost" href="'.e($link($r['prev']
 ?>
 <div class="pj mo">
 <?= partial('partials/page_head', ['title' => 'Morning summary', 'subtitle' => $cur ? 'What was finished, what is late and who is stuck.' : $name.', '.fdate($day).'. What is late or stuck is on the page of the last working day.', 'crumbs' => [['Work'], ['Projects', '/projects'], ['Morning summary']], 'actions' => ($cur ? '' : '<a class="btn ghost" href="'.e(url('/projects/summary')).'">Latest summary</a>').$nav]) ?>
-<?php if ($r['extra']): ?><section class="card mb"><ul class="mo-list"><?php foreach ($r['extra'] as [$ic, $text, $to]): ?><li class="mo-row"><span class="mo-ic"><?= icon($ic, 'sm') ?></span><span class="mo-t"><a href="<?= e(url($to)) ?>"><?= e($text) ?></a></span></li><?php endforeach ?></ul></section><?php endif ?>
+<?php if ($r['extra']): ?><section class="card mb"><ul class="mo-list"><?php foreach ($r['extra'] as [$ic, $text, $to]): ?><li class="mo-row"><span class="mo-ic"><?= icon($ic, 'sm') ?></span><span class="mo-t"><a href="<?= e(url($to)) ?>"><?= e($text) ?></a></span><a class="btn sm ghost" href="<?= e(url($to)) ?>" aria-label="Open <?= e($text) ?>">Open <?= icon('arrow-right', 'sm') ?></a></li><?php endforeach ?></ul></section><?php endif ?>
 <?php if ($cur): ?><div class="grid g4 mb mo-tiles"><?= $tile('lav', 'check-circle', $n['done'], 'Finished', 'finished').$tile('peach', 'alert', $n['late'], 'Late', 'late').$tile('peach', 'lock', $n['stuck'], 'Stuck', 'stuck').$tile('lav', 'calendar', $n['today'], 'Due today', 'today') ?></div><?php endif ?>
 <div class="grid <?= $cur || $r['people'] || $r['stuck'] ? 'g-main' : '' ?>">
   <?php if ($cur || $r['people'] || $r['stuck']): ?><div class="stack">

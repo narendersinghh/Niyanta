@@ -82,6 +82,7 @@ dialog.fv::backdrop{background:#0B0C0F}
 .rq-t{overflow-wrap:anywhere;max-width:80ch;max-height:320px;overflow-y:auto}
 .rq-a{display:flex;gap:8px;flex-wrap:wrap}
 .rq-a form{margin:0}
+@media (max-width:560px){.rq-tabs{display:flex;flex-wrap:nowrap}.rq-tabs a{flex:1 1 auto;padding:7px 6px;gap:4px;font-size:.8rem;white-space:nowrap}.rq-tabs .tab-n{padding:0 5px}.rq-a{gap:6px;flex-wrap:nowrap}.rq-a>*{flex:1 1 auto}.rq-a .btn{width:100%;padding-left:8px;padding-right:8px;gap:4px;white-space:nowrap;justify-content:center}}
 .rq-task{color:var(--link);font-weight:600}
 .rq-media{display:flex;gap:8px;flex-wrap:wrap}
 .rq-media .fl-thumb{width:112px;border-radius:12px}
