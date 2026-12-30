@@ -20,6 +20,7 @@ return [
     $r->post('/ai/dictate', [ChatController::class, 'dictate'], ['perm' => 'ai.use', 'feature' => 'ai', 'throttle' => [20, 60]]);
     $r->get('/ai/conversations', [ChatController::class, 'conversations'], 'ai.use');
     $r->get('/ai/conversations/{id}', [ChatController::class, 'show'], 'ai.use');
+    $r->get('/ai/conversations/{id}/answer', [ChatController::class, 'answer'], 'ai.use');
     $r->post('/ai/conversations/{id}/delete', [ChatController::class, 'destroy'], 'ai.use');
     $r->post('/ai/actions/{id}/confirm', [ChatController::class, 'confirm'], ['perm' => 'ai.use', 'feature' => 'ai', 'throttle' => [60, 60]]);
     $r->post('/ai/actions/{id}/cancel', [ChatController::class, 'cancel'], ['perm' => 'ai.use', 'feature' => 'ai', 'throttle' => [60, 60]]);

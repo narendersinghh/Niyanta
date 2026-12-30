@@ -23,9 +23,12 @@ if(t===""){flush();i++;continue}para.push(t);i++}flush();return o.join("")};
 N.md=md;
 
 /* ---------- drawer ---------- */
-const dr=$("[data-ai]");
-if(dr){const msgs=$("[data-ai-msgs]",dr),scroll=$("[data-ai-scroll]",dr),welcome=$("[data-ai-welcome]",dr),typing=$("[data-ai-typing]",dr),form=$("[data-ai-form]",dr),input=$("[data-ai-input]",dr),send=$("[data-ai-send]",dr),scrim=$("[data-ai-scrim]"),menu=$("[data-ai-hist-menu]",dr),histBtn=$("[data-ai-hist]",dr),ready=dr.dataset.ready==="1";
-let conv=+ss.get("ny-ai-conv")||null,loaded=null,busy=false,opener=null,tt;
+const dr=$("[data-ai]"),root=d.documentElement;
+if(!dr)root.classList.remove("ai-on","ai-now");
+if(dr){/* someone else signed in on this tab: start clean */
+if(ss.get("ny-ai-u")!==dr.dataset.u){["open","conv","wait","draft"].forEach(k=>ss.set("ny-ai-"+k,null));ss.set("ny-ai-u",dr.dataset.u);root.classList.remove("ai-on","ai-now")}
+const msgs=$("[data-ai-msgs]",dr),scroll=$("[data-ai-scroll]",dr),welcome=$("[data-ai-welcome]",dr),typing=$("[data-ai-typing]",dr),form=$("[data-ai-form]",dr),input=$("[data-ai-input]",dr),send=$("[data-ai-send]",dr),scrim=$("[data-ai-scrim]"),menu=$("[data-ai-hist-menu]",dr),histBtn=$("[data-ai-hist]",dr),ready=dr.dataset.ready==="1";
+let conv=+ss.get("ny-ai-conv")||null,loaded=null,busy=false,opener=null,tt,turn=0;
 const say=ready&&N.dictate?N.dictate(input,$(".ai-input",dr)):null;
 const launchers=()=>$$("[data-ai-open]");
 const chips=$("[data-ai-chips]",dr);if(chips){try{JSON.parse(dr.dataset.suggest||"[]").forEach(s=>{const b=d.createElement("button");b.type="button";b.className="ai-chip";b.textContent=s;b.addEventListener("click",()=>ask(s));chips.append(b)})}catch(e){}}
@@ -68,30 +71,43 @@ const cp=$(".ai-copy",w);if(cp)cp.addEventListener("click",()=>{N.copy(m.content
 msgs.append(w);empty();return w};
 const reset=()=>{msgs.innerHTML="";loaded=null;empty()};
 const setConv=id=>{conv=id||null;ss.set("ny-ai-conv",conv)};
-const load=async id=>{if(!id||loaded===id)return;try{const j=await N.req("ai/conversations/"+id);msgs.innerHTML="";j.messages.forEach(bubble);loaded=id;empty();bottom()}catch(e){if(e.status===404){setConv(null);reset()}}};
+const load=async id=>{if(!id||loaded===id)return;try{const j=await N.req("ai/conversations/"+id);if(conv!==id||busy)return;msgs.innerHTML="";j.messages.forEach(bubble);loaded=id;empty();
+if(j.pending)wait(id);else{keep(null);if(j.failed)sorry(j.failed,(j.messages.filter(m=>m.role==="user").pop()||{}).content)}bottom()}catch(e){if(e.status===404&&conv===id){keep(null);setConv(null);reset()}}};
+/* ---------- the answer is written on the server: it arrives here whatever page is open by then ---------- */
+const shown=()=>dr.classList.contains("open"),news=on=>launchers().forEach(b=>{b.classList.toggle("has-new",on);b.title=on?"Goraiya has answered":"Ask Goraiya, your AI assistant"}),
+keep=o=>ss.set("ny-ai-wait",o&&JSON.stringify(o)),kept=()=>{try{return JSON.parse(ss.get("ny-ai-wait"))}catch(e){return null}},
+sorry=(m,text)=>{bubble({role:"error",content:m||"Something went wrong. Please try again."});if(text&&!input.value){input.value=text;draft();grow()}},
+/* a new chat, another chat: the old answer goes into its own chat, not here */
+leave=()=>{turn++;keep(null);busyOn(false)},
+wait=async id=>{const t=++turn,end=Date.now()+11e4;busyOn(true);let j=null,ms=700;while(t===turn&&Date.now()<end){await new Promise(r=>setTimeout(r,ms));if(t!==turn)return;ms=Math.min(ms+200,2e3);try{j=await N.req("ai/conversations/"+id+"/answer");if(!j.pending)break}catch(e){j=null;if(e.status&&e.status<500&&e.status!==429){j={failed:e.status===404?"This chat was deleted.":e.message};break}}}
+if(t!==turn)return;busyOn(false);keep(null);if(loaded===id){if(j&&j.message)bubble(j.message);else sorry(j&&j.failed||"The answer took too long. Please ask again.",(kept()||{}).q);bottom()}
+if(!shown())news(true);else if(d.activeElement===d.body)input.focus()};
 const busyOn=on=>{busy=on;typing.hidden=!on;send.disabled=on||!ready;dr.classList.toggle("is-busy",on);clearTimeout(tt);if(on){const t=$("[data-ai-typing-text]",dr);t.textContent="Looking it up…";tt=setTimeout(()=>t.textContent="Still working on it…",9000)}if(on)bottom()};
+const draft=()=>ss.set("ny-ai-draft",input.value);
 const ask=async text=>{text=String(text||"").trim();if(!text||busy||!ready)return;if(say)say.stop(true);
 /* a short yes or no while changes wait answers the cards */
 const last=msgs.lastElementChild,g=last&&last.group;if(g&&g.pending().length&&(YES.test(text)||NO.test(text))){input.value="";grow();return g.run(YES.test(text))}
-bubble({role:"user",content:text});input.value="";grow();busyOn(true);
-try{const j=await N.req("ai/chat",{body:{message:text,conversation_id:conv||""}});setConv(j.conversation.id);loaded=j.conversation.id;bubble(j.message)}
-catch(e){bubble({role:"error",content:e.message||"Something went wrong. Please try again."});if(!input.value){input.value=text;grow()}}
-finally{busyOn(false);bottom();input.focus()}};
+bubble({role:"user",content:text});input.value="";draft();grow();busyOn(true);const t=++turn;keep({id:conv||0,t:Date.now(),q:text});
+try{const j=await N.req("ai/chat",{body:{message:text,conversation_id:conv||""}});if(t!==turn)return;setConv(j.conversation.id);loaded=j.conversation.id;if(j.pending){keep({id:conv,t:Date.now(),q:text});return wait(conv)}bubble(j.message);if(!shown())news(true)}
+catch(e){if(t!==turn||bye)return;const c=e.data&&e.data.conversation;if(c){setConv(c.id);loaded=c.id}sorry(e.message,text)}
+keep(null);busyOn(false);bottom();if(shown())input.focus()};
+let bye=false;addEventListener("pagehide",()=>{bye=true});addEventListener("pageshow",()=>{bye=false});
 const grow=()=>{input.style.height="36px";input.style.height=Math.min(input.scrollHeight,160)+"px"};
-const open=()=>{if(!dr.hidden&&dr.classList.contains("open"))return;opener=d.activeElement;dr.hidden=false;scrim&&(scrim.hidden=false);requestAnimationFrame(()=>{dr.classList.add("open");scrim&&scrim.classList.add("open")});d.documentElement.classList.add("ai-on");
-launchers().forEach(b=>b.setAttribute("aria-expanded","true"));ss.set("ny-ai-open","1");if(conv)load(conv);setTimeout(()=>(ready?input:$("[data-ai-close]",dr)).focus(),60);bottom()};
+/* again = it was open on the page before: there at once, without taking the cursor */
+const open=again=>{if(!dr.hidden&&shown())return;news(false);opener=again?null:d.activeElement;dr.hidden=false;scrim&&(scrim.hidden=false);const on=()=>{dr.classList.add("open");scrim&&scrim.classList.add("open")};if(again){root.classList.add("ai-now");on();setTimeout(()=>root.classList.remove("ai-now"),60)}else requestAnimationFrame(on);d.documentElement.classList.add("ai-on");
+launchers().forEach(b=>b.setAttribute("aria-expanded","true"));ss.set("ny-ai-open","1");if(conv)load(conv);if(!again)setTimeout(()=>(ready?input:$("[data-ai-close]",dr)).focus(),60);bottom()};
 const close=()=>{if(say)say.stop(true);dr.classList.remove("open");scrim&&scrim.classList.remove("open");d.documentElement.classList.remove("ai-on");launchers().forEach(b=>b.setAttribute("aria-expanded","false"));ss.set("ny-ai-open",null);hideMenu();
 setTimeout(()=>{if(!dr.classList.contains("open")){dr.hidden=true;scrim&&(scrim.hidden=true)}},260);(opener&&opener!==d.body&&d.contains(opener)?opener:launchers()[0])?.focus()};
 const hideMenu=()=>{menu.hidden=true;histBtn.setAttribute("aria-expanded","false")};
 const showMenu=async()=>{menu.hidden=false;histBtn.setAttribute("aria-expanded","true");const l=$("[data-ai-hist-list]",menu);l.innerHTML='<div class="ai-hist-empty">Loading…</div>';
 try{const j=await N.req("ai/conversations");l.innerHTML=j.items.length?"":'<div class="ai-hist-empty">No chats yet.</div>';
 j.items.forEach(c=>{const r=d.createElement("div");r.className="ai-hist-item"+(c.id===conv?" on":"");r.innerHTML='<button type="button" class="ai-hist-open"><b></b><small></small></button><button type="button" class="ai-hist-del" title="Delete chat" aria-label="Delete chat">'+ic("trash")+"</button>";
-$("b",r).textContent=c.title;$("small",r).textContent=c.ago;$(".ai-hist-open",r).addEventListener("click",()=>{hideMenu();setConv(c.id);loaded=null;load(c.id);input.focus()});
-$(".ai-hist-del",r).addEventListener("click",async e=>{e.stopPropagation();if(!confirm("Delete this chat?"))return;try{await N.req("ai/conversations/"+c.id+"/delete",{body:{}});r.remove();if(c.id===conv){setConv(null);reset()}}catch(x){N.toast(x.message,"error")}});l.append(r)})}
+$("b",r).textContent=c.title;$("small",r).textContent=c.ago;$(".ai-hist-open",r).addEventListener("click",()=>{hideMenu();leave();setConv(c.id);loaded=null;load(c.id);input.focus()});
+$(".ai-hist-del",r).addEventListener("click",async e=>{e.stopPropagation();if(!confirm("Delete this chat?"))return;try{await N.req("ai/conversations/"+c.id+"/delete",{body:{}});r.remove();if(c.id===conv){leave();setConv(null);reset()}}catch(x){N.toast(x.message,"error")}});l.append(r)})}
 catch(e){l.innerHTML='<div class="ai-hist-empty">'+N.esc(e.message)+"</div>"}};
 d.addEventListener("click",e=>{if(e.target.closest("[data-ai-open]")){e.preventDefault();dr.classList.contains("open")?close():open()}
 if(e.target.closest("[data-ai-close]")||e.target.closest("[data-ai-scrim]"))close();
-if(e.target.closest("[data-ai-new]")){setConv(null);reset();hideMenu();input.focus()}
+if(e.target.closest("[data-ai-new]")){leave();setConv(null);reset();hideMenu();input.focus()}
 if(e.target.closest("[data-ai-hist]")){menu.hidden?showMenu():hideMenu()}else if(!e.target.closest("[data-ai-hist-menu]"))hideMenu()});
 d.addEventListener("keydown",e=>{if(e.key==="Escape"&&dr.classList.contains("open")){if(!menu.hidden){hideMenu();histBtn.focus()}else close()}
 if(e.key==="Tab"&&dr.classList.contains("open")&&innerWidth<=700){const f=$$('button:not([disabled]),textarea:not([disabled]),a[href]',dr).filter(x=>x.offsetParent);if(!f.length)return;const a=f[0],z=f[f.length-1];
@@ -99,10 +115,16 @@ if(e.shiftKey&&d.activeElement===a){e.preventDefault();z.focus()}else if(!e.shif
 /* Enter or Send while it records: write the words down first, they can be read before they are sent */
 const sendIt=e=>{e.preventDefault();if(!(say&&say.hold()))ask(input.value)};form.addEventListener("submit",sendIt);
 input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing)sendIt(e)});
-input.addEventListener("input",grow);
+input.addEventListener("input",()=>{grow();draft()});
 /* deep link: ?ai=open[&c=id] */
 const q=new URLSearchParams(location.search);if(q.get("ai")==="open"){const c=+q.get("c");if(c){setConv(c);loaded=null}q.delete("ai");q.delete("c");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:"")+location.hash);open()}
-else if(ss.get("ny-ai-open")==="1"&&innerWidth>700)open();
+/* on a phone it covers the page: back after a reload, not after following a link */
+else if(ss.get("ny-ai-open")==="1"&&(innerWidth>700||(performance.getEntriesByType("navigation")[0]||{}).type==="reload"))open(true);else root.classList.remove("ai-on","ai-now");
+if(ready&&!input.value){input.value=ss.get("ny-ai-draft")||"";if(!dr.hidden)grow()}
+/* a question of the page before: its answer is on the way, or the page was left before the question arrived */
+const w=kept();if(w&&ready)(async()=>{let id=w.id;if(!id)for(let i=0;i<3&&!id;i++){if(i)await new Promise(r=>setTimeout(r,700));try{const c=(await N.req("ai/conversations")).items[0];if(c&&c.age<=(Date.now()-w.t)/1e3+3)id=c.id}catch(e){}}
+if(busy||turn)return;if(!id){keep(null);if(!input.value){input.value=w.q;draft();grow()}return}
+if(!conv)setConv(id);if(shown())load(id);else if(conv===id)wait(id)})();
 empty()}
 
 /* ---------- settings page: presets fill the model form; test connection ---------- */

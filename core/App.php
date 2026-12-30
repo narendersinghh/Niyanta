@@ -75,9 +75,12 @@ final class App {
    */
   public static function releaseDb(): void { DB::release(); }
 
+  /** Does defer() really wait for the response here? */
+  public static function defers(): bool { return PHP_SAPI !== 'cli' && AutoCron::canFinishRequest(); }
+
   /** Run work after the response has reached the browser (PHP-FPM / LiteSpeed), e.g. sending mail; elsewhere (and in CLI) it runs at once. */
   public static function defer(callable $fn): void {
-    if (PHP_SAPI === 'cli' || !AutoCron::canFinishRequest()) { $fn(); return; }
+    if (!self::defers()) { $fn(); return; }
     self::$deferred[] = $fn; }
 
   private static function runDeferred(): void {

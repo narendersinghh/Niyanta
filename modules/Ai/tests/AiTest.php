@@ -236,11 +236,11 @@ return [
     Settings::set('ai.enabled', '0');
     assert_eq(503, ai_chat($emp, 'hi')['status'], 'assistant off');
     Settings::set('ai.enabled', '1');
-    $n = (int) DB::value('SELECT COUNT(*) FROM ai_conversations');
     $r = ai_chat($emp, 'please #fail');
     assert_eq(502, $r['status']);
     assert_true(str_contains($r['json']['error'], 'temporarily unavailable'), $r['body']);
-    assert_eq($n, (int) DB::value('SELECT COUNT(*) FROM ai_conversations'), 'failed first message leaves no empty chat');
+    $c = (int) $r['json']['conversation']['id']; act_as($emp); $j = json_decode(http('GET', '/ai/conversations/'.$c)->body(), true); assert_eq([['please #fail'], false], [array_column($j['messages'], 'content'), $j['pending']], 'the question stays'); assert_true(str_contains($j['failed'], 'temporarily unavailable'));
+    $r = ai_chat($emp, 'hi', $c); assert_eq(200, $r['status']); $j = json_decode(http('GET', '/ai/conversations/'.$c)->body(), true); assert_eq([['user', 'assistant'], null], [array_column($j['messages'], 'role'), $j['failed']], 'the next question takes its place');
     Settings::set('ai.user_daily_requests', '1');
     $r = ai_chat($emp, 'hi');
     assert_eq(429, $r['status'], 'daily limit: '.$r['body']);
@@ -251,6 +251,18 @@ return [
     try { Provider::make($real)->chat('x', [['role' => 'user', 'content' => 'hi']], [], ['max_tokens' => 64, 'timeout' => 5]); assert_true(false, 'should fail'); }
     catch (AiException $e) { assert_true(str_contains($e->getMessage(), 'Could not reach') && !str_contains($e->detail, 'sk-test-secret'), $e->getMessage()); }
     assert_throws(AiException::class, static fn () => Provider::make(['provider' => 'anthropic', 'base_url' => 'http://evil.example.com', 'model' => 'claude-opus-5-5', 'api_key' => 'k'])->chat('x', [['role' => 'user', 'content' => 'hi']], [], ['max_tokens' => 64]), 'plain http to a public host is blocked'); },
+
+  'an answer goes on without its page: waiting, arrived, failed, interrupted, one question at a time' => function () {
+    ['emp' => $emp, 'mgr' => $mgr] = ai_fx(); ai_mock(); Settings::set('ai.user_daily_requests', '0'); act_as($emp); $u = Core\Auth::user();
+    $job = Assistant::start($u, null, 'hi there'); $c = (int) $job['conv']['id']; $ask = static fn (string $x = '/answer') => json_decode(http('GET', '/ai/conversations/'.$c.$x)->body(), true);
+    assert_eq(['pending' => true], $ask()); assert_eq([true, ['hi there']], [($s = $ask(''))['pending'], array_column($s['messages'], 'content')]); assert_true(json_decode(http('GET', '/ai/conversations')->body(), true)['items'][0]['age'] < 30);
+    $r = ai_chat($emp, 'and another', $c); assert_eq(429, $r['status'], $r['body']); assert_true(str_contains($r['json']['error'], 'still answering'));
+    act_as($mgr); assert_eq(404, http('GET', '/ai/conversations/'.$c.'/answer')->status(), 'only the own chat'); act_as($emp);
+    $done = Assistant::answer($job); assert_eq($done['message']['content'], $ask()['message']['content']); assert_eq(false, $ask('')['pending']);
+    $job = Assistant::start($u, $c, 'please #fail'); assert_throws(AiException::class, static fn () => Assistant::answer($job), 'fails'); assert_true(str_contains($ask()['failed'], 'temporarily unavailable'));
+    Assistant::start($u, $c, 'lost one'); DB::update('ai_conversations', ['answering_since' => date('Y-m-d H:i:s', time() - 300)], 'id=?', [$c]); assert_true(str_contains($ask()['failed'], 'interrupted')); assert_true(str_contains($ask('')['failed'], 'interrupted'));
+    assert_eq(200, ai_chat($emp, 'hi again', $c)['status'], 'an interrupted one does not block'); assert_eq(['hi there', 'hi again'], DB::column("SELECT content FROM ai_messages WHERE conversation_id=? AND role='user' ORDER BY id", [$c]));
+    $job = Assistant::start($u, $c, 'deleted meanwhile'); assert_eq(200, http('POST', '/ai/conversations/'.$c.'/delete')->status()); assert_throws(AiException::class, static fn () => Assistant::answer($job), 'chat is gone'); assert_true(!DB::value('SELECT 1 FROM ai_messages WHERE conversation_id=?', [$c])); act_as(null); },
 
   'wire formats: providers parse tool calls and keep Anthropic blocks for the loop' => function () {
     $echo = static fn (array $json) => static fn () => ['code' => 200, 'json' => $json, 'raw' => ''];

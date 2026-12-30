@@ -7,7 +7,7 @@ $admin = ($u['role_slug'] ?? '') === 'super_admin';
 $first = explode(' ', trim((string) $u['name']))[0];
 ?>
 <div class="ai-scrim" data-ai-scrim hidden></div>
-<aside id="ai-drawer" class="ai-drawer" role="dialog" aria-modal="false" aria-labelledby="ai-title" hidden data-ai data-ready="<?= $ready ? '1' : '0' ?>" data-say="<?= e(Dictation::via()) ?>" data-suggest="<?= e(json_encode(Assistant::suggestions($u), JSON_UNESCAPED_UNICODE)) ?>">
+<aside id="ai-drawer" class="ai-drawer" role="dialog" aria-modal="false" aria-labelledby="ai-title" hidden data-ai data-u="<?= (int) $u['id'] ?>" data-ready="<?= $ready ? '1' : '0' ?>" data-say="<?= e(Dictation::via()) ?>" data-suggest="<?= e(json_encode(Assistant::suggestions($u), JSON_UNESCAPED_UNICODE)) ?>">
   <header class="ai-head">
     <span class="ai-ava lg"><img src="<?= e(asset('img/logo.svg')) ?>" alt=""></span>
     <div class="grow"><h2 id="ai-title">Goraiya</h2><small class="ai-sub" data-ai-sub><span class="ai-live"></span>AI assistant</small></div>

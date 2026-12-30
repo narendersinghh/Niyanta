@@ -8,6 +8,8 @@ final class Assistant {
   public const MAX_CALLS_PER_ROUND = 6;
   public const HISTORY = 12;
   public const DEADLINE = 55;
+  /** Seconds after which an answer that never arrived counts as interrupted (more than its time limit). */
+  private const LOST = 100;
 
   /** The user's conversation or 404 (never reveals other users' conversations). */
   public static function conversation(array $u, int $id): array {
@@ -18,10 +20,16 @@ final class Assistant {
     if (!Usage::enabled()) { return [false, 'off']; }
     return ModelRegistry::usable(ModelRegistry::current()) ? [true, null] : [false, 'no_model']; }
 
-  /** Send one user message. Returns ['conversation' => row, 'message' => assistant row, 'tools' => names]. Throws AiException / HttpException. */
-  public static function send(array $u, ?int $convId, string $text): array {
-    @set_time_limit(90);
-    $start = microtime(true);
+  /** How a conversation (row) stands: [is an answer being written, what went wrong with the last question or null]. */
+  public static function state(array $c): array {
+    $since = $c['answering_since'] ? (int) strtotime($c['answering_since']) : 0;
+    return $since && $since > time() - self::LOST ? [true, null] : [false, $since ? 'The answer was interrupted. Please ask again.' : $c['failed']]; }
+
+  /**
+   * Take one user message: checks, saves it and marks the conversation as being answered. Returns the job for answer(), which may run after the
+   * response was sent, so the answer arrives in the conversation whatever happens to the page. Throws AiException / HttpException.
+   */
+  public static function start(array $u, ?int $convId, string $text): array {
     $text = trim(mb_substr($text, 0, 2000));
     if ($text === '') { throw new AiException('Type a question first.', 'empty', 'invalid'); }
     if (!Usage::enabled()) { throw new AiException('The AI assistant is turned off.', 'disabled', 'disabled'); }
@@ -32,10 +40,22 @@ final class Assistant {
     self::freshScope();
     Usage::guard($uid, (string) $row['provider'], (string) $row['model']);
     $now = date('Y-m-d H:i:s');
-    $new = !$conv;
-    if ($new) { $id = DB::insert('ai_conversations', ['user_id' => $uid, 'title' => self::title($text), 'model_id' => $row['id'], 'created_at' => $now, 'updated_at' => $now]); $conv = self::conversation($u, $id); }
+    if (!$conv) { $id = DB::insert('ai_conversations', ['user_id' => $uid, 'title' => self::title($text), 'model_id' => $row['id'], 'created_at' => $now, 'updated_at' => $now, 'answering_since' => $now]); $conv = self::conversation($u, $id); }
+    else {
+      $id = (int) $conv['id']; /* two tabs, two clicks: one question at a time in a chat */
+      if (!DB::query('UPDATE ai_conversations SET answering_since=?, failed=NULL, updated_at=? WHERE id=? AND (answering_since IS NULL OR answering_since<=?)', [$now, $now, $id, date('Y-m-d H:i:s', time() - self::LOST)])->rowCount()) { throw new AiException('I am still answering your last question in this chat. One moment please.', 'busy', 'blocked'); }
+      /* a question that never got its answer makes room for the new one */
+      DB::delete('ai_actions', "conversation_id=? AND message_id IS NULL AND status='pending'", [$id]);
+      if ($q = DB::value("SELECT MIN(id) FROM ai_messages WHERE conversation_id=? AND role='user' AND id>COALESCE((SELECT MAX(id) FROM ai_messages WHERE conversation_id=? AND role='assistant'), 0)", [$id, $id])) { DB::delete('ai_messages', 'conversation_id=? AND id>=?', [$id, $q]); } }
     $history = self::history((int) $conv['id']);
     $userMsgId = DB::insert('ai_messages', ['conversation_id' => $conv['id'], 'role' => 'user', 'content' => $text, 'created_at' => $now]);
+    return ['user' => $u, 'conv' => $conv, 'row' => $row, 'text' => $text, 'history' => $history, 'message' => $userMsgId]; }
+
+  /** Answer the question of start(). Returns ['conversation' => row, 'message' => assistant row, 'tools' => names, 'actions' => cards]. Throws AiException; what went wrong is also kept in the conversation. */
+  public static function answer(array $job): array {
+    @set_time_limit(90);
+    $start = microtime(true);
+    ['user' => $u, 'conv' => $conv, 'row' => $row, 'text' => $text, 'history' => $history, 'message' => $userMsgId] = $job; $uid = (int) $u['id'];
     $model = ModelRegistry::withKey($row);
     $redact = Usage::redact() && $model['provider'] !== 'mock' && !Http::isLocal((string) parse_url((string) $model['base_url'], PHP_URL_HOST));
     $clean = static fn (string $s) => $redact ? Redactor::redact($s) : $s;
@@ -73,16 +93,17 @@ final class Assistant {
       if ($answer === null || trim($answer) === '') { $answer = 'I could not finish looking that up in time. Try a more specific question, for example one person or one project.'; } }
     catch (\Throwable $e) {
       if ($cards) { DB::delete('ai_actions', 'id IN '.DB::in($cards), $cards); }
-      DB::delete('ai_messages', 'conversation_id=? AND id>=?', [$conv['id'], $userMsgId]);
-      if ($new) { DB::delete('ai_conversations', 'id=?', [$conv['id']]); }
+      DB::delete('ai_messages', 'conversation_id=? AND id>?', [$conv['id'], $userMsgId]); /* the question stays: it can be asked again */
       $ai = $e instanceof AiException ? $e : new AiException('Something went wrong while talking to the AI provider. Please try again.', $e::class.': '.$e->getMessage());
-      if (!$e instanceof AiException) { error_log('AI chat: '.$e->getMessage()); }
+      $there = DB::update('ai_conversations', ['answering_since' => null, 'failed' => mb_substr($ai->getMessage(), 0, 500)], 'id=?', [$conv['id']]);
+      if (!$e instanceof AiException && $there) { error_log('AI chat: '.$e->getMessage()); }
       Usage::log($uid, (string) $model['provider'], $served, 'chat', 'error', $ai->detail ?: $ai->getMessage(), $in, $out);
       throw $ai; }
+    if (!DB::value('SELECT 1 FROM ai_conversations WHERE id=?', [$conv['id']])) { throw new AiException('This chat was deleted.', 'deleted', 'invalid'); }
     $answer = str_replace(['—', '–'], [', ', '-'], $answer);
     $mid = DB::insert('ai_messages', ['conversation_id' => $conv['id'], 'role' => 'assistant', 'content' => $answer, 'tokens_in' => $in, 'tokens_out' => $out, 'created_at' => date('Y-m-d H:i:s')]);
     if ($cards) { DB::update('ai_actions', ['message_id' => $mid], 'id IN '.DB::in($cards), $cards); }
-    DB::update('ai_conversations', ['updated_at' => date('Y-m-d H:i:s'), 'model_id' => $model['id']], 'id=?', [$conv['id']]);
+    DB::update('ai_conversations', ['updated_at' => date('Y-m-d H:i:s'), 'model_id' => $model['id'], 'answering_since' => null, 'failed' => null], 'id=?', [$conv['id']]);
     Usage::log($uid, (string) $model['provider'], $served, 'chat', 'ok', null, $in, $out);
     return ['conversation' => self::conversation($u, (int) $conv['id']), 'message' => DB::first('SELECT id, role, content, created_at FROM ai_messages WHERE id=?', [$mid]), 'tools' => array_values(array_unique($used)), 'actions' => $cards ? (Actions::forMessages($uid, (int) $conv['id'])[$mid] ?? []) : []]; }
 

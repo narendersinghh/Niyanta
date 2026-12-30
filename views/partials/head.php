@@ -17,7 +17,7 @@ $sideDark = $side && (static fn (array $c): bool => $c[0] * .299 + $c[1] * .587 
 <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">
 <?php foreach ($styles ?? [] as $s): ?><link rel="stylesheet" href="<?= e(asset($s)) ?>"><?php endforeach ?>
 <style>:root{<?php foreach ($vars as $k => $v): ?><?= $k ?>:<?= e($v) ?>;<?php endforeach ?>--font:"<?= e(preg_replace('/[^\w ]/', '', $font)) ?>",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}<?php if ($side): ?>[data-theme=light]{--sidebar:<?= e($side) ?>}<?php endif ?></style>
-<script nonce="<?= e(nonce()) ?>">(function(){var d=document.documentElement;if(d.dataset.guest==='1'){try{var t=localStorage.getItem('ny-theme');if(t){d.dataset.pref=t}}catch(e){}}var p=d.dataset.pref;d.dataset.theme=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'})();</script>
+<script nonce="<?= e(nonce()) ?>">(function(){var d=document.documentElement;if(d.dataset.guest==='1'){try{var t=localStorage.getItem('ny-theme');if(t){d.dataset.pref=t}}catch(e){}}var p=d.dataset.pref;d.dataset.theme=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'<?php if (feature_on('ai') && \Core\Gate::allows('ai.use')): ?>;try{if(innerWidth>700&&sessionStorage.getItem('ny-ai-open')==='1'){d.classList.add('ai-on','ai-now')}}catch(e){}<?php endif ?>})();</script>
 <script src="<?= e(asset('js/app.js')) ?>" defer></script>
 <?php foreach ($scripts ?? [] as $s): ?><script src="<?= e(asset($s)) ?>" defer></script><?php endforeach ?>
 </head>
