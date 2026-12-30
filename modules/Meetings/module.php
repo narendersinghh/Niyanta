@@ -58,7 +58,7 @@ return [
       [$w, $p] = MeetingAccess::scope($u, 'mt');
       $n = (int) Core\DB::value("SELECT COUNT(*) FROM meeting_transcripts mt WHERE mt.status='to_sort' AND $w", $p);
       if (!$n) { return ''; }
-      return ['attention' => attention($n, 'Meeting note to sort', 'Meeting notes to sort', '/meetings?tab=all#to-sort', 'message', 'Pick the client or project'), 'html' => '<div class="card"><div class="card-head"><h3>Meeting notes to sort</h3><span class="pill pill-lemon">'.$n.'</span></div><p class="small muted">Notes arrived without a clear client or project. Pick where they belong.</p><a class="btn sm soft" href="'.e(url('/meetings?tab=all#to-sort')).'">'.icon('message', 'sm').' Open meetings</a></div>']; }],
+      return '<div class="card"><div class="card-head"><h3>Meeting notes to sort</h3><span class="pill pill-lemon">'.$n.'</span></div><p class="small muted">Notes arrived without a clear client or project. Pick where they belong.</p><a class="btn sm soft" href="'.e(url('/meetings?tab=all#to-sort')).'">'.icon('message', 'sm').' Open meetings</a></div>'; }],
   ],
   'search' => static function (string $q, array $u): array {
     if (!feature_on('meetings') || !Core\Gate::allows('meetings.use', $u)) { return []; }

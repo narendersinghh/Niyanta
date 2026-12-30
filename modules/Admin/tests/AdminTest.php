@@ -37,6 +37,11 @@ return [
     Settings::setMany(['appearance.primary_color' => '#0966f4', 'appearance.accent_1' => '#abcdef']);
     assert_eq(302, http('POST', '/admin/settings/appearance/reset')->status(), 'reset theme');
     assert_true(Settings::get('appearance.primary_color') === null && Settings::get('appearance.accent_1') === null, 'theme overrides removed'); },
+  'an own side panel colour is used in light mode only, with light text on a dark colour' => function () {
+    act_as($GLOBALS['ADMIN_ID']); $page = static fn (string $c): string => (Settings::setMany(['appearance.sidebar_color' => $c ?: null]) ?? '').http('GET', '/admin/settings/general')->body();
+    $b = $page('#0b2a5b'); assert_true(str_contains($b, '[data-theme=light]{--sidebar:#0b2a5b}') && str_contains($b, 'data-side="dark"'), 'dark colour');
+    $b = $page('#fde9d0'); assert_true(str_contains($b, '[data-theme=light]{--sidebar:#fde9d0}') && !str_contains($b, 'data-side="dark"'), 'light colour');
+    $b = $page(''); assert_true(!str_contains($b, '--sidebar:'), 'default'); },
   'settings pages render for super admin' => function () {
     act_as($GLOBALS['ADMIN_ID']);
     foreach (array_keys(SettingsSchema::tabs()) as $t) { $r = http('GET', '/admin/settings/'.$t); assert_true(in_array($r->status(), [200, 302], true), "tab $t: ".$r->status()); }

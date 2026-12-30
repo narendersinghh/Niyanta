@@ -17,7 +17,7 @@ final class Widgets {
   /** Hours and target of the week, the same figures as the timesheet it opens (half days, holidays, leave and time added by HR included). */
   public static function kpi(array $u): string {
     $s = Timesheets::summary((int) $u['id'], TimeService::weekStart()); $sec = $s['total'];
-    return '<a class="tile bg-sky" href="'.e(url('/timesheets')).'"><span class="tile-ic">'.icon('timer').'</span><div><div class="num">'.e(sprintf('%.1f', $sec / 3600)).'<small class="tile-unit">h</small></div><div class="lbl">Hours this week'.($s['expected'] ? ' · '.e((string) round(100 * $sec / $s['expected'])).'% of target' : '').'</div></div>'.illus('clock-worker', 'corner').'</a>'.self::assets(); }
+    return kpi_tile('sky', 'timer', sprintf('%.1f', $sec / 3600).'<small class="tile-unit">h</small>', 'Hours this week', '/timesheets', $s['expected'] ? round(100 * $sec / $s['expected']).'% of target' : '').self::assets(); }
 
   public static function team(array $u): string|array {
     if (Team::memberIds($u) === []) { return ''; }

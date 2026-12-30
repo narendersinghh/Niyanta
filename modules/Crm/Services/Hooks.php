@@ -14,12 +14,12 @@ final class Hooks {
   public static function activeClientsTile(array $u): string {
     [$w, $p] = ClientAccess::where($u);
     $r = DB::first("SELECT COALESCE(SUM(c.status='active'),0) AS active, COALESCE(SUM(c.status='lead'),0) AS leads FROM clients c WHERE $w", $p);
-    return Ui::tile('lav', 'briefcase', (string) (int) $r['active'], 'Active clients · '.plural((int) $r['leads'], 'lead'), '/clients?status=active'); }
+    return kpi_tile('lav', 'briefcase', (string) (int) $r['active'], 'Active clients', '/clients?status=active', plural((int) $r['leads'], 'lead')); }
 
   public static function outstandingTile(array $u): string {
     [$w, $p] = ClientAccess::where($u, 'i.client_id');
     $r = DB::first('SELECT COALESCE(SUM(i.total-i.amount_paid),0) AS due, COALESCE(SUM(i.status=\'overdue\'),0) AS overdue FROM invoices i WHERE i.status IN '.Finance::OPEN." AND $w", $p);
-    return Ui::tile('peach', 'wallet', self::compact((float) $r['due']), 'Outstanding · '.(int) $r['overdue'].' overdue', (int) $r['overdue'] ? '/invoices?status=overdue' : '/invoices', money($r['due'])); }
+    return kpi_tile('peach', 'wallet', e(self::compact((float) $r['due'])), 'Outstanding', (int) $r['overdue'] ? '/invoices?status=overdue' : '/invoices', (int) $r['overdue'].' overdue', (int) $r['overdue'] > 0, money($r['due'])); }
 
   /** Quotations awaiting a decision (draft/sent), shown only while the quotations feature is on. */
   public static function quotationsWidget(array $u): string|array {

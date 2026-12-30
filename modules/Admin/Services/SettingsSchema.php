@@ -12,7 +12,7 @@ final class SettingsSchema {
   public const FONTS = ['System' => 'System default', 'Plus Jakarta Sans' => 'Plus Jakarta Sans', 'Inter' => 'Inter', 'Poppins' => 'Poppins', 'DM Sans' => 'DM Sans', 'Manrope' => 'Manrope', 'Outfit' => 'Outfit', 'Nunito' => 'Nunito', 'Roboto' => 'Roboto'];
   public const DAYS = ['1' => 'Mon', '2' => 'Tue', '3' => 'Wed', '4' => 'Thu', '5' => 'Fri', '6' => 'Sat', '7' => 'Sun'];
   /** Theme defaults mirror assets/css/app.css. Values equal to these are never stored, so the stylesheet palette applies. */
-  public const DEFAULTS = ['appearance.primary_color' => '#0966f4', 'appearance.sidebar_color' => '#0c0c0d', 'appearance.accent_1' => '#0966f4', 'appearance.accent_2' => '#12b5a0', 'appearance.accent_3' => '#fe8a29', 'appearance.accent_4' => '#fe8a29', 'appearance.font_size' => '14', 'appearance.radius' => '22'];
+  public const DEFAULTS = ['appearance.primary_color' => '#0966f4', 'appearance.sidebar_color' => '#ffffff', 'appearance.accent_1' => '#0966f4', 'appearance.accent_2' => '#12b5a0', 'appearance.accent_3' => '#fe8a29', 'appearance.accent_4' => '#fe8a29', 'appearance.font_size' => '14', 'appearance.radius' => '22'];
   public const THEME_KEYS = ['appearance.primary_color', 'appearance.sidebar_color', 'appearance.accent_1', 'appearance.accent_2', 'appearance.accent_3', 'appearance.accent_4', 'appearance.font_size', 'appearance.radius'];
   /** Category key => [label, description, icon, colour]. */
   public const GROUPS = [
@@ -167,7 +167,7 @@ final class SettingsSchema {
         $num('mcp.writes_per_hour', 'AI app changes per hour', 10, 5000, 'Most changes an AI app may make for one person in an hour (counted from the first change). Previews and reading do not count. Protects your data if a token leaks or an AI repeats itself.', ['default' => '300']),
       'appearance' => [
         ['key' => 'appearance.primary_color', 'label' => 'Primary', 'type' => 'color', 'section' => 'Colours', 'var' => '--primary', 'hint' => 'Buttons, links, focus rings.'],
-        ['key' => 'appearance.sidebar_color', 'label' => 'Sidebar', 'type' => 'color', 'var' => '--sidebar', 'hint' => 'Keep it dark for contrast.'],
+        ['key' => 'appearance.sidebar_color', 'label' => 'Sidebar in light mode', 'type' => 'color', 'var' => '--sidebar', 'hint' => 'The text turns light by itself on a dark colour. Dark mode always uses black.'],
         ['key' => 'appearance.accent_1', 'label' => 'Accent: blue', 'type' => 'color', 'var' => '--lav'],
         ['key' => 'appearance.accent_2', 'label' => 'Done and paid: green', 'type' => 'color', 'var' => '--mint'],
         ['key' => 'appearance.accent_3', 'label' => 'Highlights: orange', 'type' => 'color', 'var' => '--lemon'],

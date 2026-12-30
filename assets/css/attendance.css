@@ -40,8 +40,8 @@
 .tt-run-meta{display:flex;flex-direction:column;gap:6px;margin-top:18px;padding:14px 16px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);border-radius:18px}
 .tt-run-meta .pj{font-weight:700;font-size:1rem}
 /* Dashboard side timer: deep navy so it stands apart from the light and dark app background */
-.side-timer{padding:20px;background:#0966F4;border:1px solid rgba(255,255,255,.06);box-shadow:0 20px 40px -24px rgba(9,102,244,.7)}
-.side-timer.running{background:var(--g-hero)}
+.side-timer{padding:20px;background:#0966F4;box-shadow:0 20px 40px -24px rgba(9,102,244,.7)}.side-timer a{text-decoration:none}.side-timer .tt-top a:hover{text-decoration:underline}.side-timer .tt-chip .dotc.dot-in{background:#5FF0D4;animation:none;box-shadow:0 0 0 3px rgba(95,240,212,.3)}
+.side-timer.running{background:var(--g-hero);box-shadow:0 20px 40px -24px rgba(9,102,244,.7)}
 .side-timer .tt-digits{font-size:2.4rem}
 .side-timer .tt-chip.live{background:rgba(17,17,20,.3);color:#fff}
 .side-timer .tt-btn.go{color:var(--link)}

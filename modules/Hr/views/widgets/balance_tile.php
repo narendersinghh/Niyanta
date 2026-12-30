@@ -1,2 +1,2 @@
 <?php $n = static fn ($v) => rtrim(rtrim(number_format((float) $v, 1, '.', ''), '0'), '.'); ?>
-<a class="tile bg-mint" href="<?= e(url('/hr/leave')) ?>"><span class="tile-ic"><?= icon('umbrella') ?></span><div><div class="num"><?= e($n($avail)) ?><?php if ($alloc > 0): ?><small class="tile-unit"> / <?= e($n($alloc)) ?></small><?php endif ?></div><div class="lbl"><?= $alloc > 0 ? 'Paid leave days left' : 'No leave allocated yet' ?></div></div></a>
+<?= kpi_tile('mint', 'umbrella', e($n($avail)).($alloc > 0 ? '<small class="tile-unit"> / '.e($n($alloc)).'</small>' : ''), 'Paid leave left', '/hr/leave', $alloc > 0 ? 'days' : 'None allocated yet') ?>

@@ -57,7 +57,7 @@ return [
   'widgets' => [
     ['zone' => 'kpis', 'order' => 50, 'perm' => 'payroll.view_own', 'feature' => 'payroll', 'render' => static function (array $u): string {
       $s = DB::first("SELECT s.id, s.net, r.period_month FROM payslips s JOIN payroll_runs r ON r.id=s.run_id WHERE s.user_id=? AND r.status IN ('finalized','paid') ORDER BY r.period_month DESC LIMIT 1", [$u['id']]);
-      return '<a class="tile bg-peach" href="'.e(url($s ? '/payslips/'.$s['id'] : '/payslips')).'"><span class="tile-ic">'.icon('wallet').'</span><div><div class="num">'.e($s ? money($s['net']) : '-').'</div><div class="lbl">Last net pay'.($s ? ' · '.e(date('M Y', strtotime($s['period_month']))) : '').'</div></div>'.'</a>'; }],
+      return kpi_tile('peach', 'wallet', e($s ? money($s['net']) : '-'), 'Last net pay', $s ? '/payslips/'.$s['id'] : '/payslips', $s ? date('M Y', strtotime($s['period_month'])) : 'No payslip yet'); }],
     ['zone' => 'side', 'order' => 24, 'perm' => ['payroll.manage', 'payroll.reimbursements.approve'], 'feature' => 'reimbursements', 'render' => static function (array $u): array {
       $rows = DB::all("SELECT r.id, r.title, r.amount, r.created_at, u.name FROM reimbursements r JOIN users u ON u.id=r.user_id WHERE r.status='pending' ORDER BY r.created_at LIMIT 5");
       $n = $rows ? (int) DB::value("SELECT COUNT(*) FROM reimbursements WHERE status='pending'") : 0;

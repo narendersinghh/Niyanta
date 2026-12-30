@@ -26,7 +26,7 @@ $soon = strtotime('+3 days');
   <?php foreach ($rows as $p): $d = $p['due']; $late = $d && $d < $today; $near = $d && !$late && strtotime($d) <= $soon; ?>
   <a class="sw-task" href="<?= e(url('/projects/'.$p['id'])) ?>" title="<?= e($p['due_what'] ? $p['due_what'].' · '.fdate($d) : $p['name']) ?>">
     <span class="sw-pc c-<?= e($p['color'] ?: 'lav') ?>" aria-hidden="true"></span>
-    <span class="sw-t"><b class="truncate"><?= e($p['name']) ?></b><span class="sw-p truncate"><?= (int) $p['open_n'] ? (int) $p['open_n'].' task'.((int) $p['open_n'] === 1 ? '' : 's').((int) $p['late_n'] ? ' · <em>'.(int) $p['late_n'].' overdue</em>' : '') : 'No open tasks' ?><?= $p['due_what'] ? ' · '.e(str_starts_with($p['due_what'], 'Milestone') ? 'milestone' : ($p['due_what'] === 'Project deadline' ? 'deadline' : 'next task')) : '' ?></span></span>
+    <span class="sw-t"><b class="truncate"><?= e($p['name']) ?></b><span class="sw-p truncate"><?php $wh = !$p['due_what'] ? '' : (str_starts_with($p['due_what'], 'Milestone') ? 'milestone' : ($p['due_what'] === 'Project deadline' ? 'deadline' : 'next task')); $on = (int) $p['open_n']; $ln = (int) $p['late_n']; ?><?= $ln ? '<em>'.$ln.' overdue</em>' : ($on ? plural($on, 'task').($wh ? ' · '.$wh : '') : ($wh ? ucfirst($wh) : 'No open tasks')) ?></span></span>
     <?php if ($d): ?><span class="sw-due<?= $late ? ' late' : ($near ? ' today' : '') ?>"><?= $d === $today ? 'Today' : e(fdate($d, 'd M')) ?></span><?php endif ?></a>
   <?php endforeach ?>
   <?php if ($total > count($rows)): ?><a class="sw-all" href="<?= e(url('/projects')) ?>">All my projects <?= icon('chevron-right', 'sm') ?></a><?php endif ?>

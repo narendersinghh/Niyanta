@@ -90,6 +90,10 @@ function pager(array $p): string {
   for ($i = max(1, $p['page'] - 2); $i <= min($p['pages'], $p['page'] + 2); $i++) { $h .= $link($i, (string) $i, $i === $p['page']); }
   return $h.$link($p['page'] + 1, '&rsaquo;', false, $p['page'] >= $p['pages']).'</div></nav>'; }
 
+/** Number tile of the dashboard: number, label and an optional small line below ($bad: red). $num is trusted HTML. All tiles are built here so they stay the same size. */
+function kpi_tile(string $color, string $icon, string $num, string $label, string $url, string $sub = '', bool $bad = false, string $title = ''): string {
+  return '<a class="tile bg-'.$color.'" href="'.e(url($url)).'"'.($title !== '' ? ' title="'.e($title).'"' : '').'><span class="tile-ic">'.icon($icon).'</span><div><div class="num">'.$num.'</div><div class="lbl">'.e($label).'</div>'.($sub !== '' ? '<small class="tile-sub'.($bad ? ' bad' : '').'">'.e($sub).'</small>' : '').'</div></a>'; }
+
 /** One dashboard "needs your attention" item as a list ([] when $n is 0): red = overdue or blocking, otherwise amber. */
 function attention(int $n, string $one, string $many, string $url, string $icon, string $sub = '', bool $red = false): array {
   return $n > 0 ? [['n' => $n, 'label' => $n === 1 ? $one : $many, 'url' => $url, 'icon' => $icon, 'sub' => $sub, 'red' => $red]] : []; }

@@ -11,7 +11,7 @@
 .pj .tile .num.num-sm{font-size:1.45rem;margin-top:30px}
 .pj a.tile{transition:transform .15s,box-shadow .15s}
 .pj a.tile:hover{transform:translateY(-2px);color:var(--text)}
-.tile .tile-sub{color:var(--red-d);font-weight:700}
+.tile .tile-sub.bad{color:var(--red-d);font-weight:700}
 .avatar.more{background:var(--surface-3);color:var(--text)}
 .avatar.empty-av{background:var(--surface-2);color:var(--muted);border:2px dashed var(--border)}
 .dotc.ac{background:var(--ac)}
