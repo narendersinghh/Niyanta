@@ -136,7 +136,8 @@ final class WriteTools {
     $pid = '';
     if (isset($a['project']) && self::s($a, 'project') !== '') {
       $q = self::s($a, 'project', 190);
-      $pid = (string) (int) (ctype_digit($q) ? DB::value('SELECT id FROM projects WHERE id=? AND client_id=?', [(int) $q, (int) $c['id']]) : DB::value('SELECT id FROM projects WHERE client_id=? AND (name=? OR code=?) LIMIT 1', [(int) $c['id'], $q, $q]));
+      [$w, $x] = PA::clientScope($u, 'id');
+      $pid = (string) (int) DB::value('SELECT id FROM projects WHERE client_id=? AND '.(ctype_digit($q) ? 'id=?' : '(name=? OR code=?)')." AND $w LIMIT 1", [(int) $c['id'], ...(ctype_digit($q) ? [(int) $q] : [$q, $q]), ...$x]);
       if ($pid === '0') { throw new \DomainException('No project "'.$q.'" for '.$c['name'].'.'); } }
     $d = Journey::data((int) $c['id'], ['type' => $type, 'title' => self::s($a, 'title', 200), 'body' => self::s($a, 'body', 5100), 'occurred_at' => self::s($a, 'occurred_at') ?: date('Y-m-d H:i'), 'follow_up_at' => self::s($a, 'follow_up_at'), 'is_internal' => $type === 'note' ? '1' : '0', 'project_id' => $pid]);
     $aid = Journey::save((int) $c['id'], null, $d, (int) $u['id']);

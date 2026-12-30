@@ -55,4 +55,7 @@ final class ProjectAccess {
   public static function scope(array $user, string $col = 'p.id'): array {
     $ids = self::visibleProjectIds($user);
     if ($ids === null) { return ['1=1', []]; }
-    return $ids ? [$col.' IN '.DB::in($ids), $ids] : ['0=1', []]; } }
+    return $ids ? [$col.' IN '.DB::in($ids), $ids] : ['0=1', []]; }
+
+  /** The same for lists that belong to a client (client page, invoices, financial reports): who works with projects sees only their own there too; people without any project right (accounts) see them by client. */
+  public static function clientScope(array $user, string $col = 'p.id'): array { return Gate::any(['projects.view', 'projects.view_all'], self::norm($user)) ? self::scope($user, $col) : ['1=1', []]; } }

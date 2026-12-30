@@ -2,6 +2,7 @@
 namespace Modules\Crm\Controllers;
 use Core\{Audit, DB, Response, Storage, ValidationException};
 use Modules\Crm\Services\{ClientAccess, ClientLink, ClientRequests, Clients, Finance, Journey};
+use Modules\Projects\Services\ProjectAccess as PA;
 
 /** Clients: list with KPIs & filters, create/edit (managers, tags), profile with journey/documents/finance, delete. */
 final class ClientController extends CrmController {
@@ -113,8 +114,9 @@ final class ClientController extends CrmController {
     $data['tags'] = DB::all('SELECT t.id, t.name, t.color FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=? ORDER BY t.name', [$id]);
     $data['managers'] = DB::all('SELECT u.id, u.name, u.avatar, u.email, u.designation FROM client_managers cm JOIN users u ON u.id=cm.user_id WHERE cm.client_id=? ORDER BY u.name', [$id]);
     $data['contacts'] = DB::all('SELECT * FROM client_contacts WHERE client_id=? ORDER BY is_primary DESC, name', [$id]);
-    $data['projects'] = $projOn ? DB::all('SELECT id, name, code, status, progress, deadline, budget, service_id FROM projects WHERE client_id=? ORDER BY FIELD(status,\'active\',\'on_hold\',\'inactive\',\'completed\'), id DESC LIMIT 50', [$id]) : [];
-    $data += Journey::clientData($id, $data['projects'], $projOn, $this->request);
+    [$pw, $pp] = $projOn ? PA::clientScope($this->user(), 'id') : ['1=1', []];
+    $data['projects'] = $projOn ? DB::all("SELECT id, name, code, status, progress, deadline, budget, service_id FROM projects WHERE client_id=? AND $pw ORDER BY FIELD(status,'active','on_hold','inactive','completed'), id DESC LIMIT 50", [$id, ...$pp]) : [];
+    $data += Journey::clientData($id, $data['projects'], $projOn, $this->request, $this->user());
     $data['followUps'] = DB::all('SELECT id, title, follow_up_at, type FROM client_activities WHERE client_id=? AND follow_up_at IS NOT NULL AND follow_up_done=0 ORDER BY follow_up_at LIMIT 10', [$id]);
     $data['docs'] = DB::all("SELECT f.id, f.original_name, f.mime, f.size, f.created_at, u.name AS uploader FROM files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.module='crm' AND f.entity_type='client' AND f.entity_id=? ORDER BY f.id DESC", [$id]);
     if (ClientLink::on()) {

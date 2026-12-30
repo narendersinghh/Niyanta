@@ -38,7 +38,7 @@ final class QuotationController extends CrmController {
   public function edit(int $id): Response {
     $doc = $this->doc('quotations', $id);
     if ($doc['invoice_id']) { $this->flash('This quotation was converted to an invoice and can no longer be edited.', 'error'); return $this->redirect('/quotations/'.$id); }
-    $l = $this->formLookups();
+    $l = $this->formLookups((int) $doc['project_id']);
     $l['clients'] += [$doc['client_id'] => $doc['client_company'] ?: $doc['client_name']];
     return $this->view('crm::quotations/form', ['title' => 'Edit '.$doc['number'], 'doc' => $doc, 'items' => DB::all('SELECT * FROM quotation_items WHERE quotation_id=? ORDER BY position, id', [$id])] + $l); }
 

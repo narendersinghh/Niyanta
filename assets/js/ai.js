@@ -80,15 +80,15 @@ sorry=(m,text)=>{bubble({role:"error",content:m||"Something went wrong. Please t
 /* a new chat, another chat: the old answer goes into its own chat, not here */
 leave=()=>{turn++;keep(null);busyOn(false)},
 wait=async id=>{const t=++turn,end=Date.now()+11e4;busyOn(true);let j=null,ms=700;while(t===turn&&Date.now()<end){await new Promise(r=>setTimeout(r,ms));if(t!==turn)return;ms=Math.min(ms+200,2e3);try{j=await N.req("ai/conversations/"+id+"/answer");if(!j.pending)break}catch(e){j=null;if(e.status&&e.status<500&&e.status!==429){j={failed:e.status===404?"This chat was deleted.":e.message};break}}}
-if(t!==turn)return;busyOn(false);keep(null);if(loaded===id){if(j&&j.message)bubble(j.message);else sorry(j&&j.failed||"The answer took too long. Please ask again.",(kept()||{}).q);bottom()}
+if(t!==turn)return;const q=(kept()||{}).q;busyOn(false);keep(null);if(loaded===id){if(j&&j.message)bubble(j.message);else sorry(j&&j.failed||"The answer took too long. Please ask again.",q);bottom()}
 if(!shown())news(true);else if(d.activeElement===d.body)input.focus()};
 const busyOn=on=>{busy=on;typing.hidden=!on;send.disabled=on||!ready;dr.classList.toggle("is-busy",on);clearTimeout(tt);if(on){const t=$("[data-ai-typing-text]",dr);t.textContent="Looking it up…";tt=setTimeout(()=>t.textContent="Still working on it…",9000)}if(on)bottom()};
 const draft=()=>ss.set("ny-ai-draft",input.value);
 const ask=async text=>{text=String(text||"").trim();if(!text||busy||!ready)return;if(say)say.stop(true);
 /* a short yes or no while changes wait answers the cards */
 const last=msgs.lastElementChild,g=last&&last.group;if(g&&g.pending().length&&(YES.test(text)||NO.test(text))){input.value="";grow();return g.run(YES.test(text))}
-bubble({role:"user",content:text});input.value="";draft();grow();busyOn(true);const t=++turn;keep({id:conv||0,t:Date.now(),q:text});
-try{const j=await N.req("ai/chat",{body:{message:text,conversation_id:conv||""}});if(t!==turn)return;setConv(j.conversation.id);loaded=j.conversation.id;if(j.pending){keep({id:conv,t:Date.now(),q:text});return wait(conv)}bubble(j.message);if(!shown())news(true)}
+bubble({role:"user",content:text});input.value="";draft();grow();busyOn(true);const t=++turn,key=Math.random().toString(36).slice(2,10).padEnd(8,"0")+Date.now().toString(36).slice(-8);keep({k:key,q:text});
+try{const j=await N.req("ai/chat",{body:{message:text,conversation_id:conv||"",key}});if(t!==turn)return;setConv(j.conversation.id);loaded=j.conversation.id;if(j.pending)return wait(conv);bubble(j.message);if(!shown())news(true)}
 catch(e){if(t!==turn||bye)return;const c=e.data&&e.data.conversation;if(c){setConv(c.id);loaded=c.id}sorry(e.message,text)}
 keep(null);busyOn(false);bottom();if(shown())input.focus()};
 let bye=false;addEventListener("pagehide",()=>{bye=true});addEventListener("pageshow",()=>{bye=false});
@@ -122,9 +122,9 @@ const q=new URLSearchParams(location.search);if(q.get("ai")==="open"){const c=+q
 else if(ss.get("ny-ai-open")==="1"&&(innerWidth>700||(performance.getEntriesByType("navigation")[0]||{}).type==="reload"))open(true);else root.classList.remove("ai-on","ai-now");
 if(ready&&!input.value){input.value=ss.get("ny-ai-draft")||"";if(!dr.hidden)grow()}
 /* a question of the page before: its answer is on the way, or the page was left before the question arrived */
-const w=kept();if(w&&ready)(async()=>{let id=w.id;if(!id)for(let i=0;i<3&&!id;i++){if(i)await new Promise(r=>setTimeout(r,700));try{const c=(await N.req("ai/conversations")).items[0];if(c&&c.age<=(Date.now()-w.t)/1e3+3)id=c.id}catch(e){}}
+const w=kept();if(w&&ready)(async()=>{let id=0;for(let i=0;i<4&&!id;i++){if(i)await new Promise(r=>setTimeout(r,600));try{id=(await N.req("ai/asked?key="+encodeURIComponent(w.k||""))).id}catch(e){}}
 if(busy||turn)return;if(!id){keep(null);if(!input.value){input.value=w.q;draft();grow()}return}
-if(!conv)setConv(id);if(shown())load(id);else if(conv===id)wait(id)})();
+if(id!==conv)setConv(id);loaded=null;if(shown())load(id);else wait(id)})();
 empty()}
 
 /* ---------- settings page: presets fill the model form; test connection ---------- */

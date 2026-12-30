@@ -46,7 +46,7 @@ final class InvoiceController extends CrmController {
   public function edit(int $id): Response {
     $doc = $this->doc('invoices', $id);
     if (in_array($doc['status'], ['paid', 'cancelled'], true)) { $this->flash(ucfirst($doc['status']).' invoices cannot be edited.', 'error'); return $this->redirect('/invoices/'.$id); }
-    $l = $this->formLookups();
+    $l = $this->formLookups((int) $doc['project_id']);
     $l['clients'] += [$doc['client_id'] => $doc['client_company'] ?: $doc['client_name']];
     return $this->view('crm::invoices/form', ['title' => 'Edit '.$doc['number'], 'doc' => $doc, 'items' => DB::all('SELECT * FROM invoice_items WHERE invoice_id=? ORDER BY position, id', [$id])] + $l); }
 

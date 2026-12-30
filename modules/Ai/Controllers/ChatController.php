@@ -11,8 +11,11 @@ final class ChatController extends Controller {
     return $this->redirect('/?ai=open'.($c > 0 ? '&c='.$c : '')); }
 
   public function conversations(): Response {
-    $rows = DB::all('SELECT id, title, created_at, updated_at, answering_since, failed FROM ai_conversations WHERE user_id=? ORDER BY updated_at DESC, id DESC LIMIT 30', [$this->uid()]);
-    return $this->json(['items' => array_map(static fn ($r) => ['id' => (int) $r['id'], 'title' => $r['title'], 'ago' => ago($r['updated_at']), 'age' => time() - (int) strtotime($r['created_at'])], $rows)]); }
+    $rows = DB::all('SELECT id, title, updated_at FROM ai_conversations WHERE user_id=? ORDER BY updated_at DESC, id DESC LIMIT 30', [$this->uid()]);
+    return $this->json(['items' => array_map(static fn ($r) => ['id' => (int) $r['id'], 'title' => $r['title'], 'ago' => ago($r['updated_at'])], $rows)]); }
+
+  /** The chat that holds the question a page asked just before it was left: {id} or {id: 0} when it never arrived. */
+  public function asked(): Response { $k = $this->request->str('key'); return $this->json(['id' => $k === '' ? 0 : (int) DB::value('SELECT id FROM ai_conversations WHERE user_id=? AND asked=?', [$this->uid(), $k])]); }
 
   public function show(int $id): Response {
     $c = Assistant::conversation($this->user(), $id); [$busy, $failed] = Assistant::state($c);
@@ -38,7 +41,7 @@ final class ChatController extends Controller {
     if (mb_strlen($text) > 2000) { return $this->json(['error' => 'Please keep your message under 2000 characters.'], 422); }
     \Core\Session::release(); /* the answer can take a minute: the person's other tabs and polls must not wait on the session lock */
     ignore_user_abort(true); /* the person may leave or reload the page: the answer still goes into the chat */
-    try { $job = Assistant::start($this->user(), $this->request->int('conversation_id') ?: null, $text); }
+    try { $job = Assistant::start($this->user(), $this->request->int('conversation_id') ?: null, $text, preg_match('/^[a-z0-9]{8,16}$/', $k = $this->request->str('key')) ? $k : ''); }
     catch (AiException $e) { return $this->failed($e); }
     $id = (int) $job['conv']['id'];
     if (App::defers()) {

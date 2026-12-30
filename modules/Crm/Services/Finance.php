@@ -1,6 +1,7 @@
 <?php
 namespace Modules\Crm\Services;
 use Core\{DB, Settings, ValidationException};
+use Modules\Projects\Services\ProjectAccess as PA;
 
 /** Shared money logic for quotations & invoices: line items, server-side totals, race-safe numbering, invoice status. */
 final class Finance {
@@ -79,12 +80,13 @@ final class Finance {
     $key = (string) \Core\App::config('app_key', '');
     return substr(hash_hmac('sha256', 'crm-invoice|'.$inv['id'].'|'.$inv['number'].'|'.$inv['created_at'], $key), 0, 40); }
 
-  /** Projects of the given clients, keyed by id (empty when the Projects module is off). */
-  public static function projects(?array $clientIds = null): array {
+  /** Projects of the given clients, keyed by id (empty when the Projects module is off); with $u only those the person may see, and $keep. */
+  public static function projects(?array $clientIds = null, ?array $u = null, int $keep = 0): array {
     if (!feature_on('projects') || $clientIds === []) { return []; }
     $sql = 'SELECT id, client_id, name, code FROM projects WHERE client_id IS NOT NULL';
     $p = [];
     if ($clientIds !== null) { $sql .= ' AND client_id IN '.DB::in($clientIds); $p = $clientIds; }
+    if ($u) { [$w, $x] = PA::clientScope($u, 'id'); $sql .= " AND ($w OR id=?)"; $p = [...$p, ...$x, $keep]; }
     $rows = [];
     foreach (DB::all($sql.' ORDER BY name LIMIT 2000', $p) as $r) { $rows[(int) $r['id']] = $r; }
     return $rows; } }

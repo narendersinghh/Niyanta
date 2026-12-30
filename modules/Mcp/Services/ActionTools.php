@@ -223,7 +223,7 @@ final class ActionTools {
     $inv = $kind === 'invoice'; $end = $inv ? 'due_date' : 'valid_until';
     $issue = self::s($a, 'issue_date') ?: date('Y-m-d');
     $days = $inv ? max(0, (int) setting('crm.invoice_due_days', 15)) : 30;
-    $in = ['client_id' => (string) $c['id'], 'project_id' => self::docProject($c, $a), 'issue_date' => $issue, $end => array_key_exists($end, $a) ? self::s($a, $end) : (($t = strtotime($issue.' +'.$days.' days')) ? date('Y-m-d', $t) : ''),
+    $in = ['client_id' => (string) $c['id'], 'project_id' => self::docProject($u, $c, $a), 'issue_date' => $issue, $end => array_key_exists($end, $a) ? self::s($a, $end) : (($t = strtotime($issue.' +'.$days.' days')) ? date('Y-m-d', $t) : ''),
       'title' => self::s($a, 'title', 200), 'currency' => self::s($a, 'currency', 10), 'discount' => self::s($a, 'discount', 20), 'notes' => self::s($a, 'notes', 5100), 'terms' => array_key_exists('terms', $a) ? self::s($a, 'terms', 5100) : (string) setting($inv ? 'crm.invoice_terms' : 'crm.quotation_terms', ''), 'items' => self::items($a['items'] ?? null)];
     $id = Documents::create($u, $kind, $in);
     return ['ok' => true, 'message' => ucfirst($kind).' created as a draft. Nothing was sent.', $kind => self::docOut($u, $kind, $id), '_entity' => [$kind, $id]]; }
@@ -239,7 +239,7 @@ final class ActionTools {
     if (self::s($a, 'client', 190) !== '') {
       $c = self::client($u, $a['client']);
       if ((int) $c['id'] !== (int) $doc['client_id'] && $c['status'] === 'inactive') { throw new \DomainException($c['name'].' is inactive. Make the client active first.'); } }
-    $in = ['client_id' => (string) $c['id'], 'project_id' => self::docProject($c, $a, (int) $c['id'] === (int) $doc['client_id'] ? (string) ($doc['project_id'] ?? '') : '')];
+    $in = ['client_id' => (string) $c['id'], 'project_id' => self::docProject($u, $c, $a, (int) $c['id'] === (int) $doc['client_id'] ? (string) ($doc['project_id'] ?? '') : '')];
     foreach (['title' => 200, 'issue_date' => 20, $end => 20, 'currency' => 10, 'discount' => 20, 'notes' => 5100, 'terms' => 5100] as $k => $max) { $in[$k] = array_key_exists($k, $a) ? self::s($a, $k, $max) : (string) ($doc[$k] ?? ''); }
     $in['items'] = array_key_exists('items', $a) ? self::items($a['items']) : DB::all('SELECT description, quantity, unit_price, tax_rate FROM '.($inv ? 'invoice_items WHERE invoice_id' : 'quotation_items WHERE quotation_id').'=? ORDER BY position, id', [$id]);
     Documents::update($u, $kind, $doc, $in);
@@ -289,11 +289,11 @@ final class ActionTools {
     return ($id ? Documents::find($u, $table, $id) : null) ?? throw new \DomainException('No '.$kind.' "'.$q.'" among those of your clients.'); }
 
   /** Project id for a document: $keep when no project argument, '' for none, else a project of the client (id, code or name). */
-  private static function docProject(array $c, array $a, string $keep = ''): string {
+  private static function docProject(array $u, array $c, array $a, string $keep = ''): string {
     if (!array_key_exists('project', $a)) { return $keep; }
     $q = trim(self::s($a, 'project', 190), " #");
     if ($q === '' || in_array(strtolower($q), ['none', 'no', 'null'], true)) { return ''; }
-    $hits = array_filter(Finance::projects([(int) $c['id']]), static fn ($p) => (string) $p['id'] === $q || strcasecmp($p['name'], $q) === 0 || strcasecmp((string) $p['code'], $q) === 0);
+    $hits = array_filter(Finance::projects([(int) $c['id']], $u), static fn ($p) => (string) $p['id'] === $q || strcasecmp($p['name'], $q) === 0 || strcasecmp((string) $p['code'], $q) === 0);
     if (count($hits) === 1) { return (string) array_key_first($hits); }
     throw new \DomainException(($hits ? 'More than one project of '.$c['name'].' matches "'.$q.'"' : 'No project "'.$q.'" of '.$c['name']).'. Use the project id.'); }
 

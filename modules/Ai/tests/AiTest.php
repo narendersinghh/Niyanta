@@ -254,10 +254,11 @@ return [
 
   'an answer goes on without its page: waiting, arrived, failed, interrupted, one question at a time' => function () {
     ['emp' => $emp, 'mgr' => $mgr] = ai_fx(); ai_mock(); Settings::set('ai.user_daily_requests', '0'); act_as($emp); $u = Core\Auth::user();
-    $job = Assistant::start($u, null, 'hi there'); $c = (int) $job['conv']['id']; $ask = static fn (string $x = '/answer') => json_decode(http('GET', '/ai/conversations/'.$c.$x)->body(), true);
-    assert_eq(['pending' => true], $ask()); assert_eq([true, ['hi there']], [($s = $ask(''))['pending'], array_column($s['messages'], 'content')]); assert_true(json_decode(http('GET', '/ai/conversations')->body(), true)['items'][0]['age'] < 30);
+    $job = Assistant::start($u, null, 'hi there', 'abcd1234'); $c = (int) $job['conv']['id'];
+    assert_eq([$c, 0], [json_decode(http('GET', '/ai/asked', ['key' => 'abcd1234'])->body(), true)['id'], json_decode(http('GET', '/ai/asked', ['key' => 'other123'])->body(), true)['id']], 'the next page finds the question'); $ask = static fn (string $x = '/answer') => json_decode(http('GET', '/ai/conversations/'.$c.$x)->body(), true);
+    assert_eq(['pending' => true], $ask()); assert_eq([true, ['hi there']], [($s = $ask(''))['pending'], array_column($s['messages'], 'content')]); 
     $r = ai_chat($emp, 'and another', $c); assert_eq(429, $r['status'], $r['body']); assert_true(str_contains($r['json']['error'], 'still answering'));
-    act_as($mgr); assert_eq(404, http('GET', '/ai/conversations/'.$c.'/answer')->status(), 'only the own chat'); act_as($emp);
+    act_as($mgr); assert_eq(404, http('GET', '/ai/conversations/'.$c.'/answer')->status(), 'only the own chat'); assert_eq(0, json_decode(http('GET', '/ai/asked', ['key' => 'abcd1234'])->body(), true)['id']); act_as($emp);
     $done = Assistant::answer($job); assert_eq($done['message']['content'], $ask()['message']['content']); assert_eq(false, $ask('')['pending']);
     $job = Assistant::start($u, $c, 'please #fail'); assert_throws(AiException::class, static fn () => Assistant::answer($job), 'fails'); assert_true(str_contains($ask()['failed'], 'temporarily unavailable'));
     Assistant::start($u, $c, 'lost one'); DB::update('ai_conversations', ['answering_since' => date('Y-m-d H:i:s', time() - 300)], 'id=?', [$c]); assert_true(str_contains($ask()['failed'], 'interrupted')); assert_true(str_contains($ask('')['failed'], 'interrupted'));

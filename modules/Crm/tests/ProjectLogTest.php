@@ -68,6 +68,13 @@ return [
       assert_eq(2, substr_count($b2, 'id="log-'), 'second page holds the rest (27 entries, 25 per page)'); }
     finally { DB::query('DELETE FROM client_activities WHERE id IN '.DB::in($ids), $ids); } },
 
+  'a client page, its journey and the invoice form show only the projects the person may open' => function () {
+    $f = pl_fx(); DB::insert('client_managers', ['client_id' => $f['c'], 'user_id' => $f['member']]); ClientAccess::flush(); act_as($f['member']);
+    $b = (string) http('GET', '/clients/'.$f['c'])->body(); assert_true(str_contains($b, 'Plog Website') && str_contains($b, 'P1 kickoff') && str_contains($b, 'General call'), 'own project and general entries');
+    assert_true(!str_contains($b, 'Plog Mobile') && !str_contains($b, 'P2 call'), 'the other project of the client stays hidden');
+    $l = Modules\Crm\Services\Finance::projects([$f['c']], Core\Auth::user()); assert_eq([$f['p1']], array_keys($l)); assert_eq(2, count(Modules\Crm\Services\Finance::projects([$f['c']], Core\Auth::user(), $f['p2'])), 'an invoice keeps the project it has');
+    DB::delete('client_managers', 'client_id=? AND user_id=?', [$f['c'], $f['member']]); ClientAccess::flush(); act_as(null); },
+
   'Log activity dialog on the client page: optional Project select, first option "No project", hidden without projects' => function () {
     $f = pl_fx(); act_as($f['mgr']);
     $b = (string) http('GET', '/clients/'.$f['c'])->body();

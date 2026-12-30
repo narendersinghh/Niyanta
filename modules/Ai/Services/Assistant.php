@@ -29,7 +29,7 @@ final class Assistant {
    * Take one user message: checks, saves it and marks the conversation as being answered. Returns the job for answer(), which may run after the
    * response was sent, so the answer arrives in the conversation whatever happens to the page. Throws AiException / HttpException.
    */
-  public static function start(array $u, ?int $convId, string $text): array {
+  public static function start(array $u, ?int $convId, string $text, string $key = ''): array {
     $text = trim(mb_substr($text, 0, 2000));
     if ($text === '') { throw new AiException('Type a question first.', 'empty', 'invalid'); }
     if (!Usage::enabled()) { throw new AiException('The AI assistant is turned off.', 'disabled', 'disabled'); }
@@ -40,10 +40,10 @@ final class Assistant {
     self::freshScope();
     Usage::guard($uid, (string) $row['provider'], (string) $row['model']);
     $now = date('Y-m-d H:i:s');
-    if (!$conv) { $id = DB::insert('ai_conversations', ['user_id' => $uid, 'title' => self::title($text), 'model_id' => $row['id'], 'created_at' => $now, 'updated_at' => $now, 'answering_since' => $now]); $conv = self::conversation($u, $id); }
+    if (!$conv) { $id = DB::insert('ai_conversations', ['user_id' => $uid, 'title' => self::title($text), 'model_id' => $row['id'], 'created_at' => $now, 'updated_at' => $now, 'answering_since' => $now, 'asked' => $key]); $conv = self::conversation($u, $id); }
     else {
       $id = (int) $conv['id']; /* two tabs, two clicks: one question at a time in a chat */
-      if (!DB::query('UPDATE ai_conversations SET answering_since=?, failed=NULL, updated_at=? WHERE id=? AND (answering_since IS NULL OR answering_since<=?)', [$now, $now, $id, date('Y-m-d H:i:s', time() - self::LOST)])->rowCount()) { throw new AiException('I am still answering your last question in this chat. One moment please.', 'busy', 'blocked'); }
+      if (!DB::query('UPDATE ai_conversations SET answering_since=?, failed=NULL, asked=?, updated_at=? WHERE id=? AND (answering_since IS NULL OR answering_since<=?)', [$now, $key, $now, $id, date('Y-m-d H:i:s', time() - self::LOST)])->rowCount()) { throw new AiException('I am still answering your last question in this chat. One moment please.', 'busy', 'blocked'); }
       /* a question that never got its answer makes room for the new one */
       DB::delete('ai_actions', "conversation_id=? AND message_id IS NULL AND status='pending'", [$id]);
       if ($q = DB::value("SELECT MIN(id) FROM ai_messages WHERE conversation_id=? AND role='user' AND id>COALESCE((SELECT MAX(id) FROM ai_messages WHERE conversation_id=? AND role='assistant'), 0)", [$id, $id])) { DB::delete('ai_messages', 'conversation_id=? AND id>=?', [$id, $q]); } }

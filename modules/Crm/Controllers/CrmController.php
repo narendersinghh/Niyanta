@@ -22,9 +22,9 @@ abstract class CrmController extends Controller {
   protected function doc(string $table, int $id): array { return Documents::find($this->user(), $table, $id) ?? $this->abort(404, 'Record not found.'); }
 
   /** Lookups for the quotation/invoice form. */
-  protected function formLookups(): array {
+  protected function formLookups(int $project = 0): array {
     $clients = $this->clientOptions();
-    return ['clients' => $clients, 'projects' => \Modules\Crm\Services\Finance::projects(array_map('intval', array_keys($clients))), 'taxRate' => (float) setting('crm.default_tax_rate', 0), 'styles' => ['css/crm.css'], 'scripts' => ['js/crm.js']]; }
+    return ['clients' => $clients, 'projects' => \Modules\Crm\Services\Finance::projects(array_map('intval', array_keys($clients)), $this->user(), $project), 'taxRate' => (float) setting('crm.default_tax_rate', 0), 'styles' => ['css/crm.css'], 'scripts' => ['js/crm.js']]; }
 
   protected function now(): string { return date('Y-m-d H:i:s'); }
 

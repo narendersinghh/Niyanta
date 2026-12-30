@@ -2,6 +2,7 @@
 namespace Modules\Crm\Services;
 use Core\{Audit, DB, Gate, Request, ValidationException, Validator};
 use Modules\Crm\Controllers\JourneyController;
+use Modules\Projects\Services\ProjectAccess as PA;
 
 /**
  * Client logs (client_activities) organised by project: the client page Journey (type + project chips, grouped "All" view)
@@ -31,17 +32,19 @@ final class Journey {
     return $activityId; }
 
   /** Journey tab data of a client: counts per type and project (one GROUP BY), the filtered page and, in the "All" view, entries grouped by project. */
-  public static function clientData(int $clientId, array $projects, bool $projOn, Request $r): array {
+  public static function clientData(int $clientId, array $projects, bool $projOn, Request $r, array $u): array {
+    /* entries of a project the person may not open stay out of the client's page too */
+    [$pw, $pp] = $projOn ? PA::clientScope($u, 'project_id') : ['1=1', []]; $own = $pw === '1=1' ? 'client_id=?' : "client_id=? AND (project_id IS NULL OR $pw)";
     $jp = min(100000, max(1, $r->int('jp', 1)));
     $jt = $r->str('jt'); $jt = isset(JourneyController::TYPES[$jt]) ? $jt : '';
     $jpr = $r->str('jpr');
-    $counts = DB::all('SELECT type, '.($projOn ? 'project_id' : 'NULL AS project_id').', COUNT(*) AS n FROM client_activities WHERE client_id=? GROUP BY type'.($projOn ? ', project_id' : ''), [$clientId]);
+    $counts = DB::all('SELECT type, '.($projOn ? 'project_id' : 'NULL AS project_id').', COUNT(*) AS n FROM client_activities WHERE '.$own.' GROUP BY type'.($projOn ? ', project_id' : ''), [$clientId, ...$pp]);
     $names = array_column($projects, 'name', 'id');
     $missing = array_values(array_diff(array_filter(array_map(static fn ($c) => (int) $c['project_id'], $counts)), array_map('intval', array_keys($names))));
     if ($projOn && $missing) { $names += DB::pairs('SELECT id, name FROM projects WHERE id IN '.DB::in($missing), $missing); }
     if (!$projOn || ($jpr !== 'none' && !(ctype_digit($jpr) && isset($names[(int) $jpr])))) { $jpr = ''; }
     [$total, $typeCounts, $projCounts] = self::tally($counts, $jt, $jpr);
-    $conds = ['client_id=?']; $p = [$clientId];
+    $conds = [$own]; $p = [$clientId, ...$pp];
     if ($jt !== '') { $conds[] = 'type=?'; $p[] = $jt; }
     $grouped = $projOn && $jpr === '' && array_diff(array_map('strval', array_keys($projCounts)), ['none']);
     if ($jpr === 'none') { $conds[] = 'project_id IS NULL'; } elseif ($jpr !== '') { $conds[] = 'project_id=?'; $p[] = (int) $jpr; }
