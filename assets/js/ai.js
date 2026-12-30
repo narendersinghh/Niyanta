@@ -96,8 +96,9 @@ if(e.target.closest("[data-ai-hist]")){menu.hidden?showMenu():hideMenu()}else if
 d.addEventListener("keydown",e=>{if(e.key==="Escape"&&dr.classList.contains("open")){if(!menu.hidden){hideMenu();histBtn.focus()}else close()}
 if(e.key==="Tab"&&dr.classList.contains("open")&&innerWidth<=700){const f=$$('button:not([disabled]),textarea:not([disabled]),a[href]',dr).filter(x=>x.offsetParent);if(!f.length)return;const a=f[0],z=f[f.length-1];
 if(e.shiftKey&&d.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&d.activeElement===z){e.preventDefault();a.focus()}}});
-form.addEventListener("submit",e=>{e.preventDefault();ask(input.value)});
-input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask(input.value)}});
+/* Enter or Send while it records: write the words down first, they can be read before they are sent */
+const sendIt=e=>{e.preventDefault();if(!(say&&say.hold()))ask(input.value)};form.addEventListener("submit",sendIt);
+input.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing)sendIt(e)});
 input.addEventListener("input",grow);
 /* deep link: ?ai=open[&c=id] */
 const q=new URLSearchParams(location.search);if(q.get("ai")==="open"){const c=+q.get("c");if(c){setConv(c);loaded=null}q.delete("ai");q.delete("c");history.replaceState(null,"",location.pathname+(q.toString()?"?"+q:"")+location.hash);open()}

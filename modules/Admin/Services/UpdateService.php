@@ -203,6 +203,9 @@ final class UpdateService {
       $copying = true;
       $written = self::install($staging, $preserve, $created);
       $log("Installed $written files (".count($created).' new); preserved: '.implode(', ', $preserve));
+      $files = self::fileList($staging);
+      $gone = self::removeOld($files, $preserve);
+      if ($gone) { $log('Removed '.count($gone).' files this version no longer uses: '.implode(', ', array_slice($gone, 0, 40)).(count($gone) > 40 ? ', …' : '')); }
       $ran = Migrator::migrate();
       $log($ran ? 'Migrations run: '.implode(', ', $ran) : 'No pending migrations');
       $p = Modules::syncPermissions();
@@ -212,6 +215,7 @@ final class UpdateService {
       $log('Caches cleared');
       if ($meta['channel'] === 'commit') { Settings::set('updates.current_commit', $meta['ref']); }
       Settings::set('updates.installed_at', date('Y-m-d H:i:s'));
+      @file_put_contents(self::dir().'/files.json', json_encode($files, JSON_UNESCAPED_SLASHES));
       $status = 'success';
       $log('Update to '.$pkg['version'].' completed successfully'); }
     catch (\Throwable $e) {
@@ -308,6 +312,30 @@ final class UpdateService {
       if (str_ends_with($rel, '.php') && function_exists('opcache_invalidate')) { @opcache_invalidate($target, true); }
       $n++; }
     return $n; }
+
+  /** Every file of an unpacked package, relative to its folder. */
+  public static function fileList(string $dir): array {
+    $l = [];
+    foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS)) as $f) { if ($f->isFile()) { $l[] = str_replace('\\', '/', substr($f->getPathname(), strlen($dir) + 1)); } }
+    return $l; }
+
+  /**
+   * Take away code files that came with the version before (storage/updates/files.json) and are not in the new one. Only inside core, modules, views and assets; a file
+   * Niyanta did not bring itself (an own module, an upload) is never on that list and stays. The code backup holds the removed files, so rollback() brings them back.
+   * @return string[] removed files
+   */
+  public static function removeOld(array $new, array $preserve): array {
+    $before = json_decode((string) @file_get_contents(self::dir().'/files.json'), true); $gone = [];
+    if (!is_array($before) || !$new || is_dir(NY_ROOT.'/.git')) { return []; }
+    $preserve = array_merge(self::ALWAYS_PRESERVE, $preserve);
+    foreach (array_diff(array_filter($before, 'is_string'), $new) as $rel) {
+      if (!preg_match('#^(core|modules|views|assets)/#', $rel) || !self::safeName($rel) || self::isPreserved($rel, $preserve)) { continue; }
+      $f = NY_ROOT.'/'.$rel;
+      if (!is_file($f) || is_link($f) || !@unlink($f)) { continue; }
+      if (function_exists('opcache_invalidate') && str_ends_with($rel, '.php')) { @opcache_invalidate($f, true); }
+      $gone[] = $rel;
+      for ($d = dirname($rel); substr_count($d, '/') > 0 && @rmdir(NY_ROOT.'/'.$d); $d = dirname($d)); }
+    return $gone; }
 
   /** Zip the current application code (everything except preserved paths) for rollback. */
   public static function codeBackup(string $zipPath, array $preserve): int {

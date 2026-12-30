@@ -29,13 +29,16 @@ final class ModelRegistry {
     foreach ($rows as &$r) { $r['has_key'] = (string) $r['api_key_enc'] !== ''; unset($r['api_key_enc']); }
     return $rows; }
 
+  /** Every active model, the default first; keys still encrypted. */
+  public static function active(): array {
+    try { return DB::all('SELECT * FROM ai_models WHERE active=1 ORDER BY is_default DESC, id'); }
+    catch (\Throwable) { return []; } }
+
   public static function find(int $id): ?array { return DB::first('SELECT * FROM ai_models WHERE id=?', [$id]); }
 
   /** The model chats run on: the active default, else the first active one. Mock rows only count in debug mode. */
   public static function current(): ?array {
-    try { $rows = DB::all('SELECT * FROM ai_models WHERE active=1 ORDER BY is_default DESC, id'); }
-    catch (\Throwable) { return null; }
-    foreach ($rows as $r) { if ($r['provider'] !== 'mock' || App::config('debug')) { return $r; } }
+    foreach (self::active() as $r) { if ($r['provider'] !== 'mock' || App::config('debug')) { return $r; } }
     return null; }
 
   /** Row with the decrypted key, ready for Provider::make(). */

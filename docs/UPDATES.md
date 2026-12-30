@@ -42,7 +42,7 @@ Offline or manual updates: **Upload package** accepts a release `.zip` (it must 
 4. **Preflight**: the zip extension is available, the app folders are writable and there is enough free disk space.
 5. **Backups**: a full backup (database, `storage/uploads`, `assets/uploads`, `config/config.php`) is listed under Backups. A code backup is saved to `storage/updates/code-backup-<id>.zip`; the three newest are kept.
 6. **Maintenance mode** is turned on with `storage/maintenance.flag`. Super Admins can still use the app while it is on.
-7. Files are extracted to `storage/updates/staging-<id>/`, then copied over the app one file at a time (temp file + rename). Preserved paths are never touched: `config/config.php`, `storage/`, `assets/uploads/`, `.htaccess.local` and `.git`, plus anything listed in `preserve` in `niyanta.json`.
+7. Files are extracted to `storage/updates/staging-<id>/`, then copied over the app one file at a time (temp file + rename). Preserved paths are never touched: `config/config.php`, `storage/`, `assets/uploads/`, `.htaccess.local` and `.git`, plus anything listed in `preserve` in `niyanta.json`. Files in `core`, `modules`, `views` and `assets` that came with the version before (`storage/updates/files.json`) and are not in the new one are removed; files Niyanta did not bring itself stay.
 8. **Migrations** run (`Migrator::migrate()`), permissions are synced, caches and OPcache are cleared.
 9. Maintenance mode is turned off. The step log is stored in `update_logs` and shown at `/admin/updates/<id>`.
 

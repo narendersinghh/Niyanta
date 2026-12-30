@@ -1,6 +1,6 @@
 <?php
 /* Settings › AI assistant: on/off, models (presets), budgets & privacy. Vars: $tabs, $tab, $models, $presets, $providers, $enabled, $current, $used, $budget, $requestsToday, $edit */
-use Modules\Ai\Services\{ModelRegistry, Usage};
+use Modules\Ai\Services\{Dictation, ModelRegistry, Usage};
 $pct = $budget ? min(100, (int) round($used * 100 / $budget)) : 0;
 $ready = $enabled && ModelRegistry::usable($current);
 $o = static fn (string $k, mixed $d = '') => old($k, $d);
@@ -63,9 +63,9 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
 <form class="set-form" method="post" action="<?= e(url('/ai/settings')) ?>" data-dirty-watch><?= csrf_field() ?>
 <section class="card set-card">
   <header class="set-card-head"><h3>Budgets &amp; limits</h3><p>Keep costs predictable. 0 means no limit.</p></header>
-  <div class="form-grid">
+  <div class="form-grid g3">
     <div class="field<?= error_for('monthly_token_budget') ? ' has-error' : '' ?>"><label for="ai-budget">Monthly token budget</label><div class="input-unit"><input type="number" id="ai-budget" name="monthly_token_budget" min="0" max="1000000000" value="<?= e($o('monthly_token_budget', (string) Usage::budget())) ?>" required><span>tokens</span></div><div class="hint">Chats stop for everyone once reached; resets on the 1st.</div><?= error_for('monthly_token_budget') ?></div>
-    <div class="field<?= error_for('user_daily_requests') ? ' has-error' : '' ?>"><label for="ai-daily">Questions and texts per person per day</label><input type="number" id="ai-daily" name="user_daily_requests" min="0" max="100000" value="<?= e($o('user_daily_requests', (string) Usage::dailyLimit())) ?>" required><?= error_for('user_daily_requests') ?></div>
+    <div class="field<?= error_for('user_daily_requests') ? ' has-error' : '' ?>"><label for="ai-daily">Questions per person per day</label><input type="number" id="ai-daily" name="user_daily_requests" min="0" max="100000" value="<?= e($o('user_daily_requests', (string) Usage::dailyLimit())) ?>" required><div class="hint">Chat questions and written texts.</div><?= error_for('user_daily_requests') ?></div>
     <div class="field<?= error_for('max_output_tokens') ? ' has-error' : '' ?>"><label for="ai-max">Max answer length</label><div class="input-unit"><input type="number" id="ai-max" name="max_output_tokens" min="256" max="16000" value="<?= e($o('max_output_tokens', (string) Usage::maxTokens())) ?>" required><span>tokens</span></div><div class="hint">Default for models without their own limit.</div><?= error_for('max_output_tokens') ?></div>
   </div>
 </section>
@@ -78,6 +78,11 @@ $tone = static fn (array $m) => ModelRegistry::presets()[$m['preset']][4] ?? 'la
   <header class="set-card-head"><h3>Privacy</h3><p>Goraiya never sees passwords, API keys, salaries, bank or tax details, ID documents or HR notes, and only reads what the person asking may open.</p></header>
   <div class="form-grid"><div class="field full"><label class="switch-row" for="ai-redact"><span class="switch"><input type="checkbox" id="ai-redact" name="redact_pii" value="1"<?= checked(Usage::redact()) ?>><span></span></span><span class="t">Mask emails, phone numbers and account numbers before sending to cloud providers</span></label>
   <div class="hint">Local models (Ollama, LM Studio on your network) always receive unmasked text.</div></div></div>
+</section>
+<section class="card set-card">
+  <header class="set-card-head"><h3>Dictation</h3><p>People can speak to Goraiya instead of typing. Most browsers turn speech into text themselves; Brave, Chromium and Firefox cannot.</p></header>
+  <div class="form-grid"><div class="field full"><label class="switch-row" for="ai-dictation"><span class="switch"><input type="checkbox" id="ai-dictation" name="dictation" value="1"<?= checked(Dictation::on()) ?>><span></span></span><span class="t">Turn speech into text in Niyanta when the browser cannot</span></label>
+  <div class="hint"><?php $say = Dictation::via(true); if ($say): ?>The sound is sent to <?= e($say) ?> and not kept in Niyanta. It is billed there, usually far below one cent a minute.<?php else: ?>This needs an OpenRouter, OpenAI, Gemini, Groq or Mistral model with a key. Claude models cannot listen.<?php endif ?></div></div></div>
 </section>
 <div class="save-bar"><span class="sb-note"><span class="sb-dot"></span><span data-dirty-text>All changes saved</span></span><span class="xs muted sb-sub">Applies to everyone</span><button type="submit" class="btn primary"><?= icon('check', 'sm') ?> Save changes</button></div>
 </form>

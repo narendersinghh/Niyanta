@@ -31,4 +31,31 @@ return [
     preg_match_all('#<section class="card sl">.*?</section>#s', (string) http('GET', '/admin/settings')->body(), $m); preg_match_all('#<a href="([^"]+)"#', implode('', $m[0]), $l);
     assert_true(count($l[1]) > 8 && count($l[1]) === count(array_unique($l[1])), 'each page once');
     foreach ($l[1] as $u) { assert_eq(200, http('GET', $u)->status(), $u); } },
+
+  'an update takes away files the new version no longer has, only its own, and a rollback brings them back' => function () {
+    $dir = UpdateService::dir(); $had = is_file($dir.'/files.json') ? file_get_contents($dir.'/files.json') : null; $w = static function (string $f): void { @mkdir(dirname(NY_ROOT.'/'.$f), 0775, true); file_put_contents(NY_ROOT.'/'.$f, 'old'); };
+    $own = 'modules/Zzown/keep.txt'; $gone = 'modules/Zzold/views/a.txt'; $up = 'assets/uploads/zz-logo.txt'; $still = 'core/version.php'; $git = is_dir(NY_ROOT.'/.git'); foreach ([$own, $gone, $up] as $f) { $w($f); }
+    try {
+      @unlink($dir.'/files.json'); assert_eq([], UpdateService::removeOld([$still], []), 'nothing without a list of the version before');
+      file_put_contents($dir.'/files.json', json_encode([$gone, $up, $still, 'README.md', 'config/config.php', 'modules/../index.php', 'modules/Zzold/missing.txt', 5]));
+      assert_eq([], UpdateService::removeOld([], []), 'nothing for an empty package');
+      $zip = $dir.'/zz-test.zip'; $z = new ZipArchive(); $z->open($zip, ZipArchive::CREATE | ZipArchive::OVERWRITE); $z->addFile(NY_ROOT.'/'.$gone, $gone); $z->close();
+      if ($git) { assert_eq([], UpdateService::removeOld([$still], [])); }
+      else {
+        assert_eq([$gone], UpdateService::removeOld([$still], ['modules/Kept'])); assert_true(!is_dir(NY_ROOT.'/modules/Zzold') && is_dir(NY_ROOT.'/modules'), 'empty folders go too');
+        foreach ([$own, $up, $still, 'README.md', 'index.php'] as $f) { assert_true(is_file(NY_ROOT.'/'.$f), $f.' stays'); }
+        UpdateService::rollback($zip, []); assert_true(is_file(NY_ROOT.'/'.$gone), 'back after a rollback'); } }
+    finally { foreach ([$own, $gone, $up] as $f) { @unlink(NY_ROOT.'/'.$f); } foreach (['modules/Zzown', 'modules/Zzold/views', 'modules/Zzold'] as $d) { @rmdir(NY_ROOT.'/'.$d); } @unlink($dir.'/zz-test.zip'); @unlink($dir.'/files.json'); if ($had !== null) { file_put_contents($dir.'/files.json', $had); } } },
+
+  'the clean-up of 1.10.1 removes exactly the leftovers of older versions and notes the files of the package' => function () {
+    if (is_dir(NY_ROOT.'/.git')) { return; }
+    $up = (require NY_ROOT.'/modules/Admin/migrations/2026_12_31_100000_remove_old_files.php')['up']; $dir = UpdateService::dir();
+    $old = ['modules/Ai/views/actions/show.php', 'modules/Ai/Services/Json.php', 'modules/Hr/views/leave/_history.php', 'assets/js/attendance-bg.js', 'tools/illustrations/lib.py', 'modules/Admin/views/modules/index.php'];
+    $keep = ['modules/Ai/views/drawer.php', 'modules/Hr/views/leave/_balances.php', 'assets/uploads/zz-logo.txt', 'modules/Ai/views/own.php'];
+    foreach (array_merge($old, array_slice($keep, 2)) as $x) { assert_true(!is_file(NY_ROOT.'/'.$x), $x.' is no file of this version'); @mkdir(dirname(NY_ROOT.'/'.$x), 0775, true); file_put_contents(NY_ROOT.'/'.$x, 'old'); }
+    $all = count(UpdateService::fileList(NY_ROOT.'/modules')); @mkdir($dir.'/staging-9/core', 0775, true); file_put_contents($dir.'/staging-9/core/a.php', 'x');
+    try {
+      $up(); foreach ($old as $x) { assert_true(!is_file(NY_ROOT.'/'.$x), $x.' is gone'); } foreach ($keep as $x) { assert_true(is_file(NY_ROOT.'/'.$x), $x.' stays'); }
+      assert_true(!is_dir(NY_ROOT.'/tools') && !is_dir(NY_ROOT.'/modules/Ai/views/actions'), 'empty folders'); assert_eq($all - 4, count(UpdateService::fileList(NY_ROOT.'/modules')), 'nothing else'); assert_eq(['core/a.php'], json_decode((string) file_get_contents($dir.'/files.json'), true)); }
+    finally { UpdateService::rrmdir($dir.'/staging-9'); @unlink($dir.'/files.json'); foreach (array_slice($keep, 2) as $x) { @unlink(NY_ROOT.'/'.$x); } } },
 ];

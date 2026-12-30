@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Ai\Controllers;
 use Core\{Audit, Controller, DB, Response};
-use Modules\Ai\Services\{Actions, AiException, Assistant, Tools, Writer};
+use Modules\Ai\Services\{Actions, AiException, Assistant, Dictation, Tools, Writer};
 
 /** JSON endpoints behind the chat drawer and the Goraiya button of text fields. Users only ever see their own conversations. */
 final class ChatController extends Controller {
@@ -42,6 +42,14 @@ final class ChatController extends Controller {
     try { $out = Writer::run($this->user(), $in); }
     catch (AiException $e) { return $this->failed($e); }
     return $this->json(['ok' => true, $in['format'] === 'text' ? 'text' : 'html' => $out]); }
+
+  /** Spoken words as text (js/dictate.js, when the browser itself cannot do it). The recording is read from its temporary file and never kept. */
+  public function dictate(): Response {
+    $f = $this->request->file('audio');
+    if (!$f || $f['error'] !== UPLOAD_ERR_OK) { return $this->json(['error' => 'The recording did not arrive. Please try again.'], 422); }
+    \Core\Session::release();
+    try { return $this->json(['ok' => true, 'text' => Dictation::text($this->uid(), $f['size'] > Dictation::MAX_BYTES ? str_repeat(' ', Dictation::MAX_BYTES + 1) : (string) file_get_contents($f['tmp_name']), $this->request->str('lang'))]); }
+    catch (AiException $e) { return $this->failed($e); } }
 
   private function failed(AiException $e): Response { return $this->json(['error' => $e->getMessage()], match ($e->status) { 'blocked' => 429, 'disabled' => 503, 'invalid' => 422, default => 502 }); }
 

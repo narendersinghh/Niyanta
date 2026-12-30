@@ -17,6 +17,7 @@ return [
     $r->get('/ai', [ChatController::class, 'index'], 'ai.use');
     $r->post('/ai/chat', [ChatController::class, 'chat'], ['perm' => 'ai.use', 'throttle' => [20, 60]]);
     $r->post('/ai/write', [ChatController::class, 'write'], ['perm' => 'ai.use', 'feature' => 'ai', 'throttle' => [20, 60]]);
+    $r->post('/ai/dictate', [ChatController::class, 'dictate'], ['perm' => 'ai.use', 'feature' => 'ai', 'throttle' => [20, 60]]);
     $r->get('/ai/conversations', [ChatController::class, 'conversations'], 'ai.use');
     $r->get('/ai/conversations/{id}', [ChatController::class, 'show'], 'ai.use');
     $r->post('/ai/conversations/{id}/delete', [ChatController::class, 'destroy'], 'ai.use');

@@ -11,6 +11,7 @@ namespace Modules\Ai\Services;
  */
 final class MockServer {
   public static function handle(string $url, array $headers, array $body, int $timeout = 50): array {
+    if (str_ends_with($url, '/audio/transcriptions')) { return ['code' => 200, 'json' => ['text' => 'This is what the test model heard.', 'usage' => ['seconds' => 1]], 'raw' => '']; }
     $anthropic = str_ends_with($url, '/v1/messages');
     [$user, $results, $rounds] = $anthropic ? self::readAnthropic($body['messages'] ?? []) : self::readOpenAi($body['messages'] ?? []);
     if (str_contains($user, '#fail')) { return ['code' => 503, 'json' => ['error' => ['message' => 'Mock provider simulated outage']], 'raw' => '']; }

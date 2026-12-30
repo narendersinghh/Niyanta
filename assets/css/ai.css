@@ -113,10 +113,10 @@
 @keyframes dc-ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--primary) 45%,transparent)}70%,100%{box-shadow:0 0 0 9px transparent}}
 .dc-f{position:relative;display:grid}.dc-f>textarea{padding-right:50px}.dc-f>.dc-b{position:absolute;right:9px;bottom:9px;width:36px;height:36px;border-radius:50%}
 .dc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;margin:8px 4px 0;font-size:.86rem}.dc-bar[hidden]{display:none}.dc-m{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
-.dc-bar .dc-l{width:auto;max-width:170px;min-height:34px;height:34px;padding:0 30px 0 12px;font-size:.84rem;border-radius:99px}.dc-p{flex-basis:100%;color:var(--muted);font-size:.79rem}.dc-p:empty{display:none}
+.dc-bar:not(.bad) .dc-m{white-space:nowrap;min-width:max-content}.dc-t i{font-style:normal}.dc-bar .dc-l{width:auto;flex:0 1 170px;min-width:0;min-height:34px;height:34px;padding:0 30px 0 12px;font-size:.84rem;border-radius:99px}.dc-p{flex-basis:100%;color:var(--muted);font-size:.79rem}.dc-p:empty{display:none}.dc-t{color:var(--muted);font-size:.82rem;font-variant-numeric:tabular-nums}.dc-t:empty,.dc-bar.busy .dc-l{display:none}
 .dc-w{display:inline-flex;align-items:center;gap:3px;height:16px}.dc-w i{width:3px;height:100%;border-radius:2px;background:var(--primary);transform:scaleY(.35);animation:dc-w .9s infinite ease-in-out}.dc-w i:nth-child(2){animation-delay:.18s}.dc-w i:nth-child(3){animation-delay:.36s}@keyframes dc-w{50%{transform:scaleY(1)}}
 .dc-bar.bad .dc-w,.dc-bar.bad .dc-p{display:none}.dc-bar.bad .dc-m{color:var(--red-d)}
-@media (max-width:700px){.dc-b{position:relative}.dc-b::after{content:"";position:absolute;inset:-4px -3px}.dc-bar .dc-l{min-height:42px;height:42px;font-size:16px}}
+@media (max-width:700px){.dc-b{position:relative}.dc-b::after{content:"";position:absolute;inset:-4px -3px}.dc-t i{display:none}.dc-bar .dc-l{min-height:42px;height:42px;font-size:16px;padding-right:12px}}
 @media (prefers-reduced-motion:reduce){.dc-b.on,.dc-w i{animation:none}.dc-w i{transform:none}}
 .ai-foot{display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin:7px 4px 0;font-size:.79rem;color:var(--muted)}
 .ai-foot kbd{font:inherit;font-size:.79rem;border:1px solid var(--border);border-bottom-width:2px;border-radius:5px;padding:0 4px;background:var(--surface-2)}
