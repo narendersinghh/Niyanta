@@ -159,3 +159,8 @@
 .ai-launch{position:relative}.ai-launch.has-new::after{content:"";position:absolute;top:-3px;right:-1px;width:13px;height:13px;border-radius:50%;background:var(--lav);border:2px solid var(--surface)}
 /* open on the page before: no sliding in again */
 html.ai-now .app,html.ai-now .ai-drawer,html.ai-now .ai-scrim{transition:none}
+/* open beside the page: the top bar gets smaller instead of running under the chat */
+@media (min-width:1280px) and (max-width:1700px){html.ai-on .topbar{gap:.6rem}html.ai-on .top-actions{gap:.5rem}html.ai-on .search .kbd,html.ai-on .user-chip .uname,html.ai-on .tm-lbl,html.ai-on .ai-launch span{display:none}html.ai-on .ai-launch{width:42px;padding:0;justify-content:center}}
+/* no room beside the page: a small window in the corner, so the page and its buttons can still be used */
+@media (min-width:701px) and (max-width:1279px){.ai-drawer{top:auto;right:16px;bottom:16px;width:370px;height:min(580px,calc(100vh - 110px));border:1px solid var(--border);border-radius:20px;overflow:hidden;box-shadow:0 24px 60px -20px rgba(8,11,16,.55);transform:translateX(calc(100% + 32px))}}
+[data-theme=dark] .ai-dots i:first-child{background:#5B9BFF}
