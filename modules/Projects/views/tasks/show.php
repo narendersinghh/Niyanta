@@ -84,6 +84,7 @@ $more = ($canManage ? '<button type="button" data-modal="task-edit">'.icon('edit
       </form>
       <?php endif ?>
     </section>
+    <?php if (!empty($clientReq['files'])): ?><section class="card"><div class="card-head"><div class="sec-head mb0"><span class="sec-ic"><?= icon('image') ?></span><h3>From the client</h3></div><span class="xs muted"><?= e($clientReq['client'].', '.fdate($clientReq['sent_at'])) ?></span></div><?= partial('crm::requests/files', ['files' => $clientReq['files']]) ?></section><?php endif ?>
     <section class="card" id="files">
       <div class="card-head"><div class="sec-head mb0"><span class="sec-ic ac-sky"><?= icon('paperclip') ?></span><h3>Attachments</h3></div><span class="pill pill-gray"><?= count($files) ?></span></div>
       <?php if ($files): ?><div class="file-list"><?php foreach ($files as $f): ?>

@@ -25,6 +25,7 @@ if ($pr['manager_id'] && !in_array((int) $pr['manager_id'], array_map('intval', 
 </div>
 <div class="grid g-main">
   <div class="stack">
+    <?php if (!empty($requests)): ?><?= partial('crm::requests/card', ['p' => $requests, 'filter' => 'project='.$id]) ?><?php endif ?>
     <section class="card ac-<?= e($pr['color']) ?>">
       <div class="sec-head"><span class="sec-ic"><?= icon('file-text') ?></span><h3>About this project</h3><?php if ($nums['cr'] && $time): ?><a class="pill pill-lemon ml-a" href="<?= e(url('/projects/'.$id.'?tab=changes')) ?>"><?= icon('refresh', 'sm') ?> <?= $nums['cr'] ?> pending change request<?= $nums['cr'] > 1 ? 's' : '' ?></a><?php endif ?></div>
       <?php if ($brief): $bx = \Core\Html::excerpt((string) $brief['body_html'], 320); ?>

@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Projects\Controllers;
 use Core\{Audit, Controller, DB, Response, Storage, ValidationException};
-use Modules\Projects\Services\{ProjectAccess as PA, ProjectBrief, ProjectService as PS, ProjectWrite as PW, ReadyTasks, ServiceCatalog as SC};
+use Modules\Projects\Services\{Folders, ProjectAccess as PA, ProjectBrief, ProjectService as PS, ProjectWrite as PW, ReadyTasks, ServiceCatalog as SC};
 
 /** Projects: list, create/edit, detail tabs (overview, brief, board, list, milestones, change requests, files). */
 final class ProjectController extends Controller {
@@ -121,17 +121,35 @@ final class ProjectController extends Controller {
     $this->flash('Project deleted.');
     return $this->redirect('/projects'); }
 
+  /** One file (file; JSON for the uploader and the brief editor) or several at once (files[]) into the project or one of its folders. */
   public function upload(int $id): Response {
     $this->visible($id);
-    if (!$this->can('projects.manage') && !$this->can('projects.tasks.manage') && !$this->can('projects.tasks.update_own')) { $this->abort(403, 'You cannot upload files to this project.'); }
-    $f = $this->request->file('file') ?? throw new ValidationException(['file' => 'Choose a file to upload.']);
+    if (!PA::canUpload($this->user(), $id)) { $this->abort(403, 'You cannot upload files to this project.'); }
+    $list = ($one = $this->request->file('file')) ? [$one] : $this->request->files('files');
+    if (!$list) { throw new ValidationException(['file' => 'Choose a file to upload.']); }
+    $folder = Folders::chosen($id, $this->request->int('folder_id'));
     $cat = in_array($c = $this->request->str('category'), ['general', 'brief', 'design', 'contract', 'deliverable'], true) ? $c : 'general';
-    $fid = Storage::attach($f, 'projects', 'project', $id, $cat);
-    if ($this->request->wantsJson()) { /* the brief editor uploads pasted / dropped files and inserts an image or a link */
-      $row = DB::find('files', $fid);
-      return $this->json(['id' => $fid, 'name' => $row['original_name'], 'size' => (int) $row['size'], 'image' => in_array($row['mime'], ['image/png', 'image/jpeg', 'image/webp', 'image/gif'], true), 'url' => url('/files/'.$fid.'/view'), 'download' => url('/files/'.$fid)]); }
-    $this->flash('File uploaded.');
-    return $this->redirect('/projects/'.$id.'?tab='.($this->request->str('return') === 'brief' ? 'brief' : 'files')); }
+    $done = []; $bad = [];
+    foreach ($list as $f) {
+      try {
+        Folders::checkRoom((int) $f['size']);
+        $done[] = Storage::attach($f, 'projects', 'project', $id, $cat, Storage::PROJECT, Storage::mediaMax(), ['folder_id' => $folder ? (int) $folder['id'] : null]); }
+      catch (ValidationException $e) { if (count($list) === 1) { throw $e; } $bad[] = str_limit((string) $f['name'], 60).': '.implode(' ', $e->errors); } }
+    if ($this->request->wantsJson()) {
+      $row = DB::find('files', $done[0] ?? 0) ?? throw new ValidationException(['file' => implode(' ', $bad)]);
+      return $this->json(['id' => (int) $row['id'], 'name' => $row['original_name'], 'size' => (int) $row['size'], 'image' => Storage::kind((string) $row['mime']) === 'image', 'url' => url('/files/'.$row['id'].'/view'), 'download' => url('/files/'.$row['id'])]); }
+    $this->flash(($done ? (count($done) === 1 ? 'File uploaded.' : count($done).' files uploaded.') : '').($bad ? ($done ? ' Not uploaded: ' : '').implode(' ', $bad) : ''), $bad ? 'error' : 'success');
+    return $this->redirect('/projects/'.$id.'?tab='.($this->request->str('return') === 'brief' ? 'brief' : 'files'.($folder ? '&folder='.$folder['id'] : ''))); }
+
+  /** Files tab: folders, one page of files (?folder=, ?q=, ?type=media|files) and the attachments of tasks. */
+  private function filesTab(array $pr): array {
+    $id = (int) $pr['id']; $u = $this->user();
+    $folders = Folders::all($id);
+    $folder = array_column($folders, null, 'id')[$this->request->int('folder')] ?? null;
+    $q = mb_substr($this->request->str('q'), 0, 100); $kind = in_array($k = $this->request->str('type'), ['media', 'files'], true) ? $k : '';
+    $root = !$folder && $q === '' && $kind === '';
+    return ['folders' => $folders, 'folder' => $folder, 'fq' => $q, 'fkind' => $kind, 'fp' => Folders::files($id, $folder, $q, $kind), 'folderManage' => PA::canManageTasks($u, $id) || PA::canManageProject($u, $id),
+      'clientPage' => $pr['client_id'] && feature_on('client_links'), 'taskFiles' => $root ? DB::all("SELECT f.id, f.original_name, f.mime, f.size, f.created_at, t.id AS task_id, t.title AS task_title FROM files f JOIN tasks t ON t.id=f.entity_id WHERE f.module='projects' AND f.entity_type='task' AND t.project_id=? ORDER BY f.id DESC LIMIT 50", [$id]) : []]; }
 
   public function show(int $id): Response {
     $u = $this->user();
@@ -144,7 +162,7 @@ final class ProjectController extends Controller {
     $nums['log'] = $logView ? \Modules\Crm\Services\ProjectLog::count($id) : 0;
     $isBrief = $tab === 'brief';
     $data = ['title' => $pr['name'], 'pr' => $pr, 'prServices' => SC::linked([$id])[$id] ?? [], 'tab' => $tab, 'team' => $team, 'sc' => $sc, 'nums' => array_map('intval', $nums), 'logView' => $logView, 'logWrite' => $logWrite,
-      'styles' => ['css/projects.css', 'css/todos.css', ...($isBrief ? ['css/editor.css'] : []), ...($logView ? ['css/crm.css'] : []), ...($logWrite && feature_on('meetings') ? ['css/meetings.css'] : [])], 'scripts' => ['js/projects.js', 'js/taskdialog.js', ...($isBrief ? ['js/editor.js'] : []), ...($logWrite ? ['js/crm.js'] : []), ...($logWrite && feature_on('meetings') ? ['js/meetings.js'] : [])],
+      'styles' => ['css/projects.css', 'css/todos.css', ...(in_array($tab, ['files', 'overview'], true) ? ['css/files.css'] : []), ...($isBrief ? ['css/editor.css'] : []), ...($logView ? ['css/crm.css'] : []), ...($logWrite && feature_on('meetings') ? ['css/meetings.css'] : [])], 'scripts' => ['js/projects.js', 'js/taskdialog.js', ...(in_array($tab, ['files', 'overview'], true) ? ['js/files.js'] : []), ...($isBrief ? ['js/editor.js'] : []), ...($logWrite ? ['js/crm.js'] : []), ...($logWrite && feature_on('meetings') ? ['js/meetings.js'] : [])],
       'canManage' => PA::canManageProject($u, $id), 'canTasks' => PA::canManageTasks($u, $id), 'canCr' => $this->can('projects.change_requests.manage'), 'canDelete' => $this->can('projects.delete')];
     /* tasks of the services' lists that are not here yet: offered on the board and the list */
     $data['ready'] = $data['canTasks'] && $data['prServices'] && in_array($tab, ['board', 'list'], true) && in_array($pr['status'], ['active', 'on_hold'], true) ? ReadyTasks::missing($id, array_column($data['prServices'], 'id')) : [0, 0, 0];
@@ -156,7 +174,7 @@ final class ProjectController extends Controller {
       'milestones' => ['milestones' => $this->milestones($id)],
       'changes' => ['crs' => DB::all('SELECT cr.*, d.name AS decided_name, c.name AS creator FROM change_requests cr LEFT JOIN users d ON d.id=cr.decided_by LEFT JOIN users c ON c.id=cr.created_by WHERE cr.project_id=? ORDER BY cr.id DESC', [$id])],
       'log' => \Modules\Crm\Services\ProjectLog::tab($pr, $this->request, $logWrite),
-      'files' => ['files' => Storage::files('project', $id), 'taskFiles' => DB::all("SELECT f.id, f.original_name, f.size, f.created_at, t.id AS task_id, t.title AS task_title FROM files f JOIN tasks t ON t.id=f.entity_id WHERE f.module='projects' AND f.entity_type='task' AND t.project_id=? ORDER BY f.id DESC LIMIT 50", [$id])] };
+      'files' => $this->filesTab($pr) };
     return $this->view('projects::projects/show', $data); }
 
   private function milestones(int $id): array {
@@ -169,7 +187,8 @@ final class ProjectController extends Controller {
     $estTasks = (float) DB::value('SELECT IFNULL(SUM(estimated_hours),0) FROM tasks WHERE project_id=? AND parent_id IS NULL', [$id]);
     $upcoming = DB::all("SELECT t.id, t.title, t.due_date, t.status, t.priority, u.name AS assignee, u.avatar FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id WHERE t.project_id=? AND t.status<>'done' AND t.due_date IS NOT NULL ORDER BY t.due_date LIMIT 6", [$id]);
     $brief = DB::first('SELECT b.body_html, b.updated_at, u.name AS updated_name FROM project_briefs b LEFT JOIN users u ON u.id=b.updated_by WHERE b.project_id=?', [$id]);
-    return ['brief' => $brief, 'milestones' => $this->milestones($id), 'sec' => $sec, 'load' => $load, 'estTasks' => $estTasks, 'upcoming' => $upcoming]; }
+    $rq = feature_on('client_links') && class_exists(\Modules\Crm\Services\ClientRequests::class) ? \Modules\Crm\Services\ClientRequests::page($this->user(), ['project' => $id], 3) : null;
+    return ['requests' => $rq, 'brief' => $brief, 'milestones' => $this->milestones($id), 'sec' => $sec, 'load' => $load, 'estTasks' => $estTasks, 'upcoming' => $upcoming]; }
 
   private function board(int $id): array {
     $tasks = DB::all("SELECT t.id, t.title, t.status, t.priority, t.due_date, t.assignee_id, t.position, t.project_id, u.name AS assignee, u.avatar, IFNULL(s.total,0) AS sub_total, IFNULL(s.done,0) AS sub_done, IFNULL(c.n,0) AS comments, IFNULL(d.open_deps,0) AS open_deps

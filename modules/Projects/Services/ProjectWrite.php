@@ -73,8 +73,10 @@ final class ProjectWrite {
     if ($off = array_diff($before, $members)) { $members = [...$members, ...array_map('intval', DB::column("SELECT id FROM users WHERE status<>'active' AND id IN ".DB::in($off), array_values($off)))]; } /* the form cannot show them, so saving must not remove them */
     $svcChanged = $sids !== $svcBefore;
     $fin = $d['status'] !== 'completed' ? ['completed_on' => null] : ($old['status'] === 'completed' ? [] : ['completed_on' => date('Y-m-d')]);
-    DB::transaction(static function () use ($id, $d, $fin, $members, $before, $sids, $svcChanged) {
+    $newClient = (int) $d['client_id'] !== (int) $old['client_id'];
+    DB::transaction(static function () use ($id, $d, $fin, $members, $before, $sids, $svcChanged, $newClient) {
       DB::update('projects', $d + $fin + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
+      if ($newClient) { Folders::closeToClient($id); }
       if ($gone = array_values(array_diff($before, $members))) { DB::query('DELETE FROM project_members WHERE project_id=? AND user_id IN '.DB::in($gone), [$id, ...$gone]); }
       DB::insertMany('project_members', array_map(static fn ($m) => ['project_id' => $id, 'user_id' => $m, 'role' => null], array_values(array_diff($members, $before))));
       if ($svcChanged) { ServiceCatalog::setLinks($id, $sids, false); } });

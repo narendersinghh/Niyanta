@@ -1,6 +1,6 @@
 <?php
-use Modules\Crm\Controllers\{ClientController, JourneyController, ProjectLogController, QuotationController, InvoiceController, ReportController};
-use Modules\Crm\Services\{ClientAccess, Hooks};
+use Modules\Crm\Controllers\{ClientController, ClientPortalController, ClientRequestController, JourneyController, ProjectLogController, QuotationController, InvoiceController, ReportController};
+use Modules\Crm\Services\{ClientAccess, ClientRequests, Hooks, Portal};
 
 return [
   'key' => 'crm', 'name' => 'Client Management', 'icon' => 'briefcase', 'order' => 10, 'version' => '1.0.0',
@@ -19,6 +19,7 @@ return [
   ],
   'nav' => [
     ['label' => 'Clients', 'icon' => 'briefcase', 'color' => '#FE8A29', 'url' => '/clients', 'perm' => 'crm.clients.view', 'section' => 'clients', 'order' => 1],
+    ['label' => 'Client requests', 'icon' => 'message', 'color' => '#0966F4', 'url' => '/client-requests', 'perm' => ClientRequests::PERMS, 'feature' => 'client_links', 'section' => 'clients', 'order' => 1, 'badge' => static fn (): int => ClientRequests::waiting(user())],
     ['label' => 'Quotations', 'icon' => 'file-text', 'color' => '#FE8A29', 'url' => '/quotations', 'perm' => 'crm.quotations.view', 'section' => 'clients', 'order' => 2],
     ['label' => 'Invoices', 'icon' => 'receipt', 'color' => '#12B5A0', 'url' => '/invoices', 'perm' => 'crm.finance.view', 'section' => 'clients', 'order' => 3],
     ['label' => 'Financial Reports', 'icon' => 'chart', 'color' => '#0966F4', 'url' => '/crm/reports', 'perm' => 'crm.reports.view', 'feature' => 'invoices', 'section' => 'clients', 'order' => 4],
@@ -42,6 +43,22 @@ return [
     $r->post('/clients/{id}/activities/{activity_id}/delete', [JourneyController::class, 'deleteActivity'], $m);
     $r->post('/clients/{id}/activities/{activity_id}/done', [JourneyController::class, 'followUpDone'], $m);
     $r->post('/clients/{id}/documents', [JourneyController::class, 'upload'], 'crm.documents.manage');
+    /* Private client link: the page of the client (no login, the secret is the key; see ClientPortalController) and its requests for the team */
+    $r->post('/clients/{id}/link', [ClientRequestController::class, 'renew'], ['perm' => $m, 'feature' => 'client_links']);
+    $r->post('/clients/{id}/link/switch', [ClientRequestController::class, 'toggle'], ['perm' => $m, 'feature' => 'client_links']);
+    $cr = ['perm' => ClientRequests::PERMS, 'feature' => 'client_links'];
+    $r->get('/client-requests', [ClientRequestController::class, 'index'], $cr);
+    $r->post('/client-requests/{id}/task', [ClientRequestController::class, 'task'], ['perm' => 'projects.tasks.manage', 'feature' => 'client_links']);
+    $r->post('/client-requests/{id}/decline', [ClientRequestController::class, 'decline'], $cr);
+    $r->post('/client-requests/{id}/done', [ClientRequestController::class, 'done'], $cr);
+    $pub = ['auth' => false, 'csrf' => false];
+    $r->get('/c/{secret}', [ClientPortalController::class, 'show'], $pub);
+    $r->post('/c/{secret}', [ClientPortalController::class, 'submit'], $pub);
+    $r->get('/c/{secret}/folders/{folder_id}', [ClientPortalController::class, 'folder'], $pub);
+    $r->get('/c/{secret}/files/{file_id}', [ClientPortalController::class, 'file'], $pub);
+    $r->post('/c/{secret}/requests', [ClientPortalController::class, 'start'], $pub);
+    $r->post('/c/{secret}/requests/{id}/files', [ClientPortalController::class, 'upload'], $pub);
+    $r->post('/c/{secret}/requests/{id}/send', [ClientPortalController::class, 'send'], $pub);
     /* Client log written from the project page (also for internal projects without a client); needs the projects feature too. */
     $pl = ['perm' => $m, 'feature' => 'projects'];
     $r->post('/projects/{id}/activities', [ProjectLogController::class, 'save'], $pl);
@@ -78,6 +95,7 @@ return [
     $r->get('/crm/reports/outstanding.csv', [ReportController::class, 'outstandingCsv'], ['perm' => 'crm.reports.view', 'feature' => 'invoices']);
   },
   'widgets' => [
+    ['zone' => 'side', 'order' => 5, 'perm' => ClientRequests::PERMS, 'feature' => 'client_links', 'render' => static fn (array $u): array => ['html' => '', 'attention' => attention(ClientRequests::waiting($u), 'New client request', 'New client requests', '/client-requests', 'message', 'Make a task or answer')]],
     ['zone' => 'kpis', 'order' => 31, 'perm' => 'crm.clients.view', 'feature' => 'clients', 'render' => fn (array $u): string => Hooks::activeClientsTile($u)],
     ['zone' => 'kpis', 'order' => 10, 'perm' => 'crm.finance.view', 'feature' => 'invoices', 'render' => fn (array $u): string => Hooks::outstandingTile($u)],
     ['zone' => 'main', 'order' => 20, 'perm' => 'crm.clients.view', 'feature' => 'clients', 'render' => fn (array $u): array => Hooks::followUpsWidget($u)],
@@ -86,10 +104,13 @@ return [
   ],
   'search' => fn (string $q, array $u): array => Hooks::search($q, $u),
   'cron' => [
+    'client_requests_finish' => ['feature' => 'client_links', 'every' => 15, 'run' => [Portal::class, 'finishOpen']],
     'mark_overdue' => ['feature' => 'invoices', 'daily' => '00:20', 'run' => fn (): string => Hooks::markOverdue()],
     'payment_reminders' => ['feature' => ['invoices', 'clients'], 'daily' => '09:10', 'run' => fn (): string => Hooks::reminders()],
   ],
   'file_access' => [
+    /* sent by a client without a project: whoever sees the request */
+    'client_request' => static fn (array $u, int $id, array $file, string $mode = 'view'): bool => feature_on('client_links') && ($q = ClientRequests::find($u, $id)) && ($mode !== 'delete' || ClientRequests::canAnswer($u, $q)),
     'client' => fn (array $u, int $id, array $file, string $mode = 'view'): bool => ClientAccess::canSee($u, $id) && Core\Gate::allows($mode === 'delete' ? 'crm.documents.manage' : 'crm.clients.view', $u),
   ],
 ];

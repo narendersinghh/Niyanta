@@ -3,6 +3,8 @@ namespace Core;
 
 final class Response {
   private ?\Closure $stream = null;
+  /** Part of $file to send: [first byte, length]. */
+  private ?array $range = null;
   public function __construct(private string $body = '', private int $status = 200, private array $headers = [], private ?string $file = null) {}
 
   public static function json(mixed $data, int $status = 200): self { return new self(json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $status, ['Content-Type' => 'application/json; charset=utf-8']); }
@@ -19,7 +21,8 @@ final class Response {
   /**
    * Stream a private file; caller must have authorised access. Inline files (screenshots, avatars, previews) carry an ETag
    * and Last-Modified and answer 304 to conditional requests (the caller's authorisation ran first), so a revisit costs no
-   * bandwidth; attachments are never cached.
+   * bandwidth; attachments are never cached. A single byte range is honoured (206): players need it to start and seek videos,
+   * Safari does not play without it, and interrupted downloads resume.
    */
   public static function file(string $path, string $name, ?string $mime = null, bool $inline = false): self {
     if (!is_file($path)) { return self::error(404, 'File not found.'); }
@@ -27,12 +30,18 @@ final class Response {
     $safe = preg_replace('/[^\w.\- ]+/', '_', $name);
     $mtime = (int) filemtime($path); $size = (int) filesize($path);
     $h = ['Content-Type' => $mime, 'Content-Disposition' => ($inline ? 'inline' : 'attachment').'; filename="'.$safe.'"; filename*=UTF-8\'\''.rawurlencode($name), 'Cache-Control' => $inline ? 'private, no-cache' : 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+    $req = Request::current(); $etag = '"'.substr(hash('sha256', $path.'|'.$mtime.'|'.$size), 0, 32).'"';
     if ($inline) {
-      $etag = '"'.substr(hash('sha256', $path.'|'.$mtime.'|'.$size), 0, 32).'"';
       $h += ['ETag' => $etag, 'Last-Modified' => gmdate('D, d M Y H:i:s', $mtime).' GMT'];
-      $req = Request::current();
       $inm = (string) $req->header('If-None-Match'); $ims = (string) $req->header('If-Modified-Since');
       if (($inm !== '' && hash_equals($etag, trim($inm))) || ($inm === '' && $ims !== '' && strtotime($ims) >= $mtime)) { return new self('', 304, array_diff_key($h, array_flip(['Content-Type', 'Content-Disposition']))); } }
+    $h['Accept-Ranges'] = 'bytes'; $if = trim((string) $req->header('If-Range'));
+    if ($size && preg_match('/^bytes=(\d*)-(\d*)$/', trim((string) $req->header('Range')), $m) && $m[1].$m[2] !== '' && ($if === '' || $if === $etag)) {
+      [$from, $to] = $m[1] === '' ? [max(0, $size - (int) $m[2]), $size - 1] : [(int) $m[1], $m[2] === '' ? $size - 1 : min((int) $m[2], $size - 1)];
+      if ($from > $to) { return new self('', 416, ['Content-Range' => 'bytes */'.$size, 'Accept-Ranges' => 'bytes']); }
+      $r = new self('', 206, $h + ['Content-Range' => "bytes $from-$to/$size", 'Content-Length' => (string) ($to - $from + 1)], $path);
+      $r->range = [$from, $to - $from + 1];
+      return $r; }
     return new self('', 200, $h + ['Content-Length' => (string) $size], $path); }
 
   /**
@@ -99,6 +108,10 @@ final class Response {
       foreach ($this->headers + self::securityHeaders() + ['Content-Type' => 'text/html; charset=utf-8'] as $k => $v) { header($k.': '.$v); }
       if (App::config('debug') || App::config('profile')) { header('Server-Timing: '.self::timing()); } }
     /* a file can take minutes to reach a slow client (installers, backups): free the session lock and the database connection first; a stream keeps its connection (DB::cursor) */
-    if ($this->file) { Session::release(); App::releaseDb(); while (ob_get_level()) { ob_end_clean(); } readfile($this->file); return; }
+    if ($this->file) { Session::release(); App::releaseDb(); while (ob_get_level()) { ob_end_clean(); }
+      if (!$this->range) { readfile($this->file); return; }
+      [$from, $left] = $this->range; $f = fopen($this->file, 'rb'); fseek($f, $from);
+      while ($left > 0 && !connection_aborted() && ($b = fread($f, min($left, 262144))) !== false && $b !== '') { echo $b; flush(); $left -= strlen($b); }
+      fclose($f); return; }
     if ($this->stream) { Session::release(); $out = fopen('php://output', 'w'); ($this->stream)($out); fclose($out); return; }
     echo $this->body; } }

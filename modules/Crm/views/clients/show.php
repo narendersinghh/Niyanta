@@ -74,6 +74,7 @@ $moreMenu = Ui::more([
 
 <div data-panel="overview" data-group="client" class="grid g-main">
   <div class="stack">
+    <?php if (!empty($requests)): ?><?= partial('crm::requests/card', ['p' => $requests, 'filter' => 'client='.$cid]) ?><?php endif ?>
     <div class="card">
       <div class="card-head"><h3>Key details</h3><?php if ($manage): ?><a class="btn sm ghost" href="<?= e(url($base.'/edit')) ?>"><?= icon('edit', 'sm') ?> Edit</a><?php endif ?></div>
       <dl class="kv crm-kv">
@@ -120,6 +121,7 @@ $moreMenu = Ui::more([
     <?php endif ?>
   </div>
   <div class="stack">
+    <?php if (isset($link)): ?><?= partial('crm::partials/link_card', ['c' => $c, 'link' => $link]) ?><?php endif ?>
     <?php if ($fin): $inv = (float) $sum['invoiced']; $pct = $inv > 0 ? min(100, (int) round((float) $sum['paid'] / $inv * 100)) : 0; ?>
     <div class="card spotlight">
       <div class="card-head"><h3>Financial summary</h3><?php if ($finManage): ?><a class="btn sm soft" href="<?= e(url('/invoices/create?client_id='.$cid)) ?>"><?= icon('plus', 'sm') ?> Invoice</a><?php endif ?></div>

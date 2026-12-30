@@ -1,0 +1,35 @@
+/* The client's private page (/c/...): one narrow column, big controls, no app navigation */
+.cp{min-height:100dvh;padding-bottom:48px}
+.cp-w{width:min(760px,100% - 32px);margin:0 auto}
+.cp-top{background:var(--surface);border-bottom:1px solid var(--border);padding:14px 0;margin-bottom:26px}
+.cp-top .cp-w{display:flex;align-items:center;gap:12px}
+.cp-top b{font-size:1.05rem;overflow-wrap:anywhere}
+.cp-logo{height:42px;max-width:150px;object-fit:contain;border-radius:10px}
+[data-theme=dark] .cp-logo{background:#fff;padding:5px 8px}
+.cp-mark{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;flex:none;background:#0966F4;color:#fff;font-weight:800;font-size:1.2rem}
+.cp-hello{margin:0 4px 18px}
+.cp-hello h1{font-size:1.75rem;margin-bottom:4px;overflow-wrap:anywhere}
+.cp-hello p{margin:0}
+.cp main>.card{margin-bottom:18px}
+.cp .card h2{font-size:1.2rem;margin-bottom:14px}
+.cp-back{display:inline-flex;align-items:center;gap:4px;color:var(--link);font-weight:600;margin-bottom:10px;min-height:32px}
+.cp input,.cp select,.cp textarea{font-size:16px}
+.cp select{min-height:48px}
+.cp-lbl{display:block;font-weight:600;margin-bottom:6px}
+.cp .form .field>label:not(.dropzone){font-weight:600}
+.cp-send{width:100%;min-height:52px;font-size:1.05rem;justify-content:center;margin-top:4px}
+.cp-reqs{display:grid}
+.cp-req{padding:14px 0;border-top:1px solid var(--border);display:grid;gap:6px}
+.cp-req:first-child{border-top:0;padding-top:0}
+.cp-req:last-child{padding-bottom:0}
+.cp-req p{margin:0;overflow-wrap:anywhere}
+.cp-req-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cp-long summary{cursor:pointer;list-style:none;overflow-wrap:anywhere}
+.cp-long summary::-webkit-details-marker{display:none}
+.cp-long summary b{color:var(--link)}
+.cp-long[open] summary{display:none}
+.cp-answer{padding:10px 14px;border-radius:14px;background:var(--surface-2);border:1px solid var(--border)}
+.cp-note{text-align:center;padding:44px 24px;margin-top:8vh}
+.cp-note h1{font-size:1.45rem}
+.cp-note-ic{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;margin:0 auto 16px;background:var(--lav-s);color:var(--lav-d)}
+@media (max-width:560px){.cp-w{width:calc(100% - 24px)}.cp main>.card{padding:18px 16px}.cp-hello h1{font-size:1.5rem}}

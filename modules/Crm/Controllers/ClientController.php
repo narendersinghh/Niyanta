@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Crm\Controllers;
 use Core\{Audit, DB, Response, Storage, ValidationException};
-use Modules\Crm\Services\{ClientAccess, Clients, Finance, Journey};
+use Modules\Crm\Services\{ClientAccess, ClientLink, ClientRequests, Clients, Finance, Journey};
 
 /** Clients: list with KPIs & filters, create/edit (managers, tags), profile with journey/documents/finance, delete. */
 final class ClientController extends CrmController {
@@ -61,7 +61,7 @@ final class ClientController extends CrmController {
   public function destroy(int $id): Response {
     $c = $this->client($id);
     if (DB::value('SELECT 1 FROM invoices WHERE client_id=? LIMIT 1', [$id])) { $this->flash('This client has invoices and cannot be deleted. Mark the client inactive instead.', 'error'); return $this->redirect('/clients/'.$id); }
-    $files = DB::column("SELECT id FROM files WHERE module='crm' AND entity_type='client' AND entity_id=?", [$id]);
+    $files = DB::column("SELECT id FROM files WHERE module='crm' AND ((entity_type='client' AND entity_id=?) OR (entity_type='client_request' AND entity_id IN (SELECT id FROM client_requests WHERE client_id=?)))", [$id, $id]);
     $logo = $c['logo'] ?? null;
     DB::transaction(static function () use ($id) {
       DB::delete('quotations', 'client_id=?', [$id]);
@@ -117,6 +117,10 @@ final class ClientController extends CrmController {
     $data += Journey::clientData($id, $data['projects'], $projOn, $this->request);
     $data['followUps'] = DB::all('SELECT id, title, follow_up_at, type FROM client_activities WHERE client_id=? AND follow_up_at IS NOT NULL AND follow_up_done=0 ORDER BY follow_up_at LIMIT 10', [$id]);
     $data['docs'] = DB::all("SELECT f.id, f.original_name, f.mime, f.size, f.created_at, u.name AS uploader FROM files f LEFT JOIN users u ON u.id=f.uploaded_by WHERE f.module='crm' AND f.entity_type='client' AND f.entity_id=? ORDER BY f.id DESC", [$id]);
+    if (ClientLink::on()) {
+      $data['styles'][] = 'css/files.css'; $data['scripts'][] = 'js/files.js';
+      $data['requests'] = ClientRequests::page($this->user(), ['client' => $id], 5);
+      if ($this->can('crm.clients.manage')) { try { $data['link'] = ClientLink::get($id, $this->uid()); } catch (\RuntimeException) { $data['link'] = ['url' => null, 'enabled' => false, 'created_at' => null]; } } } /* no sodium on the server: the card says so */
     $data['sum'] = ['invoiced' => 0, 'paid' => 0, 'outstanding' => 0, 'overdue' => 0];
     $data['quotes'] = $data['invoices'] = $data['payments'] = [];
     if ($qv) { $data['quotes'] = DB::all('SELECT id, number, title, issue_date, valid_until, status, total, invoice_id FROM quotations WHERE client_id=? ORDER BY id DESC LIMIT 50', [$id]); }

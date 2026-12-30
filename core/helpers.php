@@ -107,6 +107,8 @@ function wa_number(array $u): ?string { return ($u['whatsapp'] ?? null) ?: ($u['
 function wa_link(?string $phone, string $text = ''): string { $d = preg_replace('/\D+/', '', (string) $phone); return 'https://wa.me/'.$d.($text ? '?text='.rawurlencode($text) : ''); }
 /** Count with its word: plural(1, 'task') = "1 task", plural(3, 'entry', 'entries') = "3 entries". */
 function plural(int|float|string $n, string $one, string $many = ''): string { return $n.' '.((float) $n === 1.0 ? $one : ($many ?: $one.'s')); }
+/** File size for people: "340 KB", "2.4 MB", "1.2 GB". */
+function size_text(int|float $b): string { return $b >= 1073741824 ? round($b / 1073741824, 1).' GB' : ($b >= 1048576 ? round($b / 1048576, 1).' MB' : max($b > 0 ? 1 : 0, (int) round($b / 1024)).' KB'); }
 function str_limit(?string $s, int $n = 80): string { $s = (string) $s; return mb_strlen($s) > $n ? mb_substr($s, 0, $n - 1).'…' : $s; }
 function query_merge(array $add): string { return '?'.http_build_query(array_merge($_GET, $add)); }
 

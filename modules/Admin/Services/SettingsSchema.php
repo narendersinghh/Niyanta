@@ -254,7 +254,8 @@ final class SettingsSchema {
         $days('retention.cron_logs_days', 'Scheduler run history', 'One row per background job run.', 30),
         $days('retention.ai_usage_days', 'AI usage log', 'Token usage records of the AI assistant.', 180) + ['feature' => 'ai'],
         $days('retention.sessions_days', 'Expired sign-in sessions', 'Sign-ins not used for this long, never less than how long a sign-in lasts. 0 keeps them.', 7),
-        $num('storage.max_upload_mb', 'Maximum upload size (MB)', 1, 512, 'Cannot exceed the PHP upload limit shown above.', ['default' => '10', 'section' => 'Uploads'])],
+        $num('storage.max_upload_mb', 'Maximum upload size (MB)', 1, 512, 'Cannot exceed the PHP upload limit shown above.', ['default' => '10', 'section' => 'Uploads']),
+        $num('storage.max_media_mb', 'Largest file in projects and from clients (MB)', 1, 1024, 'Photos, videos and files in project folders and from the private client link. Cannot exceed the PHP upload limit either.', ['default' => '100'])],
       'backups' => [
         ['key' => 'backups.enabled', 'label' => 'Automatic daily backups', 'type' => 'toggle', 'default' => '1', 'span' => true, 'section' => 'Schedule & retention'],
         ['key' => 'backups.time', 'label' => 'Run at (server time)', 'type' => 'time', 'rules' => 'required|time', 'default' => '02:30'],

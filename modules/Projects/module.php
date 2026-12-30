@@ -1,5 +1,5 @@
 <?php
-use Modules\Projects\Controllers\{BriefController, ProjectController, ServiceController, TaskController, MilestoneController, ChangeRequestController, SummaryController, WorkReportController, DayUpdateController};
+use Modules\Projects\Controllers\{BriefController, ProjectController, ServiceController, TaskController, MilestoneController, ChangeRequestController, FolderController, SummaryController, WorkReportController, DayUpdateController};
 use Modules\Projects\Services\{DayUpdate, Morning, ProjectAccess, ProjectService, Widgets};
 
 return [
@@ -45,6 +45,10 @@ return [
     $r->post('/projects/{id}/status', [ProjectController::class, 'status'], 'projects.manage');
     $r->post('/projects/{id}/delete', [ProjectController::class, 'destroy'], 'projects.delete');
     $r->post('/projects/{id}/files', [ProjectController::class, 'upload'], $view);
+    $r->post('/projects/{id}/files/move', [FolderController::class, 'move'], $view);
+    $r->post('/projects/{id}/folders', [FolderController::class, 'store'], $view);
+    $r->post('/projects/{id}/folders/{folder_id}', [FolderController::class, 'save'], $view);
+    $r->post('/projects/{id}/folders/{folder_id}/delete', [FolderController::class, 'destroy'], $view);
     $r->post('/projects/{id}/brief', [BriefController::class, 'save'], $view);
     $r->post('/projects/{id}/brief/revisions/{rev_id}/restore', [BriefController::class, 'restore'], $view);
     $r->post('/projects/{id}/tasks', [TaskController::class, 'store'], 'projects.tasks.manage');

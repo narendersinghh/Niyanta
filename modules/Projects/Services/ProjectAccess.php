@@ -48,6 +48,9 @@ final class ProjectAccess {
   public static function canManageTasks(array $user, int $projectId): bool { return Gate::allows('projects.tasks.manage', self::norm($user)) && self::canSee($user, $projectId); }
   public static function canManageProject(array $user, int $projectId): bool { return Gate::allows('projects.manage', self::norm($user)) && self::canSee($user, $projectId); }
 
+  /** Add files (and folders) to a visible project. */
+  public static function canUpload(array $user, int $projectId): bool { return Gate::any(['projects.manage', 'projects.tasks.manage', 'projects.tasks.update_own'], self::norm($user)) && self::canSee($user, $projectId); }
+
   /** SQL fragment restricting a project id column to visible projects: [sql, params]. */
   public static function scope(array $user, string $col = 'p.id'): array {
     $ids = self::visibleProjectIds($user);

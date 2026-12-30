@@ -15,6 +15,7 @@ final class ErrorLog {
   /** Secrets never reach the log: reset and cron tokens in paths, install keys, tokens and sign-in codes in query strings, bearer values in messages. Stops at quotes, so JSON stays valid. */
   public static function redact(string $s): string {
     $s = preg_replace('#(/(?:reset-password|cron/run|shared/invoice/\d+)/)[^/?\s"\\\\]+#', '$1[redacted]', $s);
+    $s = preg_replace('#(/c/)[A-Za-z0-9_-]{20,}#', '$1[redacted]', $s); /* private client links */
     $s = preg_replace('#([?&](?:k|token|key|password|api_key|secret|_token|code|state)=)[^&\s"\\\\]*#i', '$1[redacted]', $s);
     return preg_replace('#\b(ny(?:t|m[acr]?)_[a-f0-9]{8})[a-f0-9]+\b|\b(Bearer\s+)[^\s"\\\\]+#i', '$1$2[redacted]', $s); }
 

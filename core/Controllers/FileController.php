@@ -20,7 +20,7 @@ final class FileController extends Controller {
 
   public function inline(int $id): Response {
     $f = $this->authorized($id);
-    $safe = in_array($f['mime'], ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif'], true);
+    $safe = in_array($f['mime'], Storage::INLINE, true);
     return Response::file(Storage::path($f['disk_path']), $f['original_name'], $f['mime'], $safe); }
 
   public function delete(int $id): Response {

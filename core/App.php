@@ -54,8 +54,8 @@ final class App {
     $req = Request::capture();
     set_exception_handler(static fn (\Throwable $e) => self::handleException($e, $req));
     self::boot();
-    /* the desktop tracker API and the MCP / OAuth machine endpoints authenticate with bearer tokens and send no cookie: a session there would only create a new empty session file per request */
-    if (!preg_match('#^/(api/agent/|mcp$|oauth/(token|register|revoke)$|\.well-known/)#', $req->path())) { Session::start(); }
+    /* the desktop tracker API and the MCP / OAuth machine endpoints authenticate with bearer tokens and send no cookie: a session there would only create a new empty session file per request. Private client links (/c/) carry their secret in the address and never use a sign-in */
+    if (!preg_match('#^/(c/|api/agent/|mcp$|oauth/(token|register|revoke)$|\.well-known/)#', $req->path())) { Session::start(); }
     $r = self::router();
     if (!self::installed()) { Installer::routes($r); }
     else {

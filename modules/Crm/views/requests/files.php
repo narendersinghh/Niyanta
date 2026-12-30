@@ -1,0 +1,7 @@
+<?php
+use Core\Storage;
+/* Files of a client request for the team: $files (id, original_name, mime, size). Opened through /files/{id}, which checks the reader. */
+$media = array_filter($files, static fn ($f) => in_array(Storage::kind((string) $f['mime']), ['image', 'video'], true)); $other = array_diff_key($files, $media);
+?>
+<?php if ($media): ?><div class="rq-media"><?php foreach ($media as $f): $v = Storage::kind((string) $f['mime']) === 'video'; $u = url('/files/'.$f['id'].'/view'); ?><a class="fl-thumb<?= $v ? ' vid' : '' ?>" href="<?= e($u) ?>" target="_blank" rel="noopener" data-view="<?= $v ? 'video' : 'image' ?>" data-name="<?= e($f['original_name']) ?>" data-get="<?= e(url('/files/'.$f['id'])) ?>" title="<?= e($f['original_name']) ?>" aria-label="Open <?= e($f['original_name']) ?>"><?= $v ? '<span class="fl-play">'.icon('play').'</span>' : '<img src="'.e($u).'" alt="" loading="lazy" decoding="async">' ?></a><?php endforeach ?></div><?php endif ?>
+<?php if ($other): ?><div class="rq-files"><?php foreach ($other as $f): $k = Storage::kind((string) $f['mime']); ?><a class="chip" href="<?= e(url('/files/'.$f['id'].($k || $f['mime'] === 'application/pdf' ? '/view' : ''))) ?>" target="_blank" rel="noopener"<?= $k ? ' data-view="'.$k.'" data-name="'.e($f['original_name']).'" data-get="'.e(url('/files/'.$f['id'])).'"' : '' ?>><?= icon($k ? 'play' : 'file', 'sm') ?> <span class="truncate"><?= e($f['original_name']) ?></span> <span class="xs muted"><?= e(size_text((int) $f['size'])) ?></span></a><?php endforeach ?></div><?php endif ?>

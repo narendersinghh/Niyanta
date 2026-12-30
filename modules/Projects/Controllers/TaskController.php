@@ -187,6 +187,7 @@ final class TaskController extends Controller {
     $canManage = PA::canManageTasks($u, (int) $t['project_id']);
     $data = ['title' => $t['title'], 't' => $t, 'subs' => $subs, 'deps' => $deps, 'blocking' => $blocking, 'comments' => $comments, 'files' => Storage::files('task', $id), 'sec' => $own, 'subSec' => $subSec,
       'canEdit' => $canEdit, 'canManage' => $canManage, 'styles' => ['css/projects.css', 'css/todos.css'], 'scripts' => ['js/projects.js']];
+    if ($data['clientReq'] = class_exists(\Modules\Crm\Services\ClientRequests::class) ? \Modules\Crm\Services\ClientRequests::forTask($id) : null) { $data['styles'][] = 'css/files.css'; $data['scripts'][] = 'js/files.js'; }
     if ($canManage) {
       $data['candidates'] = DB::pairs('SELECT id, title FROM tasks WHERE project_id=? AND id<>? AND id NOT IN (SELECT depends_on_id FROM task_dependencies WHERE task_id=?) ORDER BY parent_id IS NOT NULL, title LIMIT 300', [(int) $t['project_id'], $id, $id]);
       $data['assignees'] = PS::team((int) $t['project_id']);
