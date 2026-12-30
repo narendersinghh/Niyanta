@@ -1,10 +1,10 @@
 <?php
 namespace Modules\Mcp\Services;
-use Core\{Audit, Auth, DB, Html, HttpException, RateLimiter, ValidationException};
+use Core\{Audit, Auth, DB, Html, HttpException, RateLimiter, ValidationException, Validator};
 use Modules\Ai\Services\Scope;
 use Modules\Attendance\Controllers\TimeController;
-use Modules\Crm\Controllers\{InvoiceController, QuotationController};
-use Modules\Crm\Services\Finance;
+use Modules\Crm\Controllers\{InvoiceController, JourneyController, QuotationController};
+use Modules\Crm\Services\{ClientLink, ClientRequests, Clients, Finance};
 use Modules\Hr\Services\LeaveChanges;
 use Modules\Mcp\Services\ActionTools as A;
 use Modules\Meetings\Controllers\MeetingController;
@@ -13,7 +13,7 @@ use Modules\Notes\Services\NoteStore;
 use Modules\Notices\Controllers\NoticeController;
 use Modules\Notices\Services\Notices;
 use Modules\Projects\Controllers\TaskController;
-use Modules\Projects\Services\{ProjectAccess as PA, ProjectBrief, ProjectService as PS};
+use Modules\Projects\Services\{ProjectAccess as PA, ProjectBrief, ProjectService as PS, ProjectWrite as PW};
 use Modules\Todos\Controllers\TodoController;
 use Modules\Todos\Services\Todos;
 
@@ -26,7 +26,9 @@ use Modules\Todos\Services\Todos;
  */
 final class MoreTools {
   /** Two-step tools: without confirm=true they only preview (no limit hit, no audit row). */
-  public const CONFIRM = ['cancel_meeting', 'cancel_leave', 'mark_quotation', 'convert_quotation', 'record_payment', 'create_team_note'];
+  public const CONFIRM = ['cancel_meeting', 'cancel_leave', 'mark_quotation', 'convert_quotation', 'record_payment', 'create_team_note', 'assign_people', 'answer_client_request'];
+  /** Clients and projects per assign_people, so that every one fits on the card. */
+  public const MAX_ASSIGN = 40;
 
   /** name => [title, description, properties, required, available fn(array $u): bool, destructive] */
   private static function defs(): array {
@@ -40,8 +42,13 @@ final class MoreTools {
     $meet = static fn (array $u) => feature_on('meetings') && Scope::can('meetings.use', $u);
     $quote = static fn (array $u) => feature_on('quotations') && Scope::can('crm.quotations.view', $u) && Scope::can('crm.quotations.manage', $u);
     $inv = static fn (array $u) => feature_on('invoices') && Scope::can('crm.finance.view', $u) && Scope::can('crm.finance.manage', $u);
+    $crm = static fn (array $u) => feature_on('clients') && Scope::can('crm.clients.view', $u) && Scope::can('crm.clients.manage', $u);
+    $proj = static fn (array $u) => feature_on('projects') && Scope::can('projects.manage', $u);
     $meeting = $str('Meeting id (see upcoming_meetings) or its exact title.');
     return [
+      'assign_people' => ['Assign people', 'Assign colleagues to clients (their account team) and/or projects (their team, or as project manager), or take them off; several at once. The others stay. People added are told.'.$step, ['people' => $names('Colleagues: names, e-mails or "me".'), 'clients' => $names('Clients (ids, names or companies) whose account team changes. At most '.self::MAX_ASSIGN.' clients and projects together.'), 'projects' => $names('Projects (ids, codes or names).'), 'action' => ['type' => 'string', 'enum' => ['add', 'remove'], 'description' => 'Default add.'], 'project_role' => ['type' => 'string', 'enum' => ['member', 'manager'], 'description' => 'For projects: member (default), or manager = make this one person the project manager.'], 'confirm' => $confirm], ['people'], static fn (array $u) => $crm($u) || $proj($u), true],
+      'answer_client_request' => ['Answer client request', 'Answer a request a client sent through their private page (see client_requests): make a task of it, mark it as done, or decline it. The client sees the new state, and the note of a declined one.'.$step, ['request' => $str('Request id.', 20), 'answer' => ['type' => 'string', 'enum' => ['task', 'done', 'decline']], 'project' => $str('For a task: project id, code or name (default: the project of the request).'), 'title' => $str('For a task: title (default: the first words of the request).', 255), 'assignee' => $str('For a task: project member (name, e-mail or "me").'), 'due_date' => $date('For a task: due date'), 'note' => $str('When declining: a text the client reads.', 500), 'confirm' => $confirm], ['request', 'answer'], static fn (array $u) => ClientLink::on() && ($crm($u) || (feature_on('projects') && Scope::can('projects.tasks.manage', $u))), true],
+      'save_client_contact' => ['Save contact person', 'Add a contact person to a client, or change the one with this name. Only the fields given change.', ['client' => $str('Client id, name or company.'), 'name' => $str('Name of the contact person.', 150), 'new_name' => $str('Only to rename an existing contact person.', 150), 'designation' => $str('Job title.', 120), 'email' => $str('E-mail.'), 'phone' => $str('Phone, e.g. +91 98765 43210.', 30), 'main' => ['type' => 'boolean', 'description' => 'The main contact of the client.']], ['client', 'name'], $crm, true],
       'add_subtask' => ['Add subtask', 'Add a subtask to a project task the user may work on. Someone else than the assignee of the task can only be chosen by people who manage the project\'s tasks.', ['task' => $str('Id or exact title of the task it belongs to.', 255), 'title' => $str('Title of the subtask.', 255), 'assignee' => $str('Project member: name, email or "me" (default: the assignee of the task).'), 'due_date' => $date('Due date')], ['task', 'title'], static fn (array $u) => feature_on('projects') && (Scope::can('projects.tasks.manage', $u) || Scope::can('projects.tasks.update_own', $u)), false],
       'add_to_brief' => ['Add to project brief', 'Add text below the brief of a project (its shared document). What is there stays, and the earlier version is kept in its history.', ['project' => $str('Project id, code or name.'), 'text' => $str('Plain text; an empty line starts a new paragraph.', 10000)], ['project', 'text'], static fn (array $u) => feature_on('projects') && Scope::can('projects.manage', $u), false],
       'update_todo' => ['Update to-do', 'Change a to-do (Tasks & routines) the user created or manages. Only the fields given change; an empty value clears dates and estimate. The day of a routine\'s to-do cannot be moved.', ['todo' => $str('To-do id or exact title.', 255), 'title' => $str('New title.', 255), 'description' => $str('Replaces the description.', 5000), 'assignee' => $str('"me", or a name or email.'), 'due_date' => $date('Due date'), 'start_date' => $date('Start date'), 'priority' => $prio, 'status' => ['type' => 'string', 'enum' => array_keys(PS::TASK_STATUSES)], 'estimated_hours' => $hours], ['todo'], $todo, true],
@@ -105,6 +112,77 @@ final class MoreTools {
   private static function next(string $tool): array { return ['next' => 'Call '.$tool.' again with the same arguments and confirm=true once the user agrees.']; }
   /** Is argument $k missing, empty or "none"? */
   private static function blank(array $a, string $k): bool { return in_array(strtolower(A::s($a, $k, 255)), ['', 'none', 'no', 'null'], true); }
+
+  /* ---------- clients and people ---------- */
+
+  private static function m_assign_people(array $u, array $a): array {
+    $crm = feature_on('clients') && Scope::can('crm.clients.manage', $u); $add = A::s($a, 'action') !== 'remove'; $boss = A::s($a, 'project_role') === 'manager';
+    $who = $cl = $pr = $l = $jobs = []; $order = static fn (array $ids): string => $ids ? implode(', ', DB::column('SELECT name FROM users WHERE id IN '.DB::in($ids).' ORDER BY name', array_values($ids))) : 'none';
+    foreach (A::listArg($a, 'people') as $x) { $p = A::person($u, $x); $who[(int) $p['id']] = $p; }
+    if (!$who) { throw new \DomainException('Name the people.'); }
+    foreach (A::listArg($a, 'clients') as $x) { $c = A::client($u, $x); $cl[(int) $c['id']] = $c['name']; }
+    foreach (A::listArg($a, 'projects') as $x) { $p = A::project($u, $x); $pr[(int) $p['id']] = $p['name']; }
+    if (!$cl && !$pr) { throw new \DomainException('Name the clients or projects.'); }
+    if (count($cl) + count($pr) > self::MAX_ASSIGN) { throw new \DomainException('At most '.self::MAX_ASSIGN.' clients and projects at once.'); }
+    if ($cl && !$crm) { throw new \DomainException('You cannot change the account team of clients: it needs permission to manage clients.'); }
+    if ($pr && $boss && (!$add || count($who) !== 1)) { throw new \DomainException('A project has one manager: name one person to make project manager.'); }
+    if ($pr && $boss) { A::projectManager($u, (string) array_key_first($who)); }
+    $ids = array_map('strval', array_keys($who)); $names = implode(', ', array_column($who, 'name'));
+    foreach ($cl as $id => $n) {
+      $now = array_map('intval', DB::column('SELECT user_id FROM client_managers WHERE client_id=?', [$id])); $new = A::accountTeam($u, $now, [$add ? 'add_team' : 'remove_team' => $ids]);
+      if (array_diff($new, $now) || array_diff($now, $new)) { $jobs[] = static fn () => Clients::setTeam($u, $id, $new); $l[] = [$n, $order($now), $order($new)]; } }
+    foreach ($pr as $id => $n) {
+      if (!PA::canManageProject($u, $id)) { throw new \DomainException('You cannot change the team of '.$n.'.'); }
+      $row = DB::find('projects', $id); $in = PW::input($row); $was = $boss ? array_filter([(int) $row['manager_id']]) : $in['members'];
+      $new = $boss ? array_keys($who) : array_values(array_unique($add ? [...$was, ...array_keys($who)] : array_diff($was, array_keys($who))));
+      if (!array_diff($new, $was) && !array_diff($was, $new)) { continue; }
+      if ($boss) { $in['manager_id'] = (string) $new[0]; } else { $in['members'] = $new; }
+      PW::data($id, $in, $in['service_ids']); $jobs[] = static fn () => PW::update($row, $in, (int) $u['id']); $l[] = [$n.($boss ? ' (project manager)' : ($cl ? ' (project)' : '')), $order($was), $order($new)]; }
+    if (!$l) { return ['ok' => true, 'already_done' => 'Nothing to change: '.$names.($add ? ' already there.' : ' not there.')]; }
+    $what = implode(' and ', array_filter([$cl ? plural(count($cl), 'client') : '', $pr ? plural(count($pr), 'project') : '']));
+    $r = ['changes' => array_map(static fn ($x) => ['name' => $x[0], 'before' => $x[1], 'after' => $x[2]], $l), '_subject' => $names, '_refs' => ['people' => $ids, 'clients' => array_map('strval', array_keys($cl)), 'projects' => array_map('strval', array_keys($pr))], '_card' => [[$add ? 'Assign' : 'Take off', null, $names], ...$l]];
+    if (!A::confirmed($a)) { return ['preview' => true, 'will' => ($add ? 'Assign ' : 'Take off ').$names.': '.$what.($boss && $pr ? ' (as project manager)' : '').', '.count($l).' of them change.'] + $r + self::next('assign_people'); }
+    DB::transaction(static function () use ($jobs): void { foreach ($jobs as $j) { $j(); } });
+    $url = $cl ? (count($cl) === 1 ? '/clients/'.array_key_first($cl) : '/clients') : (count($pr) === 1 ? '/projects/'.array_key_first($pr) : '/projects');
+    return ['ok' => true, 'message' => $names.($add ? ' assigned: ' : ' taken off: ').plural(count($l), 'record').' changed.', 'url' => absolute_url($url)] + $r + (count($cl) + count($pr) === 1 ? ['_entity' => [$cl ? 'client' : 'project', (int) array_key_first($cl ?: $pr)]] : []); }
+
+  private static function m_answer_client_request(array $u, array $a): array {
+    $r = ClientRequests::find($u, (int) A::s($a, 'request', 20)) ?? throw new \DomainException('No client request with this id among those you can see.');
+    $id = (int) $r['id']; $how = A::s($a, 'answer'); $note = A::s($a, 'note', 600);
+    if (!in_array($how, ['task', 'done', 'decline'], true)) { throw new \DomainException('answer must be task, done or decline.'); }
+    if ($r['state'] !== 'new') { return ['ok' => true, 'already_done' => 'This request was already answered.']; }
+    $card = [['Client', null, (string) ($r['company'] ?: $r['client'])], ['Request', null, trim((string) $r['body']) ?: 'Files only']]; $in = [];
+    if ($how === 'task') {
+      $may = ClientRequests::projects($u, $r); $pid = self::blank($a, 'project') ? (isset($may[(int) $r['project_id']]) ? (int) $r['project_id'] : (count($may) === 1 ? (int) array_key_first($may) : 0)) : (int) A::project($u, $a['project'])['id'];
+      if (!isset($may[$pid]) || !PA::canManageTasks($u, $pid)) { throw new \DomainException($may ? 'Choose the project for the task: '.implode(', ', array_slice($may, 0, 20)).'.' : 'There is no project of this client you can add a task to.'); }
+      $due = A::s($a, 'due_date', 20); if ($due !== '' && !Validator::isDate($due)) { throw new \DomainException('due_date must be a date, YYYY-MM-DD.'); }
+      $as = self::blank($a, 'assignee') ? 0 : WriteTools::member($u, $pid, $a['assignee']);
+      $in = ['title' => A::s($a, 'title', 255) ?: ClientRequests::title($r), 'project_id' => $pid, 'assignee_id' => $as ? (string) $as : '', 'due_date' => $due];
+      array_push($card, ['Task', null, $in['title']], ['Project', null, $may[$pid]], ['Assigned to', null, $as ? (string) DB::value('SELECT name FROM users WHERE id=?', [$as]) : 'Nobody yet'], ['Due', null, $due !== '' ? fdate($due) : ''], ['The client sees', null, 'In progress']); }
+    elseif (!ClientRequests::canAnswer($u, $r)) { throw new \DomainException('You cannot answer this request.'); }
+    else { array_push($card, ['The client sees', null, $how === 'done' ? 'Done' : 'Declined'], ['Note to the client', null, $how === 'decline' ? $note : '']); }
+    $out = ['_entity' => ['client', (int) $r['client_id']], '_subject' => $r['company'] ?: $r['client'], '_card' => $card] + ($in ? ['_refs' => ['project' => $in['project_id']]] : []);
+    if (!A::confirmed($a)) { return ['preview' => true, 'will' => ['task' => 'Make the task "'.($in['title'] ?? '').'" of the request.', 'done' => 'Mark the request as done.', 'decline' => 'Decline the request.'][$how]] + $out + self::next('answer_client_request'); }
+    if ($how !== 'task') { ClientRequests::close($u, $r, $how === 'done' ? 'done' : 'declined', $note); return ['ok' => true, 'message' => $how === 'done' ? 'Request marked as done.' : 'Request declined.', 'url' => absolute_url('/client-requests')] + $out; }
+    $tid = ClientRequests::makeTask($u, $r, $in);
+    return ['ok' => true, 'message' => 'Task created. The client sees the request as "In progress".', 'task' => ['id' => $tid, 'title' => $in['title'], 'url' => absolute_url('/tasks/'.$tid)]] + ['_entity' => ['task', $tid]] + $out; }
+
+  private static function m_save_client_contact(array $u, array $a): array {
+    $c = A::client($u, $a['client'] ?? ''); $cid = (int) $c['id']; $name = A::s($a, 'name', 160);
+    if ($name === '') { throw new \DomainException('Give the name of the contact person.'); }
+    $rows = DB::all('SELECT * FROM client_contacts WHERE client_id=? AND name=? ORDER BY id LIMIT 2', [$cid, $name]); $old = $rows[0] ?? null;
+    if (count($rows) > 1) { throw new \DomainException('There are several contact persons called '.$name.' at this client. Change them on the page of the client.'); }
+    if (!$old && A::s($a, 'new_name') !== '') { throw new \DomainException('No contact person called '.$name.' at this client.'); }
+    $in = ['name' => A::s($a, 'new_name', 160) ?: $name]; foreach (['designation' => 130, 'email' => 200, 'phone' => 40] as $k => $n) { $in[$k] = array_key_exists($k, $a) ? A::s($a, $k, $n) : (string) ($old[$k] ?? ''); }
+    $in['is_primary'] = array_key_exists('main', $a) ? A::flag($a['main']) : (string) (int) ($old['is_primary'] ?? 0);
+    $card = [['Client', null, $c['name']]]; if ($old && $in['name'] === $old['name']) { $card[] = ['Contact person', null, $old['name']]; }
+    $yes = static fn (mixed $v): string => (int) $v ? 'Yes' : 'No';
+    foreach (['name' => 'Contact person', 'designation' => 'Job title', 'email' => 'Email', 'phone' => 'Phone', 'is_primary' => 'Main contact'] as $k => $label) {
+      [$x, $y] = $k === 'is_primary' ? [$old ? $yes($old[$k]) : '', $yes($in[$k])] : [(string) ($old[$k] ?? ''), $in[$k]];
+      if ($old ? $x !== $y : ($y !== '' && $y !== 'No')) { $card[] = [$label, $old ? ($x ?: 'none') : null, $y ?: 'none']; $any = true; } }
+    if (empty($any)) { return ['ok' => true, 'already_done' => 'Nothing to change: the contact person already has these values.']; }
+    self::act([JourneyController::class, 'saveContact'], $old ? [$cid, (int) $old['id']] : [$cid], $in);
+    return ['ok' => true, 'message' => $old ? 'Contact person changed.' : 'Contact person added.', 'client' => ['id' => $cid, 'name' => $c['name'], 'url' => absolute_url('/clients/'.$cid)], '_entity' => ['client', $cid], '_refs' => ['client' => $cid], '_subject' => $in['name'], '_card' => $card]; }
 
   /* ---------- projects ---------- */
 

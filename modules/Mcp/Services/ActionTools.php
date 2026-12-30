@@ -2,7 +2,7 @@
 namespace Modules\Mcp\Services;
 use Core\{Audit, DB, Gate, HttpException, RateLimiter, Request, Response, ValidationException};
 use Modules\Ai\Services\Scope;
-use Modules\Crm\Services\{Clients, Documents, Finance};
+use Modules\Crm\Services\{ClientAccess, Clients, Documents, Finance};
 use Modules\Hr\Services\{HrAccess, LeaveChanges, LeaveService};
 use Modules\Meetings\Services\{MeetingAccess, MeetingService, Parser, Schedule};
 use Modules\Projects\Services\{Milestones, ProjectAccess as PA, ProjectService as PS, ProjectWrite};
@@ -34,8 +34,9 @@ final class ActionTools {
     $doc = static fn (string $kind) => ['client' => $client, 'project' => $str('Optional project of that client (id, code or name), or "none".'), 'title' => $str('Title.'), 'items' => $items, 'issue_date' => $date('Issue date, default today'),
       ...($kind === 'invoice' ? ['due_date' => $date('Due date, default the workspace payment term')] : ['valid_until' => $date('Valid until, default 30 days after the issue date')]),
       'currency' => ['type' => 'string', 'pattern' => '^[A-Za-z]{3}$', 'description' => 'ISO code such as INR or USD (default: the workspace currency).'], 'discount' => ['type' => 'number', 'minimum' => 0, 'description' => 'Discount amount (not %).'], 'notes' => $str('Notes printed on the document.', 5000), 'terms' => $str('Terms (default: the workspace terms).', 5000)];
+    $team = static fn (string $d) => ['type' => 'array', 'maxItems' => 50, 'items' => ['type' => 'string'], 'description' => $d];
     $clientProps = ['company' => $str('Company name.'), 'name' => $str('Contact person (default: the company name).', 150), 'email' => $str('E-mail.'), 'phone' => $str('Phone, e.g. +91 98765 43210.', 30), 'status' => ['type' => 'string', 'enum' => self::CLIENT_STATUSES],
-      'industry' => $str('Industry.', 120), 'city' => $str('City.', 100), 'country' => $str('Country.', 100), 'source' => $str('Lead source (referral, website...).', 100), 'notes' => $str('Notes.', 5000)];
+      'industry' => $str('Industry.', 120), 'city' => $str('City.', 100), 'country' => $str('Country.', 100), 'source' => $str('Lead source (referral, website...).', 100), 'notes' => $str('Notes.', 5000), 'account_team' => $team('The complete account team (names, e-mails or ids of colleagues who look after the client); replaces the current one.')];
     $msProps = ['title' => $str('Milestone title.'), 'due_date' => $date('Due date'), 'status' => ['type' => 'string', 'enum' => array_keys(Milestones::STATUSES)], 'description' => $str('Description.', 5000)];
     $proj = static fn (array $u) => feature_on('projects') && Scope::can('projects.manage', $u);
     $crm = static fn (array $u) => feature_on('clients') && Scope::can('crm.clients.view', $u) && Scope::can('crm.clients.manage', $u);
@@ -45,7 +46,7 @@ final class ActionTools {
     return [
       'create_project' => ['Create project', 'Create a project (a client and services are optional). The manager defaults to the user and must be someone allowed to manage projects; team members are notified. The ready tasks of the services are created with people and dates. Returns the project with its link.', ['name' => $str('Project name (optional with a service: "<Client> – <Service>").'), 'client' => $client, 'manager' => $str('Project manager: name, email or "me" (default me).'), 'services' => ['type' => 'array', 'maxItems' => 20, 'items' => ['type' => 'string'], 'description' => 'Services catalogue ids or names.'], 'ready_tasks' => ['type' => 'boolean', 'description' => 'false: without the ready tasks of the services.'], 'start_date' => $date('Start date, default today'), 'deadline' => $date('Deadline'), 'priority' => ['type' => 'string', 'enum' => array_keys(PS::PRIORITIES)], 'status' => ['type' => 'string', 'enum' => array_keys(PS::STATUSES)], 'billing_type' => ['type' => 'string', 'enum' => array_keys(PS::BILLING)], 'description' => $str('Description.', 20000), 'scope' => $str('Scope of the work.', 20000), 'deliverables' => $str('Deliverables, one per line.', 20000), 'estimated_hours' => ['type' => 'number', 'minimum' => 0], 'team' => ['type' => 'array', 'maxItems' => 50, 'items' => ['type' => 'string'], 'description' => 'Team members: names or emails.']], [], $proj, false],
       'create_client' => ['Create client', 'Add a client (default status lead, the user on the account team). Refused when a client with the same company or e-mail exists (then use update_client).', $clientProps, [], $crm, false],
-      'update_client' => ['Update client', 'Change a client the user can see. Only the fields given change; an empty value clears an optional field.', ['client' => $client] + $clientProps, ['client'], $crm, true],
+      'update_client' => ['Update client', 'Change a client the user can see: company, contact, status, notes and its account team (the colleagues assigned to it). Only the fields given change; an empty value clears an optional field. For several clients or people at once use assign_people.', ['client' => $client] + $clientProps + ['add_team' => $team('Colleagues to assign to the client (add to its account team).'), 'remove_team' => $team('Colleagues to take off its account team.')], ['client'], $crm, true],
       'create_milestone' => ['Create milestone', 'Add a milestone to a project the user may manage.', ['project' => $project] + $msProps, ['project', 'title'], $proj, false],
       'update_milestone' => ['Update milestone', 'Change a milestone of a project the user may manage. Only the fields given change; an empty due_date clears it.', ['milestone' => $str('Milestone id or exact title.'), 'project' => $str('Project (to tell milestones with the same title apart).')] + $msProps, ['milestone'], $proj, true],
       'create_quotation' => ['Create quotation', 'Create a DRAFT quotation for a client the user can see. Nothing is sent: use send_quotation.', $doc('quotation'), ['client', 'items'], $quote, false],
@@ -101,8 +102,7 @@ final class ActionTools {
 
   private static function a_create_project(array $u, array $a): array {
     $client = self::s($a, 'client', 190) !== '' ? self::anyClient($a['client']) : null;
-    $mgr = self::s($a, 'manager', 190) !== '' ? self::person($u, $a['manager']) : $u;
-    if (!Gate::allows('projects.manage', $mgr)) { throw new \DomainException($mgr['name'].' cannot manage projects. Choose a project manager whose role may.'); }
+    $mgr = self::projectManager($u, self::s($a, 'manager', 190) !== '' ? $a['manager'] : 'me');
     $svc = [];
     foreach (self::listArg($a, 'services') as $ref) { $s = self::service($ref); $svc[(int) $s['id']] = $s; }
     $team = [];
@@ -125,23 +125,26 @@ final class ActionTools {
     if (($in['name'] ?? '') === '') { $in['name'] = $in['company'] ?? ''; }
     if ($in['name'] === '') { throw new \DomainException('Give the company or the contact name.'); }
     if ($dup = self::duplicate($u, $in['company'] ?? '', $in['email'] ?? '', 0)) { return $dup; }
+    if (array_key_exists('account_team', $a)) { $in['managers'] = self::accountTeam($u, [], $a); }
     $id = Clients::create($u, $in);
     return ['ok' => true, 'message' => 'Client created.', 'client' => self::clientOut($id), '_entity' => ['client', $id]]; }
 
   private static function a_update_client(array $u, array $a): array {
     $c = self::client($u, $a['client'] ?? '');
     $id = (int) $c['id'];
-    $given = array_intersect_key($a, self::CLIENT_ARGS);
-    if (!$given) { throw new \DomainException('Nothing to change: give '.implode(', ', array_keys(self::CLIENT_ARGS)).'.'); }
+    $given = array_intersect_key($a, self::CLIENT_ARGS); $now = array_map('intval', DB::column('SELECT user_id FROM client_managers WHERE client_id=?', [$id]));
+    $team = array_intersect_key($a, ['account_team' => 1, 'add_team' => 1, 'remove_team' => 1]) ? self::accountTeam($u, $now, $a) : $now;
+    if (!$given && count($a) < 2) { throw new \DomainException('Nothing to change: give '.implode(', ', array_keys(self::CLIENT_ARGS)).', account_team, add_team or remove_team.'); }
+    if (!$given) { return ['ok' => true, 'message' => Clients::setTeam($u, $id, $team) ? 'Updated account team.' : 'No change: the account team was already like this.', 'client' => self::clientOut($id), '_entity' => ['client', $id]]; }
     $row = DB::find('clients', $id);
     $in = array_map(static fn ($v) => $v === null ? '' : (string) $v, array_intersect_key($row, array_flip(self::CLIENT_COLS)));
     foreach ($given as $k => $_) { $in[$k] = self::s($a, $k, self::CLIENT_ARGS[$k]); }
     $in['tags'] = implode(', ', DB::column('SELECT t.name FROM client_tags ct JOIN tags t ON t.id=ct.tag_id WHERE ct.client_id=?', [$id]));
-    $in['managers'] = array_map('intval', DB::column('SELECT user_id FROM client_managers WHERE client_id=?', [$id]));
+    $in['managers'] = $team;
     $co = isset($given['company']) && strcasecmp($in['company'], (string) $row['company']) !== 0 ? $in['company'] : '';
     $em = isset($given['email']) && strcasecmp($in['email'], (string) $row['email']) !== 0 ? $in['email'] : '';
     if ($dup = self::duplicate($u, $co, $em, $id)) { return $dup; }
-    $changed = Clients::update($u, $row, $in);
+    $changed = Clients::update($u, $row, $in); if (array_diff($team, $now) || array_diff($now, $team)) { $changed[] = 'account team'; }
     return ['ok' => true, 'message' => $changed ? 'Updated '.implode(', ', $changed).'.' : 'No change: the client already had these values.', 'client' => self::clientOut($id), '_entity' => ['client', $id]]; }
 
   /** Error result when another client has this company or e-mail (which one only when the user can see it), else null. */
@@ -154,7 +157,26 @@ final class ActionTools {
 
   private static function clientOut(int $id): array {
     $c = DB::first('SELECT id, name, company, email, phone, status, industry, city, country, source FROM clients WHERE id=?', [$id]) ?? ['id' => $id];
-    return $c + ['url' => absolute_url('/clients/'.$id)]; }
+    return $c + ['account_team' => DB::column('SELECT u.name FROM client_managers cm JOIN users u ON u.id=cm.user_id WHERE cm.client_id=? ORDER BY u.name', [$id]), 'url' => absolute_url('/clients/'.$id)]; }
+
+  /** User ids of a client's account team after account_team (complete list), add_team and remove_team. $now: the current ids. Only people who may look after clients can be added. */
+  public static function accountTeam(array $u, array $now, array $a): array {
+    $may = Clients::managerCandidates(); $me = (int) $u['id']; $all = ClientAccess::unrestricted($u);
+    $add = static function (string $x) use ($u, $may, $now): int {
+      $p = self::person($u, $x); $id = (int) $p['id'];
+      if (!isset($may[$id]) && !in_array($id, $now, true)) { throw new \DomainException($p['name'].' cannot be on the account team of a client: that needs the Manager role or the right to manage clients (a Super Admin sets this in Users & Access).'); }
+      return $id; };
+    $ids = array_key_exists('account_team', $a) ? array_map($add, self::listArg($a, 'account_team')) : $now;
+    if (!$all && array_key_exists('account_team', $a)) { $ids[] = $me; } /* like the form: who only sees assigned clients stays assigned */
+    $ids = [...$ids, ...array_map($add, self::listArg($a, 'add_team'))];
+    $off = array_map(static fn (string $x): int => (int) self::person($u, $x)['id'], self::listArg($a, 'remove_team'));
+    if (!$all && in_array($me, $off, true)) { throw new \DomainException('You would no longer see this client yourself. Ask someone who sees all clients to take you off.'); }
+    return array_values(array_unique(array_diff($ids, $off))); }
+
+  /** Refuse a project manager whose role may not manage projects. */
+  public static function projectManager(array $u, mixed $ref): array {
+    $p = self::person($u, $ref);
+    return Gate::allows('projects.manage', $p) ? $p : throw new \DomainException($p['name'].' cannot manage projects. Choose a project manager whose role may.'); }
 
   /* ---------- milestones ---------- */
 

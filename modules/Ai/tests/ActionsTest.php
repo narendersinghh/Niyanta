@@ -94,6 +94,17 @@ return [
       assert_eq([], array_diff(['emp' => $e, 'mgr' => $m, 'hr' => $h][$w], $names), $w.': all in AI apps'); assert_true(in_array('decide_leave', $names, true) === ($w === 'hr'), $w.': leave decisions'); assert_true(!preg_grep('/payslip|payroll|salar|bank/i', $names), 'no pay tools'); }
     act_as(null); },
 
+  'Goraiya has every action of the AI connection, and one card assigns someone to several clients and a project' => function () {
+    $f = ac_fx(); $u = Modules\Mcp\Services\Tokens::account($f['adm']); Auth::actAs($u);
+    $mcp = array_column(array_filter(Modules\Mcp\Services\Server::tools($u), static fn ($t) => !$t['annotations']['readOnlyHint']), 'name'); $chat = ac_flat($f['adm']); sort($mcp); sort($chat); assert_eq($mcp, $chat, 'the same actions, each in one area');
+    act_as($f['adm']); $areas = Actions::areas(Auth::user()); foreach (['Can you assign theViraj To all these social media clients', 'change the manager of Octopus from Omkar to Viraj', 'remove Viraj from the team of Apex'] as $t) { assert_true(in_array('people', Actions::guess($t, 0, $areas), true), $t); }
+    $list = Actions::starters($areas)[0]['description']; foreach ($mcp as $t) { assert_true(str_contains($list, $t), $t.' is named'); }
+    $b = DB::insert('clients', ['name' => 'Ac Second', 'status' => 'active', 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')]); $n = static fn () => (int) DB::value('SELECT COUNT(*) FROM client_managers WHERE client_id=?', [$b]);
+    $r = ac_say($f['adm'], [['assign_people', ['people' => ['Mohan'], 'clients' => ['Ac Client Ltd', 'Ac Second'], 'projects' => ['Ac Hidden Plan']]]]); $c = $r['cards'][0];
+    assert_eq([['Assign', null, 'Mohan Acunit'], ['Ac Second', 'none', 'Mohan Acunit'], ['Ac Hidden Plan (project)', 'none', 'Mohan Acunit']], $c['lines'], 'already on the first one'); assert_eq(0, $n(), 'nothing saved'); DB::update('clients', ['name' => 'Ac Renamed'], 'id=?', [$b]);
+    $d = ac_do($f['adm'], $c['id']); assert_eq('pending', $d['state'], 'renamed meanwhile: shown again'); $d = ac_do($f['adm'], $c['id']); assert_eq('executed', $d['state'], json_encode($d)); assert_eq(1, $n()); assert_eq('/clients', $d['url']);
+    $r = ac_say($f['adm'], [['update_client', ['client' => 'Ac Renamed', 'remove_team' => ['Mohan']]]]); assert_eq([['Account team', 'Mohan Acunit', 'none']], $r['cards'][0]['lines']); DB::delete('clients', 'id=?', [$b]); DB::query('DELETE FROM project_members WHERE project_id=?', [$f['secret']]); act_as(null); },
+
   'roles: a tool the role does not have gives no card, and hidden records stay hidden' => function () {
     $f = ac_fx();
     foreach ([['emp', 'decide_leave', ['request' => $f['leave'], 'decision' => 'approve']], ['mgr', 'decide_leave', ['request' => $f['leave'], 'decision' => 'approve']], ['emp', 'create_project', ['name' => 'Nope']], ['emp', 'create_client', ['name' => 'Nope']], ['hr', 'create_invoice', ['client' => 'Ac Client Ltd', 'items' => [['description' => 'x', 'quantity' => 1, 'unit_price' => 5]]]],

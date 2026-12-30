@@ -168,6 +168,39 @@ return [
     foreach (['project_status' => ['project' => 'Mt Veiled Plan'], 'client_summary' => ['client' => 'Mt Veiled Ltd'], 'projects_overview' => [], 'search_records' => ['query' => 'Mt Veiled'], 'tasks_for' => ['person' => 'Otto Mtunit'], 'upcoming_meetings' => ['all' => true], 'meetings' => []] as $t => $a) {
       foreach (['emp', 'out'] as $w) { $r = json_encode(mt_call($f[$w], $t, $a)[0]); assert_true(!preg_match('/Mt Veiled (Person|Plan"|sync)|boss@|98765|4321/', preg_replace('/"(error|query)":"[^"]*"/', '', $r)), "$w $t: $r"); } } },
 
+  'people: assign several at once to clients and projects, take off, manager, each role within its rights' => function () {
+    $f = mt_fx(); $x = ['created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')]; $two = make_user('manager', 'two@mt.test', ['name' => 'Vera Mtunit']);
+    $b = DB::insert('clients', ['name' => 'Mt Second', 'status' => 'active'] + $x); $team = static fn (int $c): array => array_map('intval', DB::column('SELECT user_id FROM client_managers WHERE client_id=? ORDER BY user_id', [$c]));
+    $all = static fn (): array => [$team($f['client']), $team($b), DB::column('SELECT user_id FROM project_members WHERE project_id=? ORDER BY user_id', [$f['p']])];
+    $r = mt_two($f['adm'], 'assign_people', ['people' => ['Vera'], 'clients' => ['Mt Client Ltd', (string) $b], 'projects' => ['Mt Website']], $all);
+    assert_eq(3, count($r['changes'])); assert_eq(['Milo Mtunit', 'Milo Mtunit, Vera Mtunit'], [$r['changes'][0]['before'], $r['changes'][0]['after']]); assert_eq([$f['mgr'], $two], $team($f['client'])); assert_eq([$two], $team($b)); assert_true(in_array($two, array_map('intval', $all()[2]), true));
+    assert_true((bool) DB::value("SELECT 1 FROM notifications WHERE user_id=? AND title LIKE 'You were assigned to%'", [$two]), 'told');
+    assert_true(isset(mt_ok($f['adm'], 'assign_people', ['people' => ['Vera'], 'clients' => ['Mt Client Ltd']])['already_done']));
+    mt_two($f['adm'], 'assign_people', ['people' => ['Vera'], 'projects' => ['Mt Website'], 'project_role' => 'manager'], static fn () => DB::value('SELECT manager_id FROM projects WHERE id=?', [$f['p']])); assert_eq($two, (int) DB::value('SELECT manager_id FROM projects WHERE id=?', [$f['p']]));
+    mt_no($f['adm'], 'assign_people', ['people' => ['Edda'], 'projects' => ['Mt Website'], 'project_role' => 'manager'], 'cannot manage projects'); mt_no($f['adm'], 'update_project', ['project' => 'Mt Website', 'manager' => 'Edda'], 'cannot manage projects');
+    mt_no($f['adm'], 'assign_people', ['people' => ['Edda'], 'clients' => ['Mt Second']], 'account team'); mt_ok($f['adm'], 'update_project', ['project' => 'Mt Website', 'manager' => 'Milo']);
+    mt_no($f['adm'], 'assign_people', ['people' => ['Vera'], 'clients' => ['Mt Second', 'Mt Nowhere']], 'No client'); mt_no($f['adm'], 'assign_people', ['people' => ['Vera']], 'Name the clients');
+    mt_two($f['adm'], 'assign_people', ['people' => ['Vera'], 'clients' => ['Mt Client Ltd', 'Mt Second'], 'action' => 'remove'], $all); assert_eq([[$f['mgr']], []], [$team($f['client']), $team($b)]);
+    /* the fields of one record: the others stay, the rest of the client stays */
+    $c = mt_ok($f['adm'], 'update_client', ['client' => 'Mt Client Ltd', 'add_team' => ['Vera']]); assert_eq(['Milo Mtunit', 'Vera Mtunit'], $c['client']['account_team']); assert_eq('hello@mtclient.test', DB::value('SELECT email FROM clients WHERE id=?', [$f['client']]));
+    assert_eq(['Milo Mtunit'], mt_ok($f['adm'], 'update_client', ['client' => 'Mt Client Ltd', 'city' => 'Pune', 'remove_team' => ['Vera']])['client']['account_team']); assert_eq(['Milo Mtunit'], mt_ok($f['mgr'], 'client_summary', ['client' => 'Mt Client Ltd'])['account_team']);
+    $p = mt_ok($f['adm'], 'update_project', ['project' => 'Mt Website', 'remove_team' => ['Vera']])['project']['team']; assert_eq(['Edda Mtunit', 'Milo Mtunit'], $p); assert_true(in_array('Vera Mtunit', mt_ok($f['adm'], 'update_project', ['project' => 'Mt Website', 'add_team' => ['Vera']])['project']['team'], true)); mt_ok($f['adm'], 'update_project', ['project' => 'Mt Website', 'remove_team' => ['Vera']]);
+    /* roles */
+    foreach (['emp', 'hr'] as $w) { mt_no($f[$w], 'assign_people', ['people' => ['me'], 'clients' => ['Mt Client Ltd'], 'confirm' => true], 'Not permitted'); }
+    if (!Gate::allows('crm.clients.view_all', mt_as($f['mgr']))) { mt_no($f['mgr'], 'assign_people', ['people' => ['me'], 'clients' => ['Mt Veiled Ltd'], 'confirm' => true], 'No client'); mt_no($f['mgr'], 'assign_people', ['people' => ['me'], 'clients' => ['Mt Client Ltd'], 'action' => 'remove'], 'no longer see'); }
+    assert_eq([$f['mgr']], $team($f['client'])); },
+
+  'clients: contact persons and answers to requests' => function () {
+    $f = mt_fx(); $n = static fn () => (int) DB::value('SELECT COUNT(*) FROM client_contacts WHERE client_id=?', [$f['client']]);
+    mt_ok($f['mgr'], 'save_client_contact', ['client' => 'Mt Client Ltd', 'name' => 'Mt Person', 'designation' => 'Owner', 'email' => 'p@mtclient.test', 'main' => true]); assert_eq(1, $n());
+    mt_ok($f['mgr'], 'save_client_contact', ['client' => 'Mt Client Ltd', 'name' => 'Mt Person', 'designation' => 'Director']); $c = DB::first('SELECT * FROM client_contacts WHERE client_id=?', [$f['client']]); assert_eq([1, 'Director', 'p@mtclient.test', 1], [$n(), $c['designation'], $c['email'], (int) $c['is_primary']], 'the rest stays');
+    assert_true(isset(mt_ok($f['mgr'], 'save_client_contact', ['client' => 'Mt Client Ltd', 'name' => 'Mt Person', 'designation' => 'Director'])['already_done'])); mt_no($f['emp'], 'save_client_contact', ['client' => 'Mt Client Ltd', 'name' => 'Nope'], 'Not permitted');
+    Features::set('feature:client_links', true); $now = date('Y-m-d H:i:s'); $req = static fn (string $t) => DB::insert('client_requests', ['client_id' => $f['client'], 'body' => $t, 'status' => 'new', 'sent_at' => $now, 'created_at' => $now, 'updated_at' => $now]); $st = static fn (int $id) => DB::value('SELECT status FROM client_requests WHERE id=?', [$id]);
+    $a = $req('Mt please change the banner'); mt_no($f['mgr'], 'answer_client_request', ['request' => (string) $a, 'answer' => 'task', 'project' => 'Mt Website', 'assignee' => 'Otto']);
+    $r = mt_two($f['mgr'], 'answer_client_request', ['request' => (string) $a, 'answer' => 'task', 'project' => 'Mt Website', 'assignee' => 'Edda', 'due_date' => date('Y-m-d', strtotime('+2 days'))], static fn () => $st($a)); assert_eq('accepted', $st($a)); assert_eq([$f['p'], $f['emp']], array_map('intval', array_values(DB::first('SELECT project_id, assignee_id FROM tasks WHERE id=?', [$r['task']['id']]))));
+    assert_true(isset(mt_ok($f['mgr'], 'answer_client_request', ['request' => (string) $a, 'answer' => 'done', 'confirm' => true])['already_done'])); $b = $req('Mt second wish'); mt_two($f['mgr'], 'answer_client_request', ['request' => (string) $b, 'answer' => 'decline', 'note' => 'Not in the plan'], static fn () => $st($b)); assert_eq(['declined', 'Not in the plan'], [$st($b), DB::value('SELECT decline_note FROM client_requests WHERE id=?', [$b])]);
+    mt_no($f['emp'], 'answer_client_request', ['request' => (string) $b, 'answer' => 'done'], 'Not permitted'); },
+
   'chat: a card for each new tool, nothing saved before the click, roles checked' => function () {
     $f = mt_fx(); $u = mt_as($f['emp']); $u = Auth::user(); Settings::set('ai.actions', '1');
     $conv = DB::insert('ai_conversations', ['user_id' => $f['emp'], 'title' => 'Mt', 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')]);

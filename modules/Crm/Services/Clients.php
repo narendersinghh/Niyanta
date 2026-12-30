@@ -57,6 +57,15 @@ final class Clients {
     Audit::log('crm.client.update', 'client', $id, ['changed' => $changed]);
     return $changed; }
 
+  /** Set only the account team of a visible client, as $u. False when it was that already. */
+  public static function setTeam(array $u, int $id, array $mgrs): bool {
+    $before = array_map('intval', DB::column('SELECT user_id FROM client_managers WHERE client_id=?', [$id])); $mgrs = array_values(array_unique(array_map('intval', $mgrs)));
+    if (!array_diff($mgrs, $before) && !array_diff($before, $mgrs)) { return false; }
+    DB::transaction(static fn () => self::syncManagers($id, $mgrs, $before, (int) $u['id']));
+    ClientAccess::flush();
+    Audit::log('crm.client.update', 'client', $id, ['changed' => ['account_team']]);
+    return true; }
+
   /** Another client with the same company name or e-mail (case-insensitive), or null. */
   public static function duplicate(?string $company, ?string $email, int $except = 0): ?array {
     $w = []; $p = [$except];
