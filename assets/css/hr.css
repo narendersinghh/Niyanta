@@ -226,6 +226,7 @@ button.hr-tick:hover{border-color:var(--primary)}
 .hr-upform{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;padding:10px 12px;border-radius:14px;border:1px dashed var(--border);background:var(--surface)}
 .hr-pick input[type=file]{font:inherit;font-size:.82rem;color:var(--muted);max-width:260px}.hr-pick input::file-selector-button{font:inherit;font-weight:600;border:0;border-radius:99px;padding:7px 14px;margin-right:10px;background:var(--lav-s);color:var(--lav-d);cursor:pointer}
 .hr-my-proc .list-item>.pill{width:34px;height:34px;padding:0;border-radius:11px;justify-content:center;flex:none}
+.hr-my-proc{display:flex;flex-direction:column}.hr-my-proc>.list{flex:1;display:flex;flex-direction:column}.hr-my-proc .list-item{flex:1;align-items:center}.hr-my-proc>.btn{align-self:flex-start}
 .hr-proc-hero{display:flex;align-items:center;gap:1.2rem}
 .hr-proc-hero.onb{background:linear-gradient(120deg,var(--tint),var(--surface) 70%)}
 .hr-proc-hero.exit{background:linear-gradient(120deg,var(--tint-warm),var(--surface) 70%)}
