@@ -64,9 +64,11 @@ final class ClientPortalController extends Controller {
       if (!$r->all() && !$_FILES && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) { throw new ValidationException(['file' => 'These files are too large to send at once. Please send fewer at a time.']); }
       $files = $r->files('files'); $once = $r->str('once');
       $text = is_string($t = $r->body('text')) ? $t : '';
-      if ($once !== '' && RateLimiter::blocked('portal-once:'.$c['id'].':'.$once, 1)) { return Response::redirect(url('/c/'.$secret).'?sent=1', 303); } /* the button pressed twice */
-      $id = Portal::create($c, $text, $r->int('project_id'), $r->int('folder_id'), (bool) $files);
-      if ($once !== '') { RateLimiter::hit('portal-once:'.$c['id'].':'.$once, 1, 3600); }
+      /* the button pressed twice: the form is taken before anything is saved, so two posts at the same moment are one request too; a refused form is free again */
+      $form = 'portal-once:'.$c['id'].':'.$once;
+      if ($once !== '' && !RateLimiter::hit($form, 1, 3600)) { return Response::redirect(url('/c/'.$secret).'?sent=1', 303); }
+      try { $id = Portal::create($c, $text, $r->int('project_id'), $r->int('folder_id'), (bool) $files); }
+      catch (\Throwable $e) { RateLimiter::clear($form); throw $e; }
       $bad = []; $ok = 0;
       foreach ($files as $f) { try { Portal::addFile($c, $id, $f); $ok++; } catch (ValidationException $e) { $bad['f'.count($bad)] = str_limit($f['name'], 60).': '.preg_replace('/ Allowed: .*/', '', implode(' ', $e->errors)); } }
       $sent = $ok || trim($text) !== '';
