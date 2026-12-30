@@ -62,12 +62,12 @@ final class ServiceCatalog {
 
   /**
    * Data of the "New project" dialog: active services ($all: rows already read by the page), active clients and the "client:service" pairs
-   * with an open project (the dialog warns before a second one). $fixed [id, name, label]: a client page, only that client.
+   * with an open project (the dialog warns before a second one) and the size of the ready task lists. $fixed [id, name, label]: a client page, only that client.
    */
   public static function newProject(?array $all = null, ?array $fixed = null): array {
     $crm = feature_on('clients'); $c = (int) ($fixed['id'] ?? 0);
     $svc = array_values(array_filter($all ?? self::options(), static fn ($s) => $s['status'] === 'active'));
-    return ['crm' => $crm, 'fixed' => $fixed, 'services' => $svc, 'clients' => $crm && !$fixed ? self::clients() : [],
+    return ['crm' => $crm, 'fixed' => $fixed, 'services' => $svc, 'clients' => $crm && !$fixed ? self::clients() : [], 'ready' => ReadyTasks::totals(),
       'pairs' => $crm && $svc ? DB::column("SELECT DISTINCT CONCAT(p.client_id,':',l.service_id) FROM project_service_links l JOIN projects p ON p.id=l.project_id WHERE p.client_id IS NOT NULL AND p.status IN ".self::OPEN.($c ? ' AND p.client_id='.$c : '')) : []]; }
 
   /** Is the service used by any project (linked, or as a main service)? */
@@ -75,20 +75,23 @@ final class ServiceCatalog {
 
   /**
    * Add ($old null) or edit a service from form-style input (name, description, price, color). Names are unique ignoring case: a clash
-   * names the existing service. Audited. Returns the service id.
+   * names the existing service. 'tasks' (rows, see ReadyTasks::valid) replaces the ready task list. Audited. Returns the service id.
    */
   public static function save(?array $old, array $in, int $uid): int {
     $d = Validator::make($in, ['name' => 'required|max:120', 'description' => 'nullable|max:5000', 'price' => 'nullable|numeric|min:0|max:9999999999', 'color' => 'required|in:'.implode(',', ProjectService::COLORS)], ['name' => 'Service name', 'price' => 'Default price']);
     $id = (int) ($old['id'] ?? 0);
+    if (isset($in['tasks'])) { ReadyTasks::valid($in['tasks']); }
     if ($dup = DB::first('SELECT id, name FROM services WHERE LOWER(name)=LOWER(?) AND id<>? LIMIT 1', [$d['name'], $id])) { throw new ValidationException(['name' => 'A service called "'.$dup['name'].'" already exists (service #'.$dup['id'].').']); }
     if ($d['price'] !== null) { $d['price'] = number_format((float) $d['price'], 2, '.', ''); }
     $now = date('Y-m-d H:i:s');
     if (!$old) {
       $id = DB::insert('services', $d + ['status' => 'active', 'created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]);
       Audit::log('projects.service.create', 'service', $id, ['name' => $d['name']]);
+      if (isset($in['tasks'])) { ReadyTasks::save($id, $in['tasks'], $uid); }
       return $id; }
     DB::update('services', $d + ['updated_at' => $now], 'id=?', [$id]);
     Audit::log('projects.service.update', 'service', $id, ['changed' => array_keys(array_diff_assoc(array_map('strval', $d), array_map('strval', array_intersect_key($old, $d))))]);
+    if (isset($in['tasks'])) { ReadyTasks::save($id, $in['tasks'], $uid); }
     return $id; }
 
   /** Archive (hidden from pickers, projects keep it) or restore. Returns false when the status was already $to. */
@@ -124,10 +127,11 @@ final class ServiceCatalog {
 
   /**
    * One project per service × client combination, skipping pairs that already have an open project (active or on hold) linked to the
-   * service in any slot, archived services and inactive clients. Queries: services, clients, open pairs, names, one insert per project, links.
+   * service in any slot, archived services and inactive clients. The ready tasks of the service are created with each project unless $ready is false.
+   * Queries: services, clients, open pairs, names, one insert per project, links, the tasks of all projects together.
    * @return array{created: int[], skipped: int}
    */
-  public static function bulkCreate(array $serviceIds, array $clientIds, int $uid): array {
+  public static function bulkCreate(array $serviceIds, array $clientIds, int $uid, bool $ready = true): array {
     $sids = array_values(array_unique(array_filter(array_map('intval', $serviceIds)))); $cids = array_values(array_unique(array_filter(array_map('intval', $clientIds))));
     if (!$sids || !$cids) { return ['created' => [], 'skipped' => 0]; }
     $svc = array_column(DB::all("SELECT id, name, description, color FROM services WHERE status='active' AND id IN ".DB::in($sids), $sids), null, 'id');
@@ -143,13 +147,15 @@ final class ServiceCatalog {
     if (!$todo) { return ['created' => [], 'skipped' => $skipped]; }
     $names = self::uniqueNames(array_column($todo, 2));
     $now = date('Y-m-d H:i:s'); $today = date('Y-m-d');
-    $ids = DB::transaction(static function () use ($todo, $names, $uid, $now, $today) {
+    [$ids, $added] = DB::transaction(static function () use ($todo, $names, $uid, $now, $today, $ready) {
       $ids = [];
       foreach ($todo as $i => [$s, $cid]) {
         $ids[] = DB::insert('projects', ['client_id' => $cid, 'service_id' => (int) $s['id'], 'name' => $names[$i], 'description' => $s['description'], 'status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed',
           'color' => in_array($s['color'], ProjectService::COLORS, true) ? $s['color'] : 'lav', 'manager_id' => $uid, 'start_date' => $today, 'created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]); }
       DB::insertMany('project_service_links', array_map(static fn ($i, $pid) => ['project_id' => $pid, 'service_id' => (int) $todo[$i][0]['id'], 'created_at' => $now], array_keys($ids), $ids));
-      return $ids; });
+      $jobs = []; foreach ($ready ? $ids : [] as $i => $pid) { $jobs[$pid] = ['name' => $names[$i], 'services' => [(int) $todo[$i][0]['id']], 'start' => $today, 'billable' => true, 'manager' => $uid, 'new' => true]; }
+      return [$ids, $jobs ? ReadyTasks::add($jobs, $uid) : []]; });
     ProjectAccess::flush();
-    Audit::log('projects.project.bulk_create', 'project', count($ids) === 1 ? $ids[0] : null, ['projects' => $ids, 'services' => $sk, 'clients' => $ck, 'skipped' => $skipped]);
+    Audit::log('projects.project.bulk_create', 'project', count($ids) === 1 ? $ids[0] : null, ['projects' => $ids, 'services' => $sk, 'clients' => $ck, 'skipped' => $skipped] + ($added ? ['ready_tasks' => array_sum(array_column($added, 'tasks'))] : []));
+    ReadyTasks::notify($added, $uid);
     return ['created' => $ids, 'skipped' => $skipped]; } }

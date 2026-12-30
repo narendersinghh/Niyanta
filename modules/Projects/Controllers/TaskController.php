@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Projects\Controllers;
 use Core\{Audit, Controller, DB, Response, Storage, ValidationException};
-use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS, TaskWrite as TW};
+use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS, ReadyTasks, TaskWrite as TW};
 
 /** Tasks: My Tasks, detail, create/edit, status & Kanban moves, subtasks, dependencies, comments, attachments. */
 final class TaskController extends Controller {
@@ -35,6 +35,14 @@ final class TaskController extends Controller {
       $card['editable'] = PA::canEditTask($this->user(), $card);
       return $this->json(['ok' => true, 'message' => 'Task added', 'html' => \Core\View::partial('projects::projects/kcard', ['t' => $card]), 'progress' => (int) DB::value('SELECT progress FROM projects WHERE id=?', [$id])]); }
     $this->flash('Task added.');
+    return $this->redirect(PS::returnPath($this->request, '/projects/'.$id.'?tab=board')); }
+
+  /** Tasks of the project's services that it does not have yet, from a day on. People who are not in the team are added when the user may edit the project. */
+  public function addReady(int $id): Response {
+    if (!PA::canManageTasks($this->user(), $id)) { $this->abort(404, 'Project not found.'); }
+    $d = $this->validate(['start_date' => 'required|date'], ['start_date' => 'First day']);
+    $n = ReadyTasks::addTo(DB::find('projects', $id), $d['start_date'], $this->uid(), PA::canManageProject($this->user(), $id));
+    $this->flash($n ? plural($n, 'task').' added.' : 'The project has all these tasks already.');
     return $this->redirect(PS::returnPath($this->request, '/projects/'.$id.'?tab=board')); }
 
   /** New task dialog: team, milestones and billing default of a project the user may add tasks to (JSON). */

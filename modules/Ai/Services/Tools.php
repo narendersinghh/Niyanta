@@ -1,6 +1,7 @@
 <?php
 namespace Modules\Ai\Services;
 use Core\{DB, Modules};
+use Modules\Projects\Services\ReadyTasks;
 
 /**
  * Server-side tools the model may call. Every tool runs as the CURRENT user and applies the same permission,
@@ -33,7 +34,7 @@ final class Tools {
       'team_on_leave' => ['Who is on approved leave on a date (names only).', ['date' => ['type' => 'string', 'description' => 'YYYY-MM-DD, today or tomorrow. Default today.']], [], static fn (array $u) => Scope::can('hr.directory.view', $u) && \Core\Features::permEnabled('hr.leave.request')],
       'find_people' => ['Look up colleagues in the team directory (designation, department, manager, email).', ['query' => ['type' => 'string']], ['query'], static fn (array $u) => Scope::can('hr.directory.view', $u) || Scope::can('hr.employees.view', $u)],
       'projects_overview' => ['Projects the user can see with client, services, status, progress, deadline and task counts; paged (total, has_more).', ['status' => ['type' => 'string', 'enum' => ['active', 'on_hold', 'inactive', 'completed', 'open', 'all'], 'description' => 'Default open (not completed or inactive).'], 'service' => ['type' => 'string', 'description' => 'Only projects linked to this service (id or name).'], 'no_service' => ['type' => 'boolean', 'description' => 'Only projects without any service.'], 'page' => ['type' => 'integer', 'minimum' => 1], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Default 30.']], [], static fn (array $u) => Scope::can('projects.view', $u)],
-      'list_services' => ['Services the company sells (catalogue): id, name, description, default price for people who manage projects (reference only, not used by quotations or invoices), status and how many of the user\'s visible projects are linked.', ['status' => ['type' => 'string', 'enum' => ['active', 'archived', 'all'], 'description' => 'Default all (active first).']], [], static fn (array $u) => Scope::can('projects.view', $u) && feature_on('projects')],
+      'list_services' => ['Services the company sells (catalogue): id, name, description, default price for people who manage projects (reference only, not used by quotations or invoices), status, how many of the user\'s visible projects are linked and the number of ready tasks a new project starts with. With service: that one, with its task list for people who manage projects.', ['service' => ['type' => 'string', 'description' => 'Service id or name.'], 'status' => ['type' => 'string', 'enum' => ['active', 'archived', 'all'], 'description' => 'Default all (active first).']], [], static fn (array $u) => Scope::can('projects.view', $u) && feature_on('projects')],
       'project_status' => ['Detailed status of one project: progress, milestones, overdue tasks, hours, team.', ['project' => ['type' => 'string', 'description' => 'Project name, code or id.']], ['project'], static fn (array $u) => Scope::can('projects.view', $u)],
       'clients_overview' => ['Clients the user can see (id, company, contact name); paged (total, has_more).', ['status' => ['type' => 'string', 'enum' => ['lead', 'active', 'on_hold', 'inactive', 'all']], 'page' => ['type' => 'integer', 'minimum' => 1], 'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'description' => 'Default 30.']], [], static fn (array $u) => Scope::can('crm.clients.view', $u)],
       'client_summary' => ['One client: profile, recent journey entries, projects and money owed.', ['client' => ['type' => 'string', 'description' => 'Client or company name, or id.']], ['client'], static fn (array $u) => Scope::can('crm.clients.view', $u)],
@@ -347,9 +348,14 @@ final class Tools {
     $st = in_array($a['status'] ?? '', ['active', 'archived'], true) ? $a['status'] : 'all';
     $price = Scope::can('projects.manage', $u); /* the services pages need it too */
     $p = []; $on = Scope::where(Scope::projectIds($u), 'l.project_id', $p);
-    if ($st !== 'all') { $p[] = $st; }
-    $rows = DB::all('SELECT s.id, s.name, s.description, s.price, s.status, COUNT(l.project_id) AS n FROM services s LEFT JOIN project_service_links l ON l.service_id=s.id'.$on.($st !== 'all' ? ' WHERE s.status=?' : '')." GROUP BY s.id, s.name, s.description, s.price, s.status ORDER BY s.status='archived', s.name LIMIT 200", $p);
-    return ['status_filter' => $st, 'count' => count($rows)] + ($price ? ['note' => 'default_price is for reference only; it does not flow into quotations or invoices.'] : []) + ['services' => array_map(static fn ($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'description' => self::cut($r['description'], 200) ?: null] + ($price ? ['default_price' => $r['price'] !== null ? (float) $r['price'] : null] : []) + ['status' => $r['status'], 'linked_projects' => (int) $r['n'], 'url' => '/projects?service='.$r['id']], $rows)]; }
+    $w = []; $q = trim((string) ($a['service'] ?? '')); $ready = ReadyTasks::totals();
+    if ($st !== 'all') { $w[] = 's.status=?'; $p[] = $st; }
+    if ($q !== '') { $w[] = '(s.id=? OR s.name LIKE ?)'; array_push($p, ctype_digit($q) ? (int) $q : 0, DB::like($q)); }
+    $rows = DB::all('SELECT s.id, s.name, s.description, s.price, s.status, COUNT(l.project_id) AS n FROM services s LEFT JOIN project_service_links l ON l.service_id=s.id'.$on.($w ? ' WHERE '.implode(' AND ', $w) : '')." GROUP BY s.id, s.name, s.description, s.price, s.status ORDER BY s.status='archived', s.name LIMIT 200", $p);
+    if ($q !== '' && !$rows) { return ['error' => 'No service "'.mb_substr($q, 0, 60).'".']; }
+    $one = $q !== '' && $price ? (count($rows) === 1 ? $rows[0] : (array_values(array_filter($rows, static fn ($r) => strcasecmp($r['name'], $q) === 0 || (string) $r['id'] === $q))[0] ?? null)) : null;
+    $list = $one ? ReadyTasks::lists([(int) $one['id']])[(int) $one['id']] ?? [] : [];
+    return ['status_filter' => $st, 'count' => count($rows)] + ($price ? ['note' => 'default_price is for reference only; it does not flow into quotations or invoices.'] : []) + ['services' => array_map(static fn ($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'description' => self::cut($r['description'], 200) ?: null] + ($price ? ['default_price' => $r['price'] !== null ? (float) $r['price'] : null] : []) + ['status' => $r['status'], 'linked_projects' => (int) $r['n'], 'ready_tasks' => $ready[(int) $r['id']][0] ?? 0] + ($one && $r['id'] === $one['id'] && $list ? ['working_days' => $ready[(int) $r['id']][1], 'task_list' => self::cut(ReadyTasks::lines($list), 6000)] : []) + ['url' => '/projects?service='.$r['id']], $rows)]; }
 
   /** Find one visible record by id / exact / partial name. Returns [row|null, error|null]. */
   private static function pick(string $q, string $sql, array $p, string $what): array {

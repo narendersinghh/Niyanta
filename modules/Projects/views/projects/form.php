@@ -10,7 +10,7 @@ $sec = static fn (string $ic, string $color, string $title, string $help) => '<d
 ?>
 <div class="pj">
 <?= partial('partials/page_head', ['title' => $id ? 'Edit project' : 'New project', 'subtitle' => $id ? 'Update the plan, budget and team for '.$pr['name'].'.' : 'Set up the scope, team and budget, everything can be changed later.', 'crumbs' => [['Work'], ['Projects', '/projects'], $id ? [$pr['name'], '/projects/'.$id] : ['New project']]]) ?>
-<form method="post" action="<?= e(url($id ? '/projects/'.$id : '/projects')) ?>" data-pj-form="<?= $id ? 'edit' : 'new' ?>"><?= csrf_field() ?>
+<form method="post" action="<?= e(url($id ? '/projects/'.$id : '/projects')) ?>" data-pj-form="<?= $id ? 'edit' : 'new' ?>"<?= $id ? '' : ' data-ready="'.e(json_encode((object) $ready)).'"' ?>><?= csrf_field() ?>
   <div class="grid g-side">
     <div class="stack">
       <section class="card form">
@@ -24,6 +24,7 @@ $sec = static fn (string $ic, string $color, string $title, string $help) => '<d
           <?php if (count($services) > 1): ?><div class="field full"><label class="lbl">More services</label><div class="svc-grid"><?php foreach ($services as $sid => $s): ?><label class="svc-opt"><input type="checkbox" name="service_ids[]" value="<?= (int) $sid ?>"<?= checked(in_array((int) $sid, array_slice($sv, 1), true)) ?>><i class="svc-dot c-<?= e($s['color']) ?>"></i><span class="truncate"><?= e($s['name']).($s['status'] === 'archived' ? ' (archived)' : '') ?></span></label><?php endforeach ?></div><div class="hint">Optional, other services delivered in this project. It is listed under each of them.</div></div><?php endif ?>
           <?php elseif ($sv): ?><?php foreach ($sv as $x): ?><input type="hidden" name="service_ids[]" value="<?= $x ?>"><?php endforeach ?><?php elseif (!$id): ?>
           <div class="field"><label>Service</label><p class="hint"><a href="<?= e(url('/services')) ?>">Add services</a> (SEO, Website development…) to create projects per client and service.</p></div><?php endif ?>
+          <?php if (!$id && $services): ?><input type="hidden" name="ready_tasks" value="0"><label class="check rt-new full hide" data-pj-ready><input type="checkbox" name="ready_tasks" value="1"<?= checked(old('ready_tasks', '1') !== '0') ?>><span data-pj-ready-text></span></label><?php endif ?>
           <div class="field full<?= error_for('name') ? ' has-error' : '' ?>"><label for="p-name">Project name *</label><input id="p-name" type="text" name="name" value="<?= e($v('name')) ?>" required maxlength="190" placeholder="e.g. Website redesign"<?= $id ? ' autofocus' : '' ?>><?= error_for('name') ?></div>
           <div class="field<?= error_for('code') ? ' has-error' : '' ?>"><label for="p-code">Project code</label><input id="p-code" type="text" name="code" value="<?= e($v('code')) ?>" maxlength="30" placeholder="e.g. WEB-24"><div class="hint">Short reference, letters, numbers, dot, dash or underscore.</div><?= error_for('code') ?></div>
         </div>

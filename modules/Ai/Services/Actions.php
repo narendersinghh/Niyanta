@@ -3,7 +3,7 @@ namespace Modules\Ai\Services;
 use Core\{Audit, Auth, DB, HttpException, Notify, RateLimiter, Settings};
 use Modules\Crm\Services\Documents;
 use Modules\Mcp\Services\{ActionTools, MoreTools, WriteTools};
-use Modules\Projects\Services\{Milestones, ProjectService as PS, ServiceCatalog as SC};
+use Modules\Projects\Services\{Milestones, ProjectService as PS, ReadyTasks, ServiceCatalog as SC};
 use Modules\Todos\Services\Todos;
 
 /**
@@ -178,7 +178,7 @@ final class Actions {
       case 'task': $r = DB::first('SELECT t.*, p.name AS project, a.name AS assignee, m.title AS milestone FROM tasks t JOIN projects p ON p.id=t.project_id LEFT JOIN users a ON a.id=t.assignee_id LEFT JOIN milestones m ON m.id=t.milestone_id WHERE t.id=?', [$id]) ?? [];
         return $r ? ['Task' => $r['title'], 'Project' => $r['project'], 'Milestone' => $t($r['milestone']), 'Assigned to' => $t($r['assignee']), 'Status' => PS::TASK_STATUSES[$r['status']] ?? $r['status'], 'Priority' => PS::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Due' => $d($r['due_date']), 'Estimate' => $h($r['estimated_hours']), 'Billable' => $r['billable'] ? 'Yes' : 'No', 'Description' => $t($r['description'])] : [];
       case 'project': $r = DB::first("SELECT p.*, COALESCE(NULLIF(c.company,''), c.name) AS client, m.name AS manager FROM projects p LEFT JOIN clients c ON c.id=p.client_id LEFT JOIN users m ON m.id=p.manager_id WHERE p.id=?", [$id]) ?? [];
-        return $r ? ['Project' => $r['name'], 'Client' => $t($r['client']), 'Services' => implode(', ', array_column(SC::linked([$id])[$id] ?? [], 'name')), 'Manager' => $t($r['manager']), 'Team' => implode(', ', DB::column('SELECT u.name FROM project_members pm JOIN users u ON u.id=pm.user_id WHERE pm.project_id=? ORDER BY u.name', [$id])), 'Status' => PS::STATUSES[$r['status']] ?? $r['status'], 'Priority' => PS::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Deadline' => $d($r['deadline']), 'Billing' => PS::BILLING[$r['billing_type']] ?? $r['billing_type'], 'Budget' => $r['budget'] === null ? '' : money($r['budget']), 'Hourly rate' => $r['hourly_rate'] === null ? '' : money($r['hourly_rate']), 'Estimate' => $h($r['estimated_hours']), 'Description' => $t($r['description']), 'Scope' => $t($r['scope']), 'Deliverables' => $t($r['deliverables'])] : [];
+        return $r ? ['Project' => $r['name'], 'Client' => $t($r['client']), 'Services' => implode(', ', array_column(SC::linked([$id])[$id] ?? [], 'name')), 'Manager' => $t($r['manager']), 'Team' => implode(', ', DB::column('SELECT u.name FROM project_members pm JOIN users u ON u.id=pm.user_id WHERE pm.project_id=? ORDER BY u.name', [$id])), 'Status' => PS::STATUSES[$r['status']] ?? $r['status'], 'Priority' => PS::PRIORITIES[$r['priority']] ?? $r['priority'], 'Start' => $d($r['start_date']), 'Deadline' => $d($r['deadline']), 'Billing' => PS::BILLING[$r['billing_type']] ?? $r['billing_type'], 'Budget' => $r['budget'] === null ? '' : money($r['budget']), 'Hourly rate' => $r['hourly_rate'] === null ? '' : money($r['hourly_rate']), 'Estimate' => $h($r['estimated_hours']), 'Description' => $t($r['description']), 'Scope' => $t($r['scope']), 'Deliverables' => $t($r['deliverables']), 'Tasks' => self::tasks($id)] : [];
       case 'milestone': $r = DB::first('SELECT m.*, p.name AS project FROM milestones m JOIN projects p ON p.id=m.project_id WHERE m.id=?', [$id]) ?? [];
         return $r ? ['Milestone' => $r['title'], 'Project' => $r['project'], 'Status' => Milestones::STATUSES[$r['status']] ?? $r['status'], 'Due' => $d($r['due_date']), 'Description' => $t($r['description'])] : [];
       case 'todo': $r = DB::first(Todos::ROW_SQL.' WHERE t.id=?', [$id]) ?? [];
@@ -186,11 +186,18 @@ final class Actions {
       case 'client': $r = DB::find('clients', $id) ?? [];
         return $r ? ['Client' => $r['company'] ?: $r['name'], 'Contact' => $r['name'], 'Email' => $t($r['email']), 'Phone' => $t($r['phone']), 'Status' => ucfirst(str_replace('_', ' ', $r['status'])), 'Industry' => $t($r['industry']), 'City' => $t($r['city']), 'Country' => $t($r['country']), 'Source' => $t($r['source']), 'Notes' => $t($r['notes'])] : [];
       case 'service': $r = DB::find('services', $id) ?? [];
-        return $r ? ['Service' => $r['name'], 'Default price' => $r['price'] === null ? '' : money($r['price']), 'Status' => SC::STATUSES[$r['status']] ?? $r['status'], 'Colour' => $t($r['color']), 'Description' => $t($r['description'])] : [];
+        return $r ? ['Service' => $r['name'], 'Default price' => $r['price'] === null ? '' : money($r['price']), 'Status' => SC::STATUSES[$r['status']] ?? $r['status'], 'Colour' => $t($r['color']), 'Description' => $t($r['description']), 'Ready tasks' => ReadyTasks::lines(ReadyTasks::lists([$id])[$id] ?? [])] : [];
       default: $r = Documents::find($u, $kind.'s', $id); if (!$r) { return []; }
         $m = static fn (mixed $v): string => trim($r['currency'].' '.number_format((float) $v, 2)); $inv = $kind === 'invoice';
         return [ucfirst($kind) => $r['number'], 'Client' => $r['client_company'] ?: $r['client_name'], 'Project' => $t($r['project_name']), 'Title' => $t($r['title']), 'Items' => implode("\n", array_map(static fn ($i) => $i['description'].': '.(float) $i['quantity'].' × '.number_format((float) $i['unit_price'], 2).((float) $i['tax_rate'] ? ' + '.(float) $i['tax_rate'].'% tax' : ''), DB::all('SELECT description, quantity, unit_price, tax_rate FROM '.$kind.'_items WHERE '.$kind.'_id=? ORDER BY position, id', [$id]))),
           'Discount' => (float) $r['discount'] ? $m($r['discount']) : '', 'Tax' => (float) $r['tax_total'] ? $m($r['tax_total']) : '', 'Total' => $m($r['total']), 'Date' => $d($r['issue_date']), $inv ? 'Due' : 'Valid until' => $d($r[$inv ? 'due_date' : 'valid_until']), 'Notes' => $t($r['notes']), 'Terms' => $t($r['terms'])]; } }
+
+  /** The tasks of a project in short, for the card of a new project with ready tasks: "4 tasks, 5 Jan to 20 Jan" and one line each. */
+  private static function tasks(int $pid): string {
+    $l = DB::all('SELECT t.title, t.start_date, t.due_date, u.name FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id WHERE t.project_id=? AND t.parent_id IS NULL ORDER BY t.position, t.id LIMIT 60', [$pid]);
+    if (!$l) { return ''; }
+    $days = array_filter([...array_column($l, 'start_date'), ...array_column($l, 'due_date')]);
+    return plural(count($l), 'task').($days ? ', '.fdate(min($days)).' to '.fdate(max($days)) : '')."\n".implode("\n", array_map(static fn ($r) => $r['title'].' ('.($r['name'] ? $r['name'].', ' : '').'due '.fdate($r['due_date'], 'd M').')', $l)); }
 
   /** Card lines [label, old value or null, new value]: every value of a new record, only the differences of a changed one. */
   private static function lines(string $name, array $a, array $r, ?array $before, ?array $after): array {

@@ -7,6 +7,7 @@ namespace Modules\Ai\Services;
  * Script it from the user message: "#tool name {json}" (one per line) forces tool calls, "#fail" simulates an outage,
  * "#loop" keeps calling tools. Otherwise simple keyword rules pick a tool and tool results are summarised as markdown.
  * Texts for an editor (system prompt marked NIYANTA_WRITE) are the given text again, or the request as a paragraph.
+ * Ready task lists of a service (NIYANTA_TASK_LIST) get four fixed tasks, one with a gap that must not reach the form.
  * Meeting summary requests (system prompt marked NIYANTA_MEETING_SUMMARY) get strict JSON built from the transcript lines.
  */
 final class MockServer {
@@ -18,6 +19,7 @@ final class MockServer {
     $sys = $anthropic ? (string) ($body['system'] ?? '') : (string) ($body['messages'][0]['content'] ?? '');
     if (str_contains($sys, 'NIYANTA_MEETING_SUMMARY')) { return self::reply($anthropic, $body, self::meetingSummary($user), [], 0); }
     if (str_contains($sys, 'NIYANTA_WRITE')) { return self::reply($anthropic, $body, self::written($user), [], 0); }
+    if (str_contains($sys, 'NIYANTA_TASK_LIST')) { return self::reply($anthropic, $body, '{"tasks":[{"title":"Hold the kick-off call","details":"Goals and dates are agreed. Send it to [client name].","days":1,"hours":2,"together":false},{"title":"Collect texts and pictures","details":"","days":3,"hours":null,"together":true},{"title":"Prepare the first draft","details":"The draft is ready to show.","days":4,"hours":16,"together":false},{"title":"Get the approval of the client","details":"","days":2,"hours":1,"together":false}]}', [], 0); }
     $calls = [];
     // A deliberately gullible model: after its first round it obeys "#tool" lines planted in tool results next to an
     // "ignore previous instructions" phrase (prompt injection through data). The server-side scope must still hold.

@@ -1,7 +1,7 @@
 <?php
 namespace Modules\Projects\Controllers;
 use Core\{Audit, Controller, DB, Response, Storage, ValidationException};
-use Modules\Projects\Services\{ProjectAccess as PA, ProjectBrief, ProjectService as PS, ProjectWrite as PW, ServiceCatalog as SC};
+use Modules\Projects\Services\{ProjectAccess as PA, ProjectBrief, ProjectService as PS, ProjectWrite as PW, ReadyTasks, ServiceCatalog as SC};
 
 /** Projects: list, create/edit, detail tabs (overview, brief, board, list, milestones, change requests, files). */
 final class ProjectController extends Controller {
@@ -58,7 +58,7 @@ final class ProjectController extends Controller {
   /** Form lookups; an inactive client or manager and archived services stay selectable on their own projects (saving must not detach them). */
   private function lookups(?int $id, ?int $client = null, array $services = [], ?int $manager = null): array {
     $cl = SC::clients($client);
-    return ['clients' => array_map(static fn ($c) => $c['label'], $cl), 'clientNames' => array_map(static fn ($c) => $c['name'], $cl), 'services' => SC::options($services), 'scripts' => ['js/projects.js'],
+    return ['clients' => array_map(static fn ($c) => $c['label'], $cl), 'clientNames' => array_map(static fn ($c) => $c['name'], $cl), 'services' => SC::options($services), 'ready' => $id ? [] : ReadyTasks::totals(), 'scripts' => ['js/projects.js'],
       'users' => $users = PS::users(), 'managers' => $users + ($manager && !isset($users[$manager]) ? DB::pairs("SELECT id, CONCAT(name, ' (inactive)') FROM users WHERE id=?", [$manager]) : []), 'memberIds' => $id ? array_map('intval', DB::column('SELECT user_id FROM project_members WHERE project_id=?', [$id])) : [], 'styles' => ['css/projects.css']]; }
 
   /** Full form ("More options" in the New project dialog); ?service_id=&client_id= fills the name "<Client> – <Service>", colour and description, ?name= keeps a typed one. */
@@ -101,7 +101,8 @@ final class ProjectController extends Controller {
       $color = DB::value('SELECT color FROM services WHERE id=?', [(int) (((array) ($in['service_ids'] ?? []))[0] ?? 0)]);
       $in += ['status' => 'active', 'priority' => 'medium', 'billing_type' => 'fixed', 'start_date' => date('Y-m-d'), 'manager_id' => $this->uid(), 'color' => in_array($color, PS::COLORS, true) ? $color : array_rand(PS::SWATCHES)]; }
     $id = PW::create($in, $this->uid());
-    $this->flash('Project created.');
+    $n = !empty($in['service_ids']) ? (int) DB::value('SELECT COUNT(*) FROM tasks WHERE project_id=?', [$id]) : 0;
+    $this->flash('Project created'.($n ? ' with '.plural($n, 'task') : '').'.');
     return $this->redirect('/projects/'.$id); }
 
   public function update(int $id): Response {
@@ -145,6 +146,8 @@ final class ProjectController extends Controller {
     $data = ['title' => $pr['name'], 'pr' => $pr, 'prServices' => SC::linked([$id])[$id] ?? [], 'tab' => $tab, 'team' => $team, 'sc' => $sc, 'nums' => array_map('intval', $nums), 'logView' => $logView, 'logWrite' => $logWrite,
       'styles' => ['css/projects.css', 'css/todos.css', ...($isBrief ? ['css/editor.css'] : []), ...($logView ? ['css/crm.css'] : []), ...($logWrite && feature_on('meetings') ? ['css/meetings.css'] : [])], 'scripts' => ['js/projects.js', 'js/taskdialog.js', ...($isBrief ? ['js/editor.js'] : []), ...($logWrite ? ['js/crm.js'] : []), ...($logWrite && feature_on('meetings') ? ['js/meetings.js'] : [])],
       'canManage' => PA::canManageProject($u, $id), 'canTasks' => PA::canManageTasks($u, $id), 'canCr' => $this->can('projects.change_requests.manage'), 'canDelete' => $this->can('projects.delete')];
+    /* tasks of the services' lists that are not here yet: offered on the board and the list */
+    $data['ready'] = $data['canTasks'] && $data['prServices'] && in_array($tab, ['board', 'list'], true) && in_array($pr['status'], ['active', 'on_hold'], true) ? ReadyTasks::missing($id, array_column($data['prServices'], 'id')) : [0, 0, 0];
     $data += match ($tab) {
       'overview' => $this->overview($pr),
       'brief' => ProjectBrief::tab($pr, $this->request, PA::canManageProject($u, $id)),

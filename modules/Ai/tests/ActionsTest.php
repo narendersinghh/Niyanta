@@ -166,4 +166,11 @@ return [
     $id = ac_say($f['emp'], [['create_todo', ['title' => 'Ac wrong']]], $r['conv'])['cards'][0]['id']; ac_say($f['emp'], [['withdraw_change', ['change' => $id]]], $r['conv']);
     assert_eq('rejected', DB::value('SELECT status FROM ai_actions WHERE id=?', [$id]));
     act_as($f['emp']); assert_eq(200, http('POST', '/ai/conversations/'.$r['conv'].'/delete')->status()); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM ai_actions WHERE conversation_id=?', [$r['conv']])); act_as(null); },
+
+  'cards show the ready tasks of a service and of a new project' => function () {
+    $f = ac_fx(); $r = ac_say($f['mgr'], [['create_service', ['name' => 'Ac Launch', 'tasks' => [['title' => 'Kick-off', 'person' => 'Elina'], ['title' => 'Design', 'days' => 3]]]]]); $l = array_column($r['cards'][0]['lines'], 2, 0);
+    assert_eq("1. Kick-off (Elina Acunit, day 1)\n2. Design (day 2-4)", $l['Ready tasks'] ?? null, json_encode($l)); assert_eq(0, (int) DB::value('SELECT COUNT(*) FROM service_tasks t JOIN services s ON s.id=t.service_id WHERE s.name=?', ['Ac Launch']), 'nothing saved');
+    assert_eq('executed', ac_do($f['mgr'], $r['cards'][0]['id'])['state'] ?? null); $told = (int) DB::value('SELECT COUNT(*) FROM notifications WHERE user_id=?', [$f['emp']]);
+    $r = ac_say($f['mgr'], [['create_project', ['name' => 'Ac launch project', 'services' => ['Ac Launch']]]]); $l = array_column($r['cards'][0]['lines'], 2, 0); assert_true(str_starts_with($l['Tasks'] ?? '', '2 tasks, ') && str_contains($l['Tasks'], 'Kick-off (Elina Acunit, due '), json_encode($l)); assert_eq($told, (int) DB::value('SELECT COUNT(*) FROM notifications WHERE user_id=?', [$f['emp']]), 'nobody told before the click');
+    assert_eq('executed', ac_do($f['mgr'], $r['cards'][0]['id'])['state'] ?? null); assert_eq($told + 1, (int) DB::value('SELECT COUNT(*) FROM notifications WHERE user_id=?', [$f['emp']])); },
 ];

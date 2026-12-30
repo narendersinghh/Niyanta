@@ -17,6 +17,7 @@ $primary = match (true) {
   default => '' };
 $more = ($canManage ? '<a href="'.e(url('/projects/'.$id.'/edit')).'">'.icon('edit', 'sm').' Edit project</a>' : '')
   .($logWrite && $tab !== 'log' ? '<button type="button" data-modal="activity-modal" data-activity-new>'.icon('activity', 'sm').' Log activity</button>' : '')
+  .($ready[0] && $sc ? '<button type="button" data-modal="rt-add">'.icon('layers', 'sm').' Add ready tasks</button>' : '')
   .($canTasks && !$taskTab ? '<a href="'.e(url('/projects/'.$id.'?tab=board')).'">'.icon('kanban', 'sm').' Open board</a>' : '')
   .(PS::on('report_submit') ? '<a href="'.e(url('/work-reports/create?project='.$id)).'">'.icon('clipboard', 'sm').' Write work report</a>' : '')
   .($canDelete ? '<div class="sep"></div><form method="post" action="'.e(url('/projects/'.$id.'/delete')).'" data-confirm="Delete this project with all its tasks, milestones and files? This cannot be undone.">'.csrf_field().'<button class="danger-text">'.icon('trash', 'sm').' Delete project</button></form>' : '');
@@ -35,7 +36,7 @@ $vars = get_defined_vars();
         <?php if ($pr['code']): ?><span class="mono"><?= e($pr['code']) ?></span><?php endif ?>
         <span><?= icon('briefcase', 'sm') ?> <?= PS::client($pr['client_id'] ? (int) $pr['client_id'] : null, $pr['client_name']) ?></span>
         <?php foreach ($prServices as $s): ?><a class="pill pill-<?= e($s['color']) ?> svc-pill" href="<?= e(url('/projects?service='.$s['id'])) ?>" title="Service: show all <?= e($s['name']) ?> projects"><?= icon('layers', 'sm') ?> <?= e($s['name']) ?></a><?php endforeach ?>
-        <span><?= icon('calendar', 'sm') ?> <?= e(fdate($pr['start_date'], 'd M')) ?> – <?= e(fdate($pr['deadline'])) ?> <span class="pill pill-<?= e($tone) ?>"><?= e($cd) ?></span></span>
+        <span><?= icon('calendar', 'sm') ?> <?= e($pr['deadline'] ? ($pr['start_date'] ? fdate($pr['start_date'], 'd M').' – ' : '').fdate($pr['deadline']) : ($pr['start_date'] ? 'From '.fdate($pr['start_date']) : '')) ?> <span class="pill pill-<?= e($tone) ?>"><?= e($cd) ?></span></span>
         <?php if ($pr['manager_name']): ?><span title="Project manager"><?= avatar($pr['manager_name'], $pr['manager_avatar'], 'sm') ?> <?= e($pr['manager_name']) ?></span><?php endif ?>
         <span class="mini-prog" title="<?= $done ?> of <?= $total ?> tasks done"><span class="progress"><span style="width:<?= (int) $pr['progress'] ?>%"></span></span><b><?= (int) $pr['progress'] ?>%</b></span>
       </div>
@@ -53,6 +54,7 @@ $vars = get_defined_vars();
 <div class="tabs-wrap"><nav class="tabs" aria-label="Project sections"><?php foreach ($tabs as $k => [$l, $ic, $n]): ?><a href="<?= e(url('/projects/'.$id.'?tab='.$k)) ?>" class="<?= $tab === $k ? 'active' : '' ?>"<?= $tab === $k ? ' aria-current="page"' : '' ?>><?= icon($ic, 'sm') ?> <?= e($l) ?><?php if ($n): ?><span class="tab-n<?= $k === 'changes' ? ' hot' : '' ?>"><?= (int) $n ?></span><?php endif ?></a><?php endforeach ?></nav></div>
 <?= partial('projects::projects/tabs/'.$tab, $vars) ?>
 <?php if ($logWrite): ?><div class="crm"><?= partial('crm::partials/activity_modal', ['action' => '/projects/'.$id.'/activities', 'fixedProject' => ['id' => $id, 'name' => $pr['name']], 'clientId' => $pr['client_id'] ? (int) $pr['client_id'] : null]) ?></div><?= class_exists(\Modules\Meetings\Services\Ui::class) ? \Modules\Meetings\Services\Ui::newDialog(['client_id' => $pr['client_id'] ? (int) $pr['client_id'] : null, 'project_id' => $id, 'return' => 'project']) : '' ?><?php endif ?>
+<?php if ($ready[0]): ?><?= partial('projects::projects/ready_dialog', ['pr' => $pr, 'prServices' => $prServices, 'ready' => $ready]) ?><?php endif ?>
 <?php if ($canTasks && $taskTab): ?>
 <?= partial('partials/task_dialog', ['project' => $id, 'return' => '/projects/'.$id.'?'.(($q = (string) ($_SERVER['QUERY_STRING'] ?? '')) !== '' ? $q : 'tab='.$tab)]) ?>
 <?php endif ?>

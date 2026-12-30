@@ -22,15 +22,17 @@ $form = static function (?array $s): string {
 <?php else: ?>
 <div class="card">
   <div class="table-wrap"><table class="table svc-table">
-    <thead><tr><th>Service</th><th class="num-r">Default price</th><th class="num-r">Projects</th><th><span class="sr">Actions</span></th></tr></thead>
+    <thead><tr><th>Service</th><th class="num-r">Default price</th><th>Ready tasks</th><th class="num-r">Projects</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody><?php foreach ($services as $s): $c = $n[$s['id']] ?? ['total' => 0, 'open' => 0, 'clients' => 0]; $sid = (int) $s['id']; ?>
       <tr>
         <td class="wrap"><div class="svc-name"><i class="svc-dot c-<?= e($s['color']) ?>"></i><div><b><?= e($s['name']) ?></b><?php if ($s['description']): ?><span class="t-sub"><?= e(str_limit($s['description'], 120)) ?></span><?php endif ?></div></div></td>
         <td class="num-r"><?= $s['price'] !== null ? e(money($s['price'])) : '<span class="muted">-</span>' ?></td>
+        <td class="nowrap"><?php if ($rt = $np['ready'][$sid] ?? null): ?><a class="b" href="<?= e(url('/services/'.$sid.'/tasks')) ?>"><?= e(plural($rt[0], 'task')) ?></a><span class="t-sub">about <?= e(plural($rt[1], 'working day')) ?></span><?php else: ?><a class="btn sm ghost" href="<?= e(url('/services/'.$sid.'/tasks')) ?>"><?= icon('plus', 'sm') ?> Add list</a><?php endif ?></td>
         <td class="num-r nowrap"><a class="b" href="<?= e(url('/projects?service='.$sid)) ?>"><?= (int) $c['open'] ?> open</a><span class="t-sub"><span title="Including completed and inactive"><?= (int) $c['total'] ?> in total</span><?php if ($crm): ?> · <?= (int) $c['clients'] ?> client<?= (int) $c['clients'] === 1 ? '' : 's' ?><?php endif ?></span></td>
         <td class="num-r"><details class="dd"><summary class="btn icon sm ghost" aria-label="Service actions" title="Actions"><?= icon('more') ?></summary><div class="dd-menu">
           <?php if (!$arch): ?><button type="button" data-modal="pj-new" data-service="<?= $sid ?>"><?= icon('plus', 'sm') ?> New project</button><?php endif ?>
           <button type="button" data-modal="sv-<?= $sid ?>"><?= icon('edit', 'sm') ?> Edit service</button>
+          <a href="<?= e(url('/services/'.$sid.'/tasks')) ?>"><?= icon('check-square', 'sm') ?> Ready tasks</a>
           <form method="post" action="<?= e(url('/services/'.$sid.'/status')) ?>"><?= csrf_field() ?><input type="hidden" name="status" value="<?= $arch ? 'active' : 'archived' ?>"><button><?= icon($arch ? 'refresh' : 'package', 'sm') ?> <?= $arch ? 'Restore' : 'Archive' ?></button></form>
           <?php if (!(int) $c['total']): ?><div class="sep"></div><form method="post" action="<?= e(url('/services/'.$sid.'/delete')) ?>" data-confirm="Delete this service? This cannot be undone."><?= csrf_field() ?><button class="danger-text"><?= icon('trash', 'sm') ?> Delete</button></form><?php endif ?>
         </div></details>

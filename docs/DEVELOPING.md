@@ -50,6 +50,8 @@ Layout gets `$title`; pass `'styles' => ['css/crm.css']` for module CSS and `'sc
 
 **Goraiya's changes** (`Modules\Ai\Services\Actions`): the chat offers the MCP write actions the person's role(s) allow. The model only *prepares* one: `propose()` runs it as that person in a transaction that is always undone, with notifications muted, and stores a card (`ai_actions`, `pending`) with the exact values. Only the person's click (`POST /ai/actions/{id}/confirm`) runs it, with every permission checked again. So an action's effects must be database-only (queue mails and calendar calls). A new write tool goes into the MCP module and into `Actions::AREAS`, `HEAD` and, for a before/after view, `snapshot()`; one that sends or decides something also into `TWO_STEP`.
 
+**Ready tasks** (`Modules\Projects\Services\ReadyTasks`): a service has a task list (`service_tasks`) that becomes real tasks when a project is created through `ProjectWrite::create` or `ServiceCatalog::bulkCreate`. Finish tasks only through `TaskWrite::status` or `::update`: they tell the people whose tasks waited for it that they can start.
+
 **Dictation**: `N.dictate(textarea, box)` in `js/dictate.js` types what is spoken, through the browser's own speech recognition (Chrome, Edge, Safari). Browsers without a speech service (Brave, Chromium, Firefox) answer `network`: then it records up to two minutes, `POST /ai/dictate` (`Services\Dictation`) has the WAV written down by the first active model that can listen (OpenRouter, Groq, OpenAI, Gemini, Mistral; not Anthropic) and keeps nothing. Switch: `ai.dictation`.
 
 ## Design system (assets/css/app.css)

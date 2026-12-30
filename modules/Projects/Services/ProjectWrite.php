@@ -42,19 +42,21 @@ final class ProjectWrite {
     $ids = array_values(array_unique(array_filter(array_map('intval', array_filter((array) $raw, 'is_scalar')))));
     return $ids ? array_map('intval', DB::column("SELECT id FROM users WHERE status='active' AND id IN ".DB::in($ids), $ids)) : []; }
 
-  /** New project from form input (members[], service_ids[] main first). Notifies the people added. Returns the project id. */
+  /** New project from form input (members[], service_ids[] main first), with the ready tasks of its services unless ready_tasks is 0. Notifies the people added. Returns the project id. */
   public static function create(array $in, int $uid): int {
     [$d, $sids] = self::data(null, $in);
     $members = self::memberIds($in['members'] ?? []);
     $now = date('Y-m-d H:i:s');
-    $id = DB::transaction(static function () use ($d, $sids, $members, $uid, $now) {
+    $ready = $sids && (string) ($in['ready_tasks'] ?? '1') !== '0' && in_array($d['status'], ['active', 'on_hold'], true);
+    [$id, $added] = DB::transaction(static function () use ($d, $sids, $members, $uid, $now, $ready) {
       $id = DB::insert('projects', $d + ['completed_on' => $d['status'] === 'completed' ? substr($now, 0, 10) : null, 'created_by' => $uid, 'created_at' => $now, 'updated_at' => $now]);
       DB::insertMany('project_members', array_map(static fn ($m) => ['project_id' => $id, 'user_id' => $m, 'role' => null], $members));
       ServiceCatalog::setLinks($id, $sids, false);
-      return $id; });
+      return [$id, $ready ? ReadyTasks::add([$id => ['name' => $d['name'], 'services' => $sids, 'start' => $d['start_date'] ?: substr($now, 0, 10), 'billable' => $d['billing_type'] !== 'non_billable', 'manager' => (int) $d['manager_id'], 'new' => true]], $uid) : []]; });
     ProjectAccess::flush();
-    Audit::log('projects.project.create', 'project', $id, ['name' => $d['name'], 'members' => count($members)] + ($sids ? ['services' => $sids] : []));
-    self::notifyAdded($id, $d['name'], array_unique([...$members, (int) $d['manager_id']]), $uid);
+    Audit::log('projects.project.create', 'project', $id, ['name' => $d['name'], 'members' => count($members)] + ($sids ? ['services' => $sids] : []) + ($added ? ['ready_tasks' => $added[$id]['tasks']] : []));
+    self::notifyAdded($id, $d['name'], array_diff(array_unique([...$members, (int) $d['manager_id']]), array_keys($added[$id]['people'] ?? [])), $uid); /* people with tasks get one message, about their tasks */
+    ReadyTasks::notify($added, $uid);
     return $id; }
 
   /**

@@ -1,9 +1,10 @@
 <?php
 namespace Modules\Projects\Controllers;
-use Core\{Audit, Controller, DB, Response};
-use Modules\Projects\Services\ServiceCatalog as SC;
+use Core\{Audit, Controller, DB, Response, Session};
+use Modules\Ai\Services\AiException;
+use Modules\Projects\Services\{ProjectAccess as PA, ProjectService as PS, ReadyTasks, ServiceCatalog as SC, TaskSuggest};
 
-/** Services catalogue: list, add, edit, archive / restore, delete unused. */
+/** Services catalogue: list, add, edit, archive / restore, delete unused, and the ready task list of a service. */
 final class ServiceController extends Controller {
   public function index(): Response {
     $tab = $this->request->str('tab') === 'archived' ? 'archived' : 'active';
@@ -24,6 +25,33 @@ final class ServiceController extends Controller {
     SC::save($old, $this->request->all(), $this->uid());
     $this->flash('Service updated.');
     return $this->redirect('/services'.($old['status'] === 'archived' ? '?tab=archived' : '')); }
+
+  /** The ready task list: the tasks every new project of this service starts with. */
+  public function tasks(int $id): Response {
+    $s = $this->findOr404('services', $id);
+    [$w, $p] = PA::scope($this->user(), 'p.id');
+    return $this->view('projects::services/tasks', ['title' => 'Ready tasks: '.$s['name'], 's' => $s, 'rows' => ReadyTasks::lists([$id])[$id] ?? [], 'people' => PS::users(), 'ai' => TaskSuggest::on(),
+      'projects' => DB::pairs("SELECT p.id, p.name FROM projects p WHERE $w AND EXISTS (SELECT 1 FROM tasks t WHERE t.project_id=p.id) ORDER BY EXISTS (SELECT 1 FROM project_service_links l WHERE l.project_id=p.id AND l.service_id=?) DESC, p.name", [...$p, $id]), 'styles' => ['css/projects.css'], 'scripts' => ['js/projects.js']]); }
+
+  public function saveTasks(int $id): Response {
+    $s = $this->findOr404('services', $id);
+    $n = ReadyTasks::save($id, $this->request->input('tasks', []), $this->uid());
+    $this->flash($n ? plural($n, 'ready task').' saved for '.$s['name'].'.' : 'The task list of '.$s['name'].' is empty now.');
+    return $this->redirect('/services'.($s['status'] === 'archived' ? '?tab=archived' : '')); }
+
+  /** The tasks of a project the person can see, for the form (JSON). */
+  public function copyTasks(int $id): Response {
+    $this->findOr404('services', $id); $pid = $this->request->int('project');
+    if (!PA::canSee($this->user(), $pid)) { return $this->json(['error' => 'Choose a project.'], 404); }
+    return $this->json(['rows' => ReadyTasks::fromProject($pid)]); }
+
+  /** A list proposed by Goraiya, for the form (JSON). */
+  public function suggestTasks(int $id): Response {
+    $s = $this->findOr404('services', $id);
+    if (!TaskSuggest::on()) { return $this->json(['error' => 'The AI assistant is not available.'], 403); }
+    Session::release(); /* the answer can take a while: other tabs must not wait on the session lock */
+    try { return $this->json(['rows' => TaskSuggest::run($this->uid(), $s['name'], (string) $s['description'])]); }
+    catch (AiException $e) { return $this->json(['error' => $e->getMessage()], match ($e->status) { 'blocked' => 429, 'disabled' => 503, 'invalid' => 422, default => 502 }); } }
 
   /** Archive (hidden from pickers, existing projects keep it) or restore. */
   public function status(int $id): Response {

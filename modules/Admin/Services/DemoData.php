@@ -14,20 +14,20 @@ final class DemoData {
   public const PASSWORD = 'Demo@12345';
   /** Delete order (children before parents). Primary key column when not "id". */
   private const ORDER = ['notifications', 'task_comments', 'time_entries', 'timesheets', 'attendance', 'work_reports', 'payslips', 'payroll_runs', 'reimbursements', 'pay_components', 'compensations', 'leave_requests', 'holidays',
-    'files', 'company_documents', 'payments', 'invoice_items', 'invoices', 'quotation_items', 'quotations', 'client_activities', 'client_contacts', 'change_requests', 'tasks', 'milestones', 'projects', 'todos', 'todo_series', 'clients', 'tags', 'employee_profiles', 'users'];
+    'files', 'company_documents', 'payments', 'invoice_items', 'invoices', 'quotation_items', 'quotations', 'client_activities', 'client_contacts', 'change_requests', 'tasks', 'milestones', 'projects', 'services', 'todos', 'todo_series', 'clients', 'tags', 'employee_profiles', 'users'];
   private const PK = ['employee_profiles' => 'user_id'];
   /** table => [label, icon, colour] for the Demo data page. */
   public const LABELS = ['users' => ['Users', 'users', 'lav'], 'employee_profiles' => ['Employee profiles', 'id-card', 'mint'], 'holidays' => ['Holidays', 'umbrella', 'sky'], 'leave_requests' => ['Leave requests', 'calendar', 'lemon'],
     'company_documents' => ['Company documents', 'book', 'pink'], 'files' => ['Files', 'paperclip', 'sky'], 'clients' => ['Clients', 'briefcase', 'peach'], 'client_contacts' => ['Contacts', 'user', 'peach'], 'client_activities' => ['Journey entries', 'history', 'peach'],
     'tags' => ['Tags', 'tag', 'lav'], 'quotations' => ['Quotations', 'file-text', 'lemon'], 'quotation_items' => ['Quotation lines', 'list', 'lemon'], 'invoices' => ['Invoices', 'receipt', 'mint'], 'invoice_items' => ['Invoice lines', 'list', 'mint'], 'payments' => ['Payments', 'wallet', 'mint'],
-    'projects' => ['Projects', 'folder', 'lav'], 'milestones' => ['Milestones', 'flag', 'lav'], 'tasks' => ['Tasks', 'check-square', 'sky'], 'task_comments' => ['Task comments', 'message', 'sky'], 'change_requests' => ['Change requests', 'git', 'pink'], 'work_reports' => ['Work reports', 'clipboard', 'lemon'],
+    'projects' => ['Projects', 'folder', 'lav'], 'services' => ['Services', 'layers', 'lav'], 'milestones' => ['Milestones', 'flag', 'lav'], 'tasks' => ['Tasks', 'check-square', 'sky'], 'task_comments' => ['Task comments', 'message', 'sky'], 'change_requests' => ['Change requests', 'git', 'pink'], 'work_reports' => ['Work reports', 'clipboard', 'lemon'],
     'todos' => ['Tasks & routines', 'check-square', 'mint'], 'todo_series' => ['Routines', 'refresh', 'mint'],
     'attendance' => ['Attendance days', 'clock', 'mint'], 'time_entries' => ['Time entries', 'timer', 'mint'], 'timesheets' => ['Timesheets', 'calendar', 'mint'], 'compensations' => ['Compensations', 'wallet', 'pink'], 'pay_components' => ['Pay components', 'sliders', 'pink'],
     'payroll_runs' => ['Payroll runs', 'rupee', 'pink'], 'payslips' => ['Payslips', 'file-text', 'pink'], 'reimbursements' => ['Reimbursements', 'receipt', 'lemon'], 'notifications' => ['Notifications', 'bell', 'sky']];
 
   /** table => feature it belongs to (rows of switched-off features are not listed). */
   public const FEATURE = ['employee_profiles' => 'employees', 'holidays' => 'leave', 'leave_requests' => 'leave', 'company_documents' => 'company_docs', 'clients' => 'clients', 'client_contacts' => 'clients', 'client_activities' => 'clients', 'tags' => 'clients',
-    'quotations' => 'quotations', 'quotation_items' => 'quotations', 'invoices' => 'invoices', 'invoice_items' => 'invoices', 'payments' => 'invoices', 'projects' => 'projects', 'milestones' => 'projects', 'tasks' => 'projects', 'task_comments' => 'projects',
+    'quotations' => 'quotations', 'quotation_items' => 'quotations', 'invoices' => 'invoices', 'invoice_items' => 'invoices', 'payments' => 'invoices', 'projects' => 'projects', 'services' => 'projects', 'milestones' => 'projects', 'tasks' => 'projects', 'task_comments' => 'projects',
     'change_requests' => 'projects', 'work_reports' => 'work_reports', 'todos' => 'todos', 'todo_series' => 'todos', 'attendance' => 'attendance', 'time_entries' => 'attendance', 'timesheets' => 'attendance', 'compensations' => 'payroll', 'pay_components' => 'payroll', 'payroll_runs' => 'payroll', 'payslips' => 'payroll', 'reimbursements' => 'reimbursements'];
 
   private array $rec = [];
@@ -293,6 +293,10 @@ final class DemoData {
         [['Discovery workshop', 'pending', 14]]],
       'bpb' => ['BluePeak Brand Refresh', 'DEMO-BPB', 'bluepeak', 'completed', 'high', -140, -35, 250000, 'fixed', null, 180, 'pink', 'aarav', 100, ['ananya' => 'Brand designer', 'meera' => 'Copy', 'karan' => 'Launch content'],
         [['Brand guidelines', 'completed', -70], ['Collateral & launch kit', 'completed', -38]]]];
+    if (self::has('service_tasks') && !DB::value("SELECT 1 FROM services WHERE name='Business website'")) {
+      $sid = $this->add('services', ['name' => 'Business website', 'description' => 'A website of up to ten pages: design, texts, build and launch.', 'price' => 150000, 'color' => 'sky', 'status' => 'active', 'created_by' => $U['aarav'], 'created_at' => $this->now]);
+      $list = [['Hold the kick-off call', 'aarav', 1, 2, 1], ['Collect texts and pictures', 'meera', 3, 6, 1], ['Agree the list of pages', 'aarav', 2, 3, 0], ['Design the homepage', 'ananya', 4, 20, 1], ['Get the approval of the client', 'aarav', 1, 1, 1], ['Build the pages', 'sneha', 6, 36, 1], ['Set up the contact form', 'vikram', 2, 6, 0], ['Test on phone and computer', 'karan', 2, 8, 1], ['Go live', 'vikram', 1, 3, 1]];
+      DB::insertMany('service_tasks', array_map(static fn ($r, $i) => ['service_id' => $sid, 'position' => $i, 'title' => $r[0], 'assignee_id' => $U[$r[1]], 'days' => $r[2], 'hours' => $r[3], 'after_prev' => $r[4]], $list, array_keys($list))); }
     $P = []; $M = []; $members = [];
     foreach ($defs as $k => [$name, $code, $client, $status, $prio, $start, $deadline, $budget, $billing, $rate, $est, $color, $mgr, $progress, $mem, $ms]) {
       $id = $this->add('projects', ['client_id' => $cid($client), 'name' => $name, 'code' => $code, 'description' => 'Demo project for '.($C[$client][1] ?? 'internal team').'.', 'scope' => 'See milestones and tasks.', 'deliverables' => implode(', ', array_column($ms, 0)), 'status' => $status, 'priority' => $prio,

@@ -97,4 +97,17 @@ return [
     $e = msv_as($f['emp']);
     [$r, $err] = msv_call($e, 'update_project', ['project' => (string) $f['p1'], 'name' => 'Hijack']);
     assert_true($err, 'employees cannot edit projects'); },
+
+  'ready tasks: a service with a list, its details for managers only, projects start with it or without it' => function () {
+    $f = msv_fx(); $u = msv_as($f['adm']); $who = make_user('employee', 'ready@msv.test', ['name' => 'Zz Ready Person']);
+    [$r, $e] = msv_call($u, 'create_service', ['name' => 'Msv Ready', 'tasks' => [['title' => 'Kick-off', 'details' => 'Goals are clear.', 'person' => 'ready@msv.test'], ['title' => 'Design', 'days' => 3, 'hours' => 12], ['title' => 'Texts', 'days' => 2, 'after_previous' => false]]]);
+    assert_true(!$e, json_encode($r)); assert_eq(3, $r['service']['ready_tasks']); $id = (int) $r['service']['id'];
+    [$r] = msv_call($u, 'list_services'); $s = array_column($r['services'], null, 'id')[$id]; assert_eq(3, $s['ready_tasks']); assert_true(!isset($s['task_list']), 'only with one service');
+    [$r] = msv_call($u, 'list_services', ['service' => 'Msv Ready']); $s = $r['services'][0]; assert_eq(4, $s['working_days']); foreach (['1. Kick-off (Zz Ready Person, day 1): Goals are clear.', '2. Design (day 2-4, 12 h)', '3. Texts (day 2-3)'] as $x) { assert_true(str_contains($s['task_list'], $x), $x.' in '.$s['task_list']); }
+    [$r] = msv_call(msv_as($who), 'list_services', ['service' => 'Msv Ready']); assert_eq(3, $r['services'][0]['ready_tasks']); assert_true(!isset($r['services'][0]['task_list']), 'not for employees'); $u = msv_as($f['adm']);
+    [$r, $e] = msv_call($u, 'create_project', ['name' => 'Msv ready one', 'services' => ['Msv Ready']]); assert_true(!$e, json_encode($r)); assert_eq(3, $r['project']['tasks']);
+    [$r] = msv_call($u, 'create_project', ['name' => 'Msv ready two', 'services' => ['Msv Ready'], 'ready_tasks' => false]); assert_eq(0, $r['project']['tasks']);
+    [$r, $e] = msv_call($u, 'update_service', ['service' => 'Msv Ready', 'tasks' => [['title' => 'X', 'person' => 'Nobody Here At All']]]); assert_true($e, 'unknown person'); assert_eq(3, (int) DB::value('SELECT COUNT(*) FROM service_tasks WHERE service_id=?', [$id]));
+    [$r, $e] = msv_call($u, 'update_service', ['service' => 'Msv Ready', 'description' => 'New']); assert_true(!$e); assert_eq(3, $r['service']['ready_tasks'], 'other changes keep the list');
+    [$r, $e] = msv_call($u, 'update_service', ['service' => 'Msv Ready', 'tasks' => []]); assert_true(!$e, json_encode($r)); assert_eq(0, $r['service']['ready_tasks']); },
 ];

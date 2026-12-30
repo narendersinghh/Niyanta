@@ -11,11 +11,11 @@ final class Usage {
   public static function redact(): bool { return Settings::bool('ai.redact_pii', true); }
 
   public static function monthUsed(): int { return (int) DB::value("SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM ai_usage WHERE status='ok' AND created_at>=?", [date('Y-m-01 00:00:00')]); }
-  /** What one person asked Goraiya today: questions in the chat and texts written in an editor share one daily limit. */
-  public static function userToday(int $uid): int { return (int) DB::value("SELECT COUNT(*) FROM ai_usage WHERE user_id=? AND status<>'blocked' AND feature IN ('chat','write') AND created_at>=?", [$uid, date('Y-m-d 00:00:00')]); }
+  /** What one person asked Goraiya today: questions in the chat, texts written in an editor and suggested task lists share one daily limit. */
+  public static function userToday(int $uid): int { return (int) DB::value("SELECT COUNT(*) FROM ai_usage WHERE user_id=? AND status<>'blocked' AND feature IN ('chat','write','task_list') AND created_at>=?", [$uid, date('Y-m-d 00:00:00')]); }
 
   /** Features of the ai_usage log in words. */
-  public const FEATURES = ['chat' => 'Questions in the chat', 'write' => 'Write with Goraiya', 'dictation' => 'Dictation', 'company_doc' => 'Company documents', 'meeting_summary' => 'Meeting summaries', 'hr.holidays' => 'Holiday lists', 'test' => 'Model tests'];
+  public const FEATURES = ['chat' => 'Questions in the chat', 'write' => 'Write with Goraiya', 'task_list' => 'Suggested task lists', 'dictation' => 'Dictation', 'company_doc' => 'Company documents', 'meeting_summary' => 'Meeting summaries', 'hr.holidays' => 'Holiday lists', 'test' => 'Model tests'];
   public static function label(string $feature): string { return self::FEATURES[$feature] ?? ucfirst(trim(str_replace(['_', '.'], ' ', $feature))); }
 
   /** Throws a friendly AiException (and logs a blocked row) when the user may not send another request now. */

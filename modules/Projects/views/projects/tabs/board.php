@@ -2,7 +2,7 @@
 use Modules\Projects\Services\ProjectService as PS;
 $wipLimit = max(3, count($team));
 ?>
-<?php if (!array_filter($cols)): ?><div class="card mb"><?= empty_state('The board is empty', $canTasks ? 'Add the first task with the button above or type straight into a column below.' : 'No tasks have been created for this project yet.', 'kanban-board') ?></div><?php endif ?>
+<?php if (!array_filter($cols)): ?><div class="card mb"><?= empty_state('The board is empty', $canTasks ? 'Add the first task with the button above or type straight into a column below.' : 'No tasks have been created for this project yet.', 'kanban-board', $ready[0] ? '<button type="button" class="btn primary mt" data-modal="rt-add">'.icon('layers', 'sm').' Add '.e(plural($ready[0], 'ready task')).'</button>' : '') ?></div><?php endif ?>
 <div class="kanban board" data-board data-project="<?= (int) $pr['id'] ?>" data-billable="<?= $pr['billing_type'] === 'non_billable' ? 0 : 1 ?>">
   <?php foreach (PS::TASK_STATUSES as $st => $label): $list = $cols[$st]; $wip = in_array($st, ['in_progress', 'review'], true); ?>
   <section class="kcol st-<?= e($st) ?>" data-status="<?= e($st) ?>" aria-label="<?= e($label) ?>">

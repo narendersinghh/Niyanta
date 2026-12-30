@@ -45,6 +45,7 @@ final class TaskWrite {
     $d['completed_at'] = $d['status'] === 'done' ? ($t['completed_at'] ?? date('Y-m-d H:i:s')) : null;
     DB::update('tasks', $d + ['updated_at' => date('Y-m-d H:i:s')], 'id=?', [$id]);
     if ($d['status'] !== $t['status']) { ProjectService::recalcProgress((int) $t['project_id']); }
+    if ($d['status'] === 'done' && $t['status'] !== 'done') { self::free(['title' => $d['title']] + $t, $actor); }
     if ((int) $d['assignee_id'] !== (int) $t['assignee_id']) { ProjectService::notifyAssignee($d + ['id' => $id, 'project_id' => $t['project_id']], $actor); }
     Audit::log('projects.task.update', 'task', $id, ['changed' => array_keys(array_diff_assoc(array_map('strval', $d), array_map('strval', array_intersect_key($t, $d))))]);
     return null; }
@@ -60,8 +61,19 @@ final class TaskWrite {
     DB::update('tasks', ['status' => $status, 'completed_at' => $status === 'done' ? date('Y-m-d H:i:s') : null, 'updated_at' => date('Y-m-d H:i:s')], 'id=?', [(int) $t['id']]);
     ProjectService::recalcProgress((int) $t['project_id']);
     Audit::log('projects.task.status', 'task', (int) $t['id'], ['from' => $t['status'], 'to' => $status]);
+    if ($status === 'done') { self::free($t, $actor); }
     if ($status === 'review' && $t['project_manager'] && (int) $t['project_manager'] !== $actor) { Notify::user((int) $t['project_manager'], 'Task ready for review: '.$t['title'], 'Project: '.$t['project_name'], '/tasks/'.$t['id'], false, 'eye'); }
     return null; }
+
+  /** $t was just finished: tell the people whose tasks waited only for it that they can start (one message per person). */
+  private static function free(array $t, int $actor): void {
+    $by = [];
+    foreach (DB::all("SELECT n.id, n.title, n.due_date, n.assignee_id FROM task_dependencies td JOIN tasks n ON n.id=td.task_id AND n.status='todo' JOIN users u ON u.id=n.assignee_id AND u.status='active' JOIN projects p ON p.id=n.project_id AND p.status NOT IN ('completed','inactive')
+      WHERE td.depends_on_id=? AND n.assignee_id<>? AND NOT EXISTS (SELECT 1 FROM task_dependencies x JOIN tasks d ON d.id=x.depends_on_id WHERE x.task_id=n.id AND d.status<>'done') ORDER BY n.due_date IS NULL, n.due_date, n.position, n.id", [(int) $t['id'], $actor]) as $n) { $by[(int) $n['assignee_id']][] = $n; }
+    foreach ($by as $who => $l) {
+      $due = static fn (array $n): string => $n['due_date'] ? ' · Due '.fdate($n['due_date']) : '';
+      if (count($l) === 1) { Notify::user($who, 'You can start: '.$l[0]['title'], '“'.$t['title'].'” is done. Project: '.$t['project_name'].$due($l[0]), '/tasks/'.$l[0]['id'], 'tasks', 'play'); }
+      else { Notify::user($who, 'You can start: '.$l[0]['title'].' and '.(count($l) - 1).' more', '“'.$t['title'].'” is done. Project: '.$t['project_name']."\n".implode("\n", array_map(static fn ($n) => $n['title'].$due($n), array_slice($l, 0, 8))), '/projects/'.$t['project_id'].'?tab=list&status=open&assignee='.$who, 'tasks', 'play'); } } }
 
   /** Comment on a task ($t: find()) as $actor (users row); the assignee and creator are told. Returns the comment id. */
   public static function comment(array $t, string $body, array $actor): int {

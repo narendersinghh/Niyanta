@@ -18,7 +18,7 @@ return [
   ],
   'nav' => [
     ['label' => 'My Tasks', 'icon' => 'check-square', 'color' => '#12B5A0', 'url' => '/tasks', 'perm' => 'projects.view', 'hide_if' => 'todos.use', 'section' => 'main', 'order' => 2],
-    ['label' => 'Projects', 'icon' => 'folder', 'color' => '#0966F4', 'url' => '/projects', 'perm' => 'projects.view', 'section' => 'work', 'order' => 1],
+    ['label' => 'Projects', 'icon' => 'folder', 'color' => '#0966F4', 'url' => '/projects', 'also' => ['/services'], 'perm' => 'projects.view', 'section' => 'work', 'order' => 1],
     ['label' => 'Work Reports', 'icon' => 'clipboard', 'color' => '#FE8A29', 'url' => '/work-reports', 'perm' => ['projects.reports.submit', 'projects.reports.approve'], 'section' => 'work', 'order' => 4],
   ],
   'routes' => function (Core\Router $r): void {
@@ -33,6 +33,10 @@ return [
     $r->get('/services', [ServiceController::class, 'index'], 'projects.manage');
     $r->post('/services', [ServiceController::class, 'store'], 'projects.manage');
     $r->post('/services/{id}', [ServiceController::class, 'update'], 'projects.manage');
+    $r->get('/services/{id}/tasks', [ServiceController::class, 'tasks'], 'projects.manage');
+    $r->post('/services/{id}/tasks', [ServiceController::class, 'saveTasks'], 'projects.manage');
+    $r->get('/services/{id}/tasks/copy', [ServiceController::class, 'copyTasks'], 'projects.manage');
+    $r->post('/services/{id}/tasks/suggest', [ServiceController::class, 'suggestTasks'], ['perm' => 'projects.manage', 'feature' => 'ai', 'throttle' => [20, 60]]);
     $r->post('/services/{id}/status', [ServiceController::class, 'status'], 'projects.manage');
     $r->post('/services/{id}/delete', [ServiceController::class, 'destroy'], 'projects.manage');
     $r->get('/projects/{id}', [ProjectController::class, 'show'], $view);
@@ -44,6 +48,7 @@ return [
     $r->post('/projects/{id}/brief', [BriefController::class, 'save'], $view);
     $r->post('/projects/{id}/brief/revisions/{rev_id}/restore', [BriefController::class, 'restore'], $view);
     $r->post('/projects/{id}/tasks', [TaskController::class, 'store'], 'projects.tasks.manage');
+    $r->post('/projects/{id}/ready-tasks', [TaskController::class, 'addReady'], 'projects.tasks.manage');
     $r->get('/projects/{id}/task-form', [TaskController::class, 'formData'], 'projects.tasks.manage');
     $r->post('/projects/{id}/milestones', [MilestoneController::class, 'store'], 'projects.manage');
     $r->post('/milestones/{id}', [MilestoneController::class, 'update'], 'projects.manage');
