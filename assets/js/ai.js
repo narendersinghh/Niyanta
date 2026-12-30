@@ -32,7 +32,7 @@ let conv=+ss.get("ny-ai-conv")||null,loaded=null,busy=false,opener=null,tt,turn=
 const say=ready&&N.dictate?N.dictate(input,$(".ai-input",dr)):null;
 const launchers=()=>$$("[data-ai-open]");
 const chips=$("[data-ai-chips]",dr);if(chips){try{JSON.parse(dr.dataset.suggest||"[]").forEach(s=>{const b=d.createElement("button");b.type="button";b.className="ai-chip";b.textContent=s;b.addEventListener("click",()=>ask(s));chips.append(b)})}catch(e){}}
-const bottom=()=>{scroll.scrollTop=scroll.scrollHeight};
+const bottom=()=>{scroll.scrollTop=msgs.childElementCount?scroll.scrollHeight:0};
 const empty=()=>{welcome.hidden=!!msgs.children.length};
 /* ---------- cards of prepared changes: nothing is saved until the person presses the button ---------- */
 const mk=(t,c,x)=>{const e=d.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e},icn=(n,c="sm")=>{const s=mk("span");s.innerHTML='<svg class="ic '+c+'" aria-hidden="true"><use href="'+sprite+"#"+n+'"/></svg>';return s.firstChild},
