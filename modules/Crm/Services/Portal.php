@@ -10,6 +10,8 @@ use Modules\Projects\Services\Folders;
 final class Portal {
   /** Per link and day. */
   public const DAY = ['requests' => 50, 'files' => 300, 'mb' => 3072];
+  /** Everything a client may keep here through the link, in GB; deleting files makes room again. */
+  public const TOTAL_GB = 20;
   public const TEXT = 5000;
   public const VIA = ['source' => 'client link'];
   /** Open projects of the client, the ones a request can be for. */
@@ -62,12 +64,15 @@ final class Portal {
     $now = date('Y-m-d H:i:s');
     return DB::insert('client_requests', ['client_id' => $cid, 'project_id' => $project ?: null, 'folder_id' => $folder ?: null, 'body' => $text !== '' ? $text : null, 'created_at' => $now, 'updated_at' => $now]); }
 
+  /** Bytes of all files the client sent through the link. */
+  private static function stored(int $client): int { return (int) DB::value('SELECT SUM(f.size) FROM client_requests r JOIN client_request_files x ON x.request_id=r.id JOIN files f ON f.id=x.file_id WHERE r.client_id=?', [$client]); }
+
   /** Add one uploaded file to a request the client started today. Returns the file id. */
   public static function addFile(array $client, int $request, array $file): int {
     $cid = (int) $client['id'];
     $r = DB::first("SELECT id, project_id, folder_id FROM client_requests WHERE id=? AND client_id=? AND status='new' AND created_at>?", [$request, $cid, date('Y-m-d H:i:s', time() - 86400)]) ?? throw new HttpException(404);
     if (($file['error'] ?? 0) === UPLOAD_ERR_OK) {
-      if (!Storage::room((int) $file['size'])) { throw new ValidationException(['file' => 'We cannot take this file right now. Please contact us directly.']); }
+      if (!Storage::room((int) $file['size']) || self::stored($cid) + (int) $file['size'] > self::TOTAL_GB * 1073741824) { throw new ValidationException(['file' => 'We cannot take this file right now. Please contact us directly.']); }
       $msg = 'You have sent a lot today. Please send the rest tomorrow, or contact us directly.';
       self::limit($cid, 'files', 1, $msg);
       self::limit($cid, 'mb', max(1, (int) ceil((int) $file['size'] / 1048576)), $msg); }
