@@ -6,7 +6,7 @@ use Modules\Hr\Services\LeaveService;
 /**
  * Morning summary for managers: what was finished on the last working day, what is late, who is stuck, what is due today.
  * Who sees what: everything for ProjectAccess::unrestricted(); otherwise, inside the projects they may open, all tasks of projects they manage and
- * the tasks of their direct reports. Blockers follow WorkReportController::scope, hours Attendance\Team. The same loaded facts serve one person
+ * the tasks of their direct reports. Blockers follow WorkReports::scope, hours Attendance\Team. The same loaded facts serve one person
  * (page, dashboard) or all managers at once (cron), so the number of queries never grows with the number of managers.
  */
 final class Morning {

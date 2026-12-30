@@ -1,8 +1,7 @@
 <?php
 use Core\{Auth, DB, Features, Settings};
 use Modules\Hr\Services\LeaveService;
-use Modules\Projects\Controllers\WorkReportController;
-use Modules\Projects\Services\{Morning, ProjectAccess};
+use Modules\Projects\Services\{Morning, ProjectAccess, WorkReports};
 
 /** Morning summary: what counts, who sees what, one notification a day. Every day is a working day here unless a test says otherwise. */
 function mo_day(int $n): string { return date('Y-m-d', strtotime($n.' days')); }
@@ -60,7 +59,7 @@ return [
 
   'reports follow the rule of the work reports page' => function () {
     $f = mo_fx(); $since = mo_day(-1);
-    foreach ([$f['sa'], $f['lead'], $f['boss']] as $u) { $r = mo_of($u); [$w, $p] = WorkReportController::scope(Auth::user());
+    foreach ([$f['sa'], $f['lead'], $f['boss']] as $u) { $r = mo_of($u); [$w, $p] = WorkReports::scope(Auth::user());
       $want = array_map('intval', DB::column("SELECT w.id FROM work_reports w JOIN users a ON a.id=w.user_id WHERE w.period_start=? AND w.period_end=? AND $w ORDER BY w.id", [$since, $since, ...$p])); $got = array_values($r['sent']); sort($got); assert_eq($want, $got); } },
 
   'people: hours without rejected time, finished, update sent or missing, leave without a reason' => function () {
