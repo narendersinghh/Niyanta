@@ -141,7 +141,7 @@ return [
     for ($i = 0; $i < 60; $i++) { RateLimiter::hit('portal:send:'.$f['a'].':'.($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 60, 600); } assert_eq(429, cpo_out('POST', $u, ['text' => 'Too fast'])->status());
     cpo_fx(); RateLimiter::hit('portal-day:requests:'.$f['a'], 50, 86400, 50); assert_eq(422, cpo_out('POST', $u, ['text' => 'Number 51'])->status());
     cpo_fx(); $id = cpo_json(cpo_out('POST', $u.'/requests', ['text' => 'x', 'files' => 1], [], true))['id']; RateLimiter::hit('portal-day:mb:'.$f['a'], 3072, 86400, 3072); assert_eq(422, cpo_out('POST', $u."/requests/$id/files", [], cpo_up('x.png', cpo_png()), true)->status());
-    cpo_fx(); for ($i = 0; $i < 300; $i++) { RateLimiter::hit('portal-bad:'.($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 300, 600); } assert_eq(429, cpo_out('GET', '/c/'.str_repeat('Z', 43))->status(), 'guessing stops'); cpo_fx(); DB::query('DELETE FROM client_requests WHERE sent_at IS NULL'); },
+    cpo_fx(); for ($i = 0; $i < 300; $i++) { RateLimiter::hit('portal-bad:'.($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 300, 600); } assert_eq(429, cpo_out('GET', '/c/'.str_repeat('Z', 43))->status(), 'guessing stops'); assert_eq(200, cpo_out('GET', $u)->status(), 'a real link behind the same address still opens'); cpo_fx(); DB::query('DELETE FROM client_requests WHERE sent_at IS NULL'); },
 
   'too large body without script: a clear message, nothing saved' => function () {
     $f = cpo_fx(); $n = (int) DB::value('SELECT COUNT(*) FROM client_requests'); $r = cpo_out('POST', cpo_url($f['a']), [], [], false, ['CONTENT_LENGTH' => '999999999']);

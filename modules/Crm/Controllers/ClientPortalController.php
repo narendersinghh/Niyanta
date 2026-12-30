@@ -15,9 +15,9 @@ final class ClientPortalController extends Controller {
   private function guard(#[\SensitiveParameter] string $secret, string $what, callable $fn): Response {
     $ip = $this->request->ip(); $json = $this->request->wantsJson();
     try {
-      if (RateLimiter::blocked('portal-bad:'.$ip, 300)) { return $this->sealed($this->note(429, 'Please wait a moment', 'There were too many requests. Please try again in a few minutes.')); }
       $c = ClientLink::find($secret);
-      if (!$c) { RateLimiter::hit('portal-bad:'.$ip, 300, 600); }
+      /* only wrong links are stopped: clients behind the same address (office, phone network, proxy) keep their page while somebody there guesses */
+      if (!$c && !RateLimiter::hit('portal-bad:'.$ip, 300, 600)) { return $this->sealed($this->note(429, 'Please wait a moment', 'There were too many requests. Please try again in a few minutes.')); }
       if (!$c || ($this->request->method() === 'POST' && $this->request->header('Sec-Fetch-Site') === 'cross-site')) { return $this->sealed($this->closed()); }
       if (!RateLimiter::hit('portal:'.$what.':'.$c['id'].':'.$ip, ...self::LIMITS[$what])) { return $this->sealed($this->note(429, 'Please wait a moment', 'There were too many requests. Please try again in a few minutes.')); }
       return $this->sealed($fn($c)); }
