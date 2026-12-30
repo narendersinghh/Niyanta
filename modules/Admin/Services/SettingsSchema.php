@@ -167,7 +167,7 @@ final class SettingsSchema {
         $num('mcp.writes_per_hour', 'AI app changes per hour', 10, 5000, 'Most changes an AI app may make for one person in an hour (counted from the first change). Previews and reading do not count. Protects your data if a token leaks or an AI repeats itself.', ['default' => '300']),
       'appearance' => [
         ['key' => 'appearance.primary_color', 'label' => 'Primary', 'type' => 'color', 'section' => 'Colours', 'var' => '--primary', 'hint' => 'Buttons, links, focus rings.'],
-        ['key' => 'appearance.sidebar_color', 'label' => 'Sidebar in light mode', 'type' => 'color', 'var' => '--sidebar', 'hint' => 'The text turns light by itself on a dark colour. Dark mode always uses deep blue.'],
+        ['key' => 'appearance.sidebar_color', 'label' => 'Sidebar in light mode', 'type' => 'color', 'var' => '--sidebar', 'hint' => 'The text turns light by itself on a dark colour. Dark mode always uses dark grey.'],
         ['key' => 'appearance.accent_1', 'label' => 'Accent: blue', 'type' => 'color', 'var' => '--lav'],
         ['key' => 'appearance.accent_2', 'label' => 'Done and paid: green', 'type' => 'color', 'var' => '--mint'],
         ['key' => 'appearance.accent_3', 'label' => 'Highlights: orange', 'type' => 'color', 'var' => '--lemon'],

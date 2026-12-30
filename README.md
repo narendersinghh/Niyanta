@@ -4,7 +4,7 @@
 
 - **Stack:** PHP 8.2+, MySQL 5.7+/MariaDB 10.3+, server-rendered HTML, one CSS file and a small vanilla JS file
 - **Architecture:** modular monolith (`core/` framework plus self-contained `modules/`)
-- **Design:** blue and orange branding, light side panel (deep blue in dark mode), light/dark/system themes, own illustrations
+- **Design:** blue and orange branding, light side panel (dark grey in dark mode), light/dark/system themes, own illustrations
 
 ## Product structure
 Niyanta is organised into **three bundles**. A Super Admin can switch a whole bundle, or any feature inside it, on or off in **System → Features**. Turning something off hides and blocks it, but its data is always kept.
